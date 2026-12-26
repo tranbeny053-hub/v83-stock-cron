@@ -20,10 +20,13 @@ DRIFT_SHA = "d" * 40
 # Guarded source files that currently differ between the deployed pin and this tree.
 # It goes non-empty whenever a guarded change is merged but not yet deployed, and empties
 # again once the deploy lands and ops/hf_runtime_baseline.json is re-pinned.
-# UCPE-PROD-LEAN-20261226-A deployed main's own tree, so nothing stands in it:
-# app.js, index.html, styles.css, response.schema.json, analysis_service.py, app.py, build_info.py
-# cleared with that release.
-CURRENT_DELTA_PATHS: list[str] = []
+# Now standing in it: app.js, response.schema.json, analysis_service.py, merged but not yet
+# deployed: the 24-hour loss line, switched off (RISK_LINE_ENABLED = False).
+CURRENT_DELTA_PATHS: list[str] = [
+    "frontend/app.js",
+    "schemas/response.schema.json",
+    "src/crypto_probability_engine/api/analysis_service.py",
+]
 
 # The deployed frontend comes from the pinned HF commit, not this working tree, so the
 # fake Space must not read frontend/ from the checkout.
