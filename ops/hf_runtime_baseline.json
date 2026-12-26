@@ -1,26 +1,26 @@
 {
   "critical_source_digests": {
     "Dockerfile": "79343d238cf3a29c91bb1cef8cb70088a23c18e7cbc2f17f903c1133e85698cb",
-    "frontend/app.js": "866011a5185b4a00de5fa57e56ccb5dfa86e6faf2b65189e440410a99c7b48b3",
-    "frontend/index.html": "bf4825dc566aeff66c903561c4cb544f1346b0ed5f6d92a6d055f7c44b0a16a8",
-    "frontend/styles.css": "2648c02a2d6d4cd15d12cab7911daa97758fe27d9a23b0ba70bf4cd2748fc4a1",
+    "frontend/app.js": "2fa102c69a7f7c479f44c050ad2435f5c0cfecc6fe84701bb4d6a866c2a21cb2",
+    "frontend/index.html": "e6a38be8e752e0bc4a1e3f796f4fd79f107797d0a0e596cb2b7a82c5bf40d991",
+    "frontend/styles.css": "7ab4cff721508e9e93186e58c82cb100f8497a8e72a4da2e80a8a0388ce47414",
     "schemas/build_info.schema.json": "70224ea192ffcc4d646d0cc3ee78c28a2c35faa6596fae13302f7db353864f81",
-    "schemas/response.schema.json": "e926824bf35878b131362506754673fe3b6e4f65e8910a9acaacc04d837e8caf",
-    "src/crypto_probability_engine/api/analysis_service.py": "4ab7564bc626c256811aa7b7e4f37e4f7aba132f5d91c1fbcd112dfbb929f005",
-    "src/crypto_probability_engine/api/app.py": "40808817bb41ff42faa77e64392e204d32cafd661b3d29ed29fd272c2372385d",
-    "src/crypto_probability_engine/config/build_info.py": "196d0f62fc46f2cc0b7fe6f6cc4c918b8471ab563c8aa89844422a88c8ebde94",
+    "schemas/response.schema.json": "0921aa6c88ac2e40779402e2d8360cc2fd547f76eb615d9d592cb8200790c50c",
+    "src/crypto_probability_engine/api/analysis_service.py": "c50704c42d4468b97c1bd66ad31565bacdd516c5820b379dfcf5d22a0835c116",
+    "src/crypto_probability_engine/api/app.py": "c1d29bc0d0a23fb1aab4c45f49a0ff5b7d9d6000c876a612bd5f218c0918e3ee",
+    "src/crypto_probability_engine/config/build_info.py": "6eb9b1c0918deebe91a7677bf3834b5a62fb459888c5ba4772729a5ce04668f3",
     "src/crypto_probability_engine/derivatives_intel/runtime.py": "dc4652995b52b0ac008bede51a73ab0f77f516147069f82908dd1dd20a0315c0",
     "src/crypto_probability_engine/quant_v2/contract.py": "db77b2f1472d07c0830fc442d780cad4df861c4868041a6a150eb2dfaf1d4973"
   },
   "environment": "HF_PRODUCTION",
-  "fingerprint": "UCPE LIVE BUILD · PROD-NG4P-20261118-B",
+  "fingerprint": "UCPE LIVE BUILD · PROD-LEAN-20261226-A",
   "frontend_asset_tokens": {
-    "app_js": "ng4p-20261118-b",
-    "styles_css": "ng4p-20261118-b"
+    "app_js": "lean-20261226-a",
+    "styles_css": "lean-20261226-a"
   },
-  "hf_main_sha": "49ab085555e395529abb0543cdaf7393fc1feb50",
-  "release_id": "UCPE-PROD-NG4P-20261118-B",
-  "release_label": "PROD-NG4P release of main",
+  "hf_main_sha": "b22b6fdfdf5c7d3c7b6009a41d8e739da842f995",
+  "release_id": "UCPE-PROD-LEAN-20261226-A",
+  "release_label": "PROD-LEAN release of main",
   "schema_version": "hf-runtime-baseline.v1",
-  "source_milestone": "prod-ng4p"
+  "source_milestone": "prod-lean"
 }

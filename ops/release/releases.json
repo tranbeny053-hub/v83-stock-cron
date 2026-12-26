@@ -199,6 +199,12 @@
       "deployed_over": "27edbcad7adadf85a7a747fb622d69e34a8446dd",
       "h2_hold": true,
       "release_id": "UCPE-PROD-NG4P-20261118-B"
+    },
+    {
+      "commit": "b22b6fdfdf5c7d3c7b6009a41d8e739da842f995",
+      "deployed_over": "49ab085555e395529abb0543cdaf7393fc1feb50",
+      "h2_hold": true,
+      "release_id": "UCPE-PROD-LEAN-20261226-A"
     }
   ],
   "schema_version": "ucpe-release-registry.v1"
