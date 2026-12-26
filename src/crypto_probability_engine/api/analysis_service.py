@@ -122,7 +122,7 @@ _PERSISTENCE_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="uc
 NG_PIPELINE_ENABLED = False
 LEAN_REFERENCE_ENABLED = True
 # Display only, after hashing and forecast construction.
-RISK_LINE_ENABLED = False
+RISK_LINE_ENABLED = True
 
 
 def _ensure_exclusive_pipeline_switches(ng_enabled: bool, lean_reference_enabled: bool) -> None:

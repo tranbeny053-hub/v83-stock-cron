@@ -126,6 +126,14 @@ def _analyze(
     return response, predictions[0]
 
 
+RISK_LINE_BY_SHAPE = {
+    "base": ("AVAILABLE", None),
+    "downtrend": ("AVAILABLE", None),
+    "high_volatility": ("UNAVAILABLE", "IMPLAUSIBLE_SCALE"),
+    "epistemic_void": ("UNAVAILABLE", "EPISTEMIC_NOT_ALLOW"),
+}
+
+
 @pytest.mark.parametrize(
     "timeframe,shape,maker,provider_status,methodology",
     [
@@ -153,6 +161,10 @@ def test_off_matches_frozen_golden(
     _setup(monkeypatch, timeframe, maker, provider_status)
     monkeypatch.setattr(service, "NG_PIPELINE_ENABLED", False)
     response, prediction = _analyze(methodology, timeframe=timeframe)
+    if timeframe == "4H":
+        # The goldens predate the loss line: with it on, that key is the only difference.
+        line = response.pop("risk_line")
+        assert (line["status"], line["reason"]) == RISK_LINE_BY_SHAPE[shape]
     row = GOLDEN["cases"][_case_id(timeframe, shape, provider_status, methodology)]
     assert response["analysis_hash"] == row["analysis_hash"]
     assert _canonical_sha(response) == row["response_sha256"]

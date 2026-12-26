@@ -392,6 +392,9 @@ def test_high_volatility_response_has_only_bounded_frac_fields(monkeypatch) -> N
     for old_name in ("realized_vol", "risk_pressure", "cvar_loss"):
         assert old_name + "_frac" not in serialized
     for path, value in _iter_frac_fields(payload):
+        if path == "payload.risk_line.loss_frac" and value is None:
+            assert payload["risk_line"]["status"] == "UNAVAILABLE"
+            continue
         assert isinstance(value, int | float), path
         assert 0.0 <= float(value) <= 1.0, path
     horizon = payload["probability_state"]["horizons"]["H_primary"]

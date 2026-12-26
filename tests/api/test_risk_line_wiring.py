@@ -52,7 +52,9 @@ def frozen_market(monkeypatch):
 
 @pytest.mark.parametrize("symbol", ["BTC", "XRP"])
 def test_default_off_and_whole_response_unchanged(monkeypatch, symbol):
-    assert service.RISK_LINE_ENABLED is False
+    assert service.RISK_LINE_ENABLED is True
+    # The pinned response hashes cover the OFF baseline.
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", False)
     off = _analyze(symbol=symbol)
     assert "risk_line" not in off
     canonical = json.dumps(off, sort_keys=True, separators=(",", ":")).encode()
@@ -79,6 +81,7 @@ def test_persistence_work_and_held_payload_unchanged(monkeypatch, symbol):
         work = service._persistence_work(payload, payload["debug"]["persistence_status"])
         return payload, held, work
 
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", False)
     off, held_off, work_off = run()
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
     on, held_on, work_on = run()
@@ -100,6 +103,7 @@ def test_analysis_completed_event_unchanged(monkeypatch):
         assert emit.call_args.args == ("analysis_completed",)
         return payload, emit.call_args.kwargs
 
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", False)
     _, off = run()
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
     payload, on = run()
@@ -132,6 +136,7 @@ def test_provider_degraded_does_not_change_the_line_or_gates(monkeypatch):
         return selection
 
     monkeypatch.setattr(service, "select_market_data", degraded)
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", False)
     off = _analyze(symbol="XRP")
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
     on = _analyze(symbol="XRP")
@@ -200,6 +205,7 @@ def test_radar_evidence_is_byte_identical(monkeypatch):
         )
         return json.dumps(evidence, separators=(",", ":"), allow_nan=False).encode()
 
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", False)
     off = body()
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
     assert body() == off
@@ -209,6 +215,7 @@ def test_unexpected_failure_only_affects_the_line(monkeypatch):
     def fail(**kwargs):
         raise RuntimeError("unexpected calculation error")
 
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", False)
     off = _analyze()
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
     monkeypatch.setattr(service, "build_risk_line", fail)
@@ -221,6 +228,7 @@ def test_unexpected_failure_only_affects_the_line(monkeypatch):
 
 
 def test_malformed_block_only_affects_the_line(monkeypatch):
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", False)
     off = _analyze()
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
     monkeypatch.setattr(service, "build_risk_line", lambda **kwargs: {"status": "AVAILABLE"})
