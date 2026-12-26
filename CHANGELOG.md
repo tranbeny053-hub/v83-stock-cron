@@ -2,6 +2,23 @@
 
 All notable changes to this project are recorded here.
 
+## 2026-12-26 - The Lean Quant Release: activation, and the release UCPE-PROD-LEAN-20261226-A
+
+It records #374 and this release's own changes. Production serves 49ab0855 until the owner's one deploy of this release.
+
+Changed:
+- #374: `LEAN_REFERENCE_ENABLED = True`. The pooled reference of #372 is served for USER_REQUESTED default-method
+  analyses of the nine named cells on Binance. Every other analysis, and the radar evidence, stays the heuristic.
+- #374: Recent Analysis lists a served reference while the app's session memory holds it. Its receipt says so, and Detail
+  makes no saving claim.
+- This release: `index.html` gives `app.js` and `styles.css` one new cache token, `lean-20261226-a`, because both files
+  have changed since 49ab0855 (#372, #374).
+- This release: `scripts/release.py identity` names the deploy.
+
+Added:
+- This release: the README section on the market data's source, attribution and licence (owner ruling P6, 2026-12-25).
+  It licenses only the numbers calculated from Binance data, under CC BY-NC-SA 4.0, and nothing else here.
+
 ## 2026-11-27 - The Lean Quant Release: the dormant pooled reference (on main, not released)
 
 It records #372, and the three dormant NGA tools of #368, #369 and #370. Nothing in this entry is released:

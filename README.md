@@ -39,6 +39,23 @@ Sprint 2 adds public, keyless Binance/OKX spot market data. No Binance/OKX API k
 
 If live providers fail or disagree, the app must show degraded/unavailable data and must not silently substitute fixture data.
 
+## Market data source, attribution and licence
+
+- **Source:** Binance public market data, described at https://developers.binance.com/en/docs. Binance provides it under its
+  [API Market Data Terms](https://www.binance.com/en/about-legal/terms-market-data) and the
+  [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International licence](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+  (CC BY-NC-SA 4.0).
+- **What this repository holds from it:** numbers calculated from that data. Examples are the frozen distribution tables under
+  `src/crypto_probability_engine/quant/`, the research tables under `docs/`, and the saved live answer under
+  `docs/automation/examples_live/`.
+- **Changes made:** the numbers are calculated, aggregated and rounded by this project. They are not Binance's own figures.
+- **Licence of those numbers:** CC BY-NC-SA 4.0, the same licence as the source. Anyone who shares them further must credit
+  Binance, keep that licence and not use them commercially.
+- **The licence covers those numbers only.** This section grants no licence to the code, the text or anything else here.
+- **No endorsement:** this project is not affiliated with Binance, and Binance does not sponsor, endorse or approve it.
+- **Use:** the app is a personal, non-commercial analysis tool for one operator.
+- **OKX:** the app can read public OKX market data as a fallback. This section does not cover OKX data.
+
 ## Wave 1 Persistence and Watchlist
 
 Wave 1 adds an optional Supabase persistence foundation for compact run summaries, timeframe result summaries, provider observations, app events, and the operator watchlist. On Hugging Face, runtime persistence should use `SUPABASE_URL` plus `SUPABASE_SERVICE_ROLE_KEY` through backend-only HTTPS REST on port `443`. Direct Postgres via `SUPABASE_DB_URL` remains supported for local migrations or non-Hugging-Face deployments, but Hugging Face may block outbound Postgres ports `5432`/`6543`.
