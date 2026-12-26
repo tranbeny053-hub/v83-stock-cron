@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from copy import deepcopy
 from dataclasses import replace
-from unittest.mock import create_autospec
+from unittest.mock import Mock, create_autospec
 from uuid import UUID, uuid4
 
 import pytest
@@ -25,9 +26,16 @@ from tests.api.test_save_receipt import (
 )
 from tests.detail.test_decision_view import BUILD_INFO
 
+# Pins the entire frozen OFF response. Update only for a deliberate response change.
+BASE_RESPONSE_SHA256 = {
+    "BTC": "856058b54978565ede005bd59de1fe035ed51f55984a4778be07a710f6b9c9b3",
+    "XRP": "fbc76a8b06f4e9842614a7ee5f5ee958a6ecf9846c8fbd323d280dc27c76dd99",
+}
+
 
 @pytest.fixture(autouse=True)
 def frozen_market(monkeypatch):
+    # The shared setup freezes the market, run ID, stamp clock and stage timings.
     snapshot = _setup(monkeypatch)
     monkeypatch.setattr(service, "_reference_history_adapter", lambda settings: None)
     monkeypatch.setattr(service, "_PERSISTENCE_EXECUTOR", InlineExecutor())
@@ -47,6 +55,8 @@ def test_default_off_and_whole_response_unchanged(monkeypatch, symbol):
     assert service.RISK_LINE_ENABLED is False
     off = _analyze(symbol=symbol)
     assert "risk_line" not in off
+    canonical = json.dumps(off, sort_keys=True, separators=(",", ":")).encode()
+    assert hashlib.sha256(canonical).hexdigest() == BASE_RESPONSE_SHA256[symbol]
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
     on = _analyze(symbol=symbol)
     _response_validator().validate(on)
@@ -55,6 +65,52 @@ def test_default_off_and_whole_response_unchanged(monkeypatch, symbol):
     assert on["gate_result"]["hard_blocks"]
     assert on.pop("risk_line")["status"] == "AVAILABLE"
     assert on == off
+
+
+@pytest.mark.parametrize("symbol", ["BTC", "XRP"])
+def test_persistence_work_and_held_payload_unchanged(monkeypatch, symbol):
+    analyze = Mock(wraps=service.analyze_request)
+    monkeypatch.setattr(service, "analyze_request", analyze)
+
+    def run():
+        payload = _analyze(symbol=symbol)
+        store = analyze.call_args.kwargs["run_store"]
+        held = deepcopy(store.get(payload["run_id"]))
+        work = service._persistence_work(payload, payload["debug"]["persistence_status"])
+        return payload, held, work
+
+    off, held_off, work_off = run()
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
+    on, held_on, work_on = run()
+    assert work_on == work_off
+    assert held_on.pop("risk_line") == on.pop("risk_line")
+    assert held_on == held_off
+    assert on == off
+
+
+def test_analysis_completed_event_unchanged(monkeypatch):
+    emit = Mock()
+    monkeypatch.setattr(service, "emit", emit)
+
+    def run():
+        payload = _analyze()
+        emit.reset_mock()
+        service.record_analysis_event(payload, prediction_origin="USER_REQUESTED")
+        emit.assert_called_once()
+        assert emit.call_args.args == ("analysis_completed",)
+        return payload, emit.call_args.kwargs
+
+    _, off = run()
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
+    payload, on = run()
+    assert on.keys() == off.keys() == {
+        "request_id", "run_id", "symbol", "timeframe", "prediction_origin", "data_source",
+        "is_live_data", "persistence_status", "provider_ms", "quant_ms", "gate_ms", "news_ms",
+        "present_ms", "total_ms", "provider_exchanges", "provider_coalesced", "provider_retries",
+        "provider_deadline_hits", "provider_exchange_max_ms",
+    }
+    assert on == off
+    assert_absent(on, payload["risk_line"])
 
 
 def test_same_line_for_lean_heuristic_and_distributional(monkeypatch):
@@ -161,6 +217,16 @@ def test_unexpected_failure_only_affects_the_line(monkeypatch):
     block = on.pop("risk_line")
     assert block["status"] == "UNAVAILABLE"
     assert block["reason"] == "IMPLAUSIBLE_SCALE"
+    assert on == off
+
+
+def test_malformed_block_only_affects_the_line(monkeypatch):
+    off = _analyze()
+    monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
+    monkeypatch.setattr(service, "build_risk_line", lambda **kwargs: {"status": "AVAILABLE"})
+    on = _analyze()
+    _response_validator().validate(on)
+    assert on.pop("risk_line") == service.unavailable_risk_line("IMPLAUSIBLE_SCALE")
     assert on == off
 
 

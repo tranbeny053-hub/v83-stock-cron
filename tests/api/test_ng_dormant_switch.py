@@ -291,7 +291,7 @@ def test_response_schema_keeps_prior_contract_outside_ng_and_reference_additions
     # Check the optional loss line separately while retaining the exact M53 contract below.
     assert "risk_line" not in current["required"]
     assert _canonical_sha(current["properties"].pop("risk_line")) == (
-        "301e6bd0b8c4f221ca0bd7a83f734aff590c4c52a550b994208ef165660d19bd"
+        "ce33ebe5de1b93f853902a87f9fdb9dd085a8b4eca67cf893e59d8d698406520"
     )
     assert "ng_serving" in current["properties"]
     assert "ng_serving" not in current["required"]

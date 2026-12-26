@@ -796,10 +796,16 @@ class RiskLine(BaseModel):
     quantile_p: Literal[0.05]
     validated: Literal[False]
     anchor_close_utc: Annotated[
-        str, Field(pattern=r"^\d{4}(-\d\d){2}[Tt]\d\d(:\d\d){2}(\.\d+)?([Zz]|[+-]\d\d:\d\d)$")
+        str,
+        Field(
+            pattern=(
+                r"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
+                r"T([01][0-9]|2[0-3])(:[0-5][0-9]){2}Z$"
+            )
+        ),
     ] | None
     loss_frac: Annotated[float, Field(gt=0, lt=1)] | None
-    loss_pct_1dp: Annotated[str, Field(pattern=r"^\d+\.\d$")] | None
+    loss_pct_1dp: Annotated[str, Field(pattern=r"^[0-9]+\.[0-9]$")] | None
     display: AvailableRiskLineDisplay | RiskLineDisplay
 
     @field_validator("validated", mode="before")
@@ -813,7 +819,7 @@ class RiskLine(BaseModel):
     @classmethod
     def validate_anchor(cls, value: str | None) -> str | None:
         if value is not None:
-            datetime.fromisoformat(value.upper())
+            datetime.fromisoformat(value)
         return value
 
     @model_validator(mode="after")

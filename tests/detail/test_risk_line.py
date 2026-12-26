@@ -217,7 +217,12 @@ def test_both_validators_agree_on_the_wire_contract():
         ({**unavailable, "reason": "UNKNOWN"}, False),
         ({**available, "reason": "PEGGED_COIN"}, False),
         ({**available, "anchor_close_utc": "yesterday"}, False),
+        ({**available, "anchor_close_utc": "2026-13-40T99:99:99Z"}, False),
+        ({**available, "anchor_close_utc": "2026-01-05T08:00:00+07:00"}, False),
+        ({**available, "anchor_close_utc": "2026-01-05T08:00:00z"}, False),
+        ({**available, "anchor_close_utc": "２０２６-01-05T08:00:00Z"}, False),
         ({**available, "loss_pct_1dp": "1.23"}, False),
+        ({**available, "loss_pct_1dp": "1.２"}, False),
         ({**available, "loss_pct_1dp": 1.2}, False),
     ]
     for key, bad in (

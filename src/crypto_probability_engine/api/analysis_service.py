@@ -27,6 +27,7 @@ from crypto_probability_engine.api.schemas import (
     AnalysisResponse,
     AssetClass,
     ErrorCode,
+    RiskLine,
 )
 from crypto_probability_engine.calibration.skill import (
     evidence_for_gate,
@@ -700,12 +701,13 @@ def _analyze(
         epistemic_action = quant_result["epistemic_sufficiency_state"].get("action")
         is_live_data = data_quality.get("is_live_data")
         try:
-            response["risk_line"] = build_risk_line(
+            block = build_risk_line(
                 snapshot=snapshot,
                 base_asset=symbol.base,
                 epistemic_action=epistemic_action,
                 is_live_data=is_live_data,
             )
+            response["risk_line"] = RiskLine.model_validate(block)
         except Exception:
             response["risk_line"] = unavailable_risk_line("IMPLAUSIBLE_SCALE")
     validated = AnalysisResponse.model_validate(response).model_dump(mode="json")
