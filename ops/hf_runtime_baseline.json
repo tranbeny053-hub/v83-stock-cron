@@ -1,26 +1,26 @@
 {
   "critical_source_digests": {
     "Dockerfile": "79343d238cf3a29c91bb1cef8cb70088a23c18e7cbc2f17f903c1133e85698cb",
-    "frontend/app.js": "2fa102c69a7f7c479f44c050ad2435f5c0cfecc6fe84701bb4d6a866c2a21cb2",
-    "frontend/index.html": "e6a38be8e752e0bc4a1e3f796f4fd79f107797d0a0e596cb2b7a82c5bf40d991",
+    "frontend/app.js": "8aa17cd788c0f3b23398036de0ba257f971d7c9b4f7ab4d2e375c2d0698f88cf",
+    "frontend/index.html": "924691fd4f9da1d6c6da2f619b1ba7a7d521ae80a09ab934d204424b42074301",
     "frontend/styles.css": "7ab4cff721508e9e93186e58c82cb100f8497a8e72a4da2e80a8a0388ce47414",
     "schemas/build_info.schema.json": "70224ea192ffcc4d646d0cc3ee78c28a2c35faa6596fae13302f7db353864f81",
-    "schemas/response.schema.json": "0921aa6c88ac2e40779402e2d8360cc2fd547f76eb615d9d592cb8200790c50c",
-    "src/crypto_probability_engine/api/analysis_service.py": "c50704c42d4468b97c1bd66ad31565bacdd516c5820b379dfcf5d22a0835c116",
+    "schemas/response.schema.json": "bc004b11d7931acfd631e765e354cc537be00ba990aacc3fa7e1a90a36497075",
+    "src/crypto_probability_engine/api/analysis_service.py": "a0deeac562d9928e756e8d3f3682e3dfe4e6785346f1bae12720addc7d8850d6",
     "src/crypto_probability_engine/api/app.py": "c1d29bc0d0a23fb1aab4c45f49a0ff5b7d9d6000c876a612bd5f218c0918e3ee",
-    "src/crypto_probability_engine/config/build_info.py": "6eb9b1c0918deebe91a7677bf3834b5a62fb459888c5ba4772729a5ce04668f3",
+    "src/crypto_probability_engine/config/build_info.py": "33303b5ae2b353c777622fe8696e5c69ea2a4da3a2569de6f877eead41786908",
     "src/crypto_probability_engine/derivatives_intel/runtime.py": "dc4652995b52b0ac008bede51a73ab0f77f516147069f82908dd1dd20a0315c0",
     "src/crypto_probability_engine/quant_v2/contract.py": "db77b2f1472d07c0830fc442d780cad4df861c4868041a6a150eb2dfaf1d4973"
   },
   "environment": "HF_PRODUCTION",
-  "fingerprint": "UCPE LIVE BUILD · PROD-LEAN-20261226-A",
+  "fingerprint": "UCPE LIVE BUILD · PROD-LOSSLINE-20261227-A",
   "frontend_asset_tokens": {
-    "app_js": "lean-20261226-a",
-    "styles_css": "lean-20261226-a"
+    "app_js": "lossline-20261227-a",
+    "styles_css": "lossline-20261227-a"
   },
-  "hf_main_sha": "b22b6fdfdf5c7d3c7b6009a41d8e739da842f995",
-  "release_id": "UCPE-PROD-LEAN-20261226-A",
-  "release_label": "PROD-LEAN release of main",
+  "hf_main_sha": "46025e70e9f493084c2c471d0b7d51a9513ecb57",
+  "release_id": "UCPE-PROD-LOSSLINE-20261227-A",
+  "release_label": "PROD-LOSSLINE release of main",
   "schema_version": "hf-runtime-baseline.v1",
-  "source_milestone": "prod-lean"
+  "source_milestone": "prod-lossline"
 }

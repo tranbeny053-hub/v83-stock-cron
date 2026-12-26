@@ -205,6 +205,12 @@
       "deployed_over": "49ab085555e395529abb0543cdaf7393fc1feb50",
       "h2_hold": true,
       "release_id": "UCPE-PROD-LEAN-20261226-A"
+    },
+    {
+      "commit": "46025e70e9f493084c2c471d0b7d51a9513ecb57",
+      "deployed_over": "b22b6fdfdf5c7d3c7b6009a41d8e739da842f995",
+      "h2_hold": true,
+      "release_id": "UCPE-PROD-LOSSLINE-20261227-A"
     }
   ],
   "schema_version": "ucpe-release-registry.v1"
