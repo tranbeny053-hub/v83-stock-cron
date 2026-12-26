@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here.
 
+## 2026-12-27 - The 24-hour loss line switched on, and the release UCPE-PROD-LOSSLINE-20261227-A
+
+Production serves b22b6fdf (UCPE-PROD-LEAN-20261226-A) until the owner's one deploy of this release.
+
+Changed:
+- `RISK_LINE_ENABLED = True`: a user's 4H analysis of a USDT spot pair carries the 24-hour loss line, or one
+  plain sentence saying why there is no number. Every other response, the saved run and the radar evidence stay the same.
+- `index.html` gives `app.js` and `styles.css` one new cache token, `lossline-20261227-a`, because `app.js` changed.
+- `scripts/release.py identity` names the deploy.
+
 ## 2026-12-26 - The 24-hour loss line (on main, switched off, not released)
 
 Owner ruling of 2026-12-25. Nothing in this entry is shown to anyone: `RISK_LINE_ENABLED = False`, and with the switch off
