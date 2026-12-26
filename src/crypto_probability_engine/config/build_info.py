@@ -1,10 +1,10 @@
 """Source-controlled runtime build fingerprint."""
 
 SCHEMA_VERSION = "build-info.v1"
-RELEASE_ID = "UCPE-PROD-LEAN-20261226-A"
-RELEASE_LABEL = "PROD-LEAN release of main"
+RELEASE_ID = "UCPE-PROD-LOSSLINE-20261227-A"
+RELEASE_LABEL = "PROD-LOSSLINE release of main"
 ENVIRONMENT = "HF_PRODUCTION"
-SOURCE_MILESTONE = "prod-lean"
+SOURCE_MILESTONE = "prod-lossline"
 
 SHORT_RELEASE_ID = RELEASE_ID.removeprefix("UCPE-")
 FINGERPRINT = f"UCPE LIVE BUILD · {SHORT_RELEASE_ID}"

@@ -2,6 +2,34 @@
 
 All notable changes to this project are recorded here.
 
+## 2026-12-27 - The 24-hour loss line switched on, and the release UCPE-PROD-LOSSLINE-20261227-A
+
+Production serves b22b6fdf (UCPE-PROD-LEAN-20261226-A) until the owner's one deploy of this release.
+
+Changed:
+- `RISK_LINE_ENABLED = True`: a user's 4H analysis of a USDT spot pair carries the 24-hour loss line, or one
+  plain sentence saying why there is no number. Every other response, the saved run and the radar evidence stay the same.
+- `index.html` gives `app.js` and `styles.css` one new cache token, `lossline-20261227-a`, because `app.js` changed.
+- `scripts/release.py identity` names the deploy.
+
+## 2026-12-26 - The 24-hour loss line (on main, switched off, not released)
+
+Owner ruling of 2026-12-25. Nothing in this entry is shown to anyone: `RISK_LINE_ENABLED = False`, and with the switch off
+every response equals the Lean release's.
+
+Added:
+- `detail/risk_line.py`: for a user's 4H analysis of a USDT spot coin on Binance, the 24-hour loss that an estimated 1 day
+  in 20 exceeds. It is the 5% point of the frozen 4H `distributional-v1` table times the scale of the snapshot's own closed
+  candles: no new request, fit or constant. It is not validated by UCPE, and says so.
+- It gives no number, with a plain reason, for a coin that follows another price (stablecoins, gold, wrapped coins, tokenized
+  stocks, or a coin whose highest and lowest closes in the analysis's own candles, about 34 days, differ by less than 2%),
+  for another venue, for data that is not live or not reliable enough, and for an unusable scale.
+- `risk_line` in the response model and `schemas/response.schema.json`: optional, closed, attached after `analysis_hash`. It
+  is never saved: no database row, saved run, event or radar evidence carries it, and a reopened run does not show it.
+- `frontend/app.js`: one block in Detail, after the decision checks. It draws the backend's sentences and computes nothing.
+
+Unchanged: score, gates, action, H2, NO_TRADE, probabilities, the prediction ledger and `radar_evidence`.
+
 ## 2026-12-26 - The Lean Quant Release: activation, and the release UCPE-PROD-LEAN-20261226-A
 
 It records #374 and this release's own changes. Production serves 49ab0855 until the owner's one deploy of this release.

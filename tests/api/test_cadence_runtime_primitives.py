@@ -203,6 +203,8 @@ def test_default_identity_path_is_byte_stable_under_frozen_inputs(monkeypatch) -
     monkeypatch.setattr(analysis_service, "uuid4", lambda: UUID(int=73))
 
     payload = _analyze(monkeypatch)
+    # The frozen response hash predates the loss line, the only key that differs.
+    assert payload.pop("risk_line")["schema"] == "risk-line.v1"
 
     assert payload["run_id"] == "run_00000000000000000000000000000049"
     assert payload["analysis_hash"] == EXPECTED_DEFAULT_ANALYSIS_HASH

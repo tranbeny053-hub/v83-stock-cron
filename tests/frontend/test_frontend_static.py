@@ -54,15 +54,16 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
     # Keep both browser-facing asset tokens aligned for each frontend release.
-    assert 'href="/styles.css?v=lean-20261226-a"' in html
-    assert 'src="/app.js?v=lean-20261226-a"' in html
+    assert 'href="/styles.css?v=lossline-20261227-a"' in html
+    assert 'src="/app.js?v=lossline-20261227-a"' in html
     assert 'const UCPE_FRONTEND_BUILD = "ops-ka1-build-fingerprint";' in js
     # The token moves with the view's version (review finding 3). A browser that kept the script
     # served under the token before would draw a decision_view.v1 screen over a v2 payload: the
     # script that renders v2 is never served under that older token.
     assert 'view.schema_version === "decision_view.v2"' in js
     # The token moved with the NG4P release (app.js changed since P7P: Vietnam-time display, #285),
-    # and with the Lean release (both files changed: the descriptive reference, #372, #374).
+    # with the Lean release (both files changed: the descriptive reference, #372, #374), and with
+    # the loss line's release (app.js changed: the 24-hour loss line).
     # It moved again with the release-prep lane: the stylesheet gained the Decision view's layout
     # and the alert styles, and the script picks the alert class. A browser that kept either
     # file under the token before would draw the new classes unstyled, or a red banner again.
@@ -71,11 +72,12 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
         "p7p-20261011-a",
         "p7p-20261012-a",
         "ng4p-20261118-b",
+        "lean-20261226-a",
     ):
         assert before not in html
     assert "gate-alert-neutral" in js and ".gate-alert-neutral" in read_frontend("styles.css")
     tokens = set(re.findall(r"\?v=([\w.-]+)", html))
-    assert tokens == {"lean-20261226-a"}, "one token, on the script and the stylesheet alike"
+    assert tokens == {"lossline-20261227-a"}, "one token, on the script and the stylesheet alike"
 
 
 def test_recent_analysis_uses_operator_list_and_existing_detail_path() -> None:

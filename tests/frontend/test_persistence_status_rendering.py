@@ -92,6 +92,7 @@ def _rendered_detail_overviews() -> list[list[list[object]]]:
             # renderStructuredDetail renders the "As of (Vietnam)" row, so its formatters come too.
             "vietnamTimeParts",
             "formatVietnamTime",
+            "renderRiskLine",
             "renderStructuredDetail",
         )
     )

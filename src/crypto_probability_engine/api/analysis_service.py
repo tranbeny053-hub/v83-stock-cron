@@ -27,6 +27,7 @@ from crypto_probability_engine.api.schemas import (
     AnalysisResponse,
     AssetClass,
     ErrorCode,
+    RiskLine,
 )
 from crypto_probability_engine.calibration.skill import (
     evidence_for_gate,
@@ -60,6 +61,7 @@ from crypto_probability_engine.detail.decision_brief import (
 from crypto_probability_engine.detail.decision_synthesis import build_decision_synthesis
 from crypto_probability_engine.detail.decision_view import build_decision_view
 from crypto_probability_engine.detail.frontend_display import build_frontend_display
+from crypto_probability_engine.detail.risk_line import build_risk_line, unavailable_risk_line
 from crypto_probability_engine.gates.composite import apply_skill_gate
 from crypto_probability_engine.news.contract import build_news_blocks
 from crypto_probability_engine.normalizers.symbols import SymbolNormalizationError, normalize_symbol
@@ -119,6 +121,8 @@ _PERSISTENCE_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="uc
 # No environment variable, setting, header or request parameter reads or sets it.
 NG_PIPELINE_ENABLED = False
 LEAN_REFERENCE_ENABLED = True
+# Display only, after hashing and forecast construction.
+RISK_LINE_ENABLED = True
 
 
 def _ensure_exclusive_pipeline_switches(ng_enabled: bool, lean_reference_enabled: bool) -> None:
@@ -388,15 +392,16 @@ def _analyze(
     use_ng_pipeline = (
         NG_PIPELINE_ENABLED and record_prediction and arm_context is None and pair_context is None
     )
-    attempt_reference = (
-        LEAN_REFERENCE_ENABLED
-        and record_prediction
+    user_spot_request = (
+        record_prediction
         and prediction_origin == PredictionOrigin.USER_REQUESTED.value
         and arm_context is None
         and pair_context is None
         and not deterministic_identity
-        and methodology_version == METHODOLOGY_VERSION
         and request.asset_class == AssetClass.CRYPTO_SPOT
+    )
+    attempt_reference = (
+        LEAN_REFERENCE_ENABLED and user_spot_request and methodology_version == METHODOLOGY_VERSION
     )
     if attempt_reference:
         cell = (symbol.display, request.timeframe)
@@ -687,6 +692,24 @@ def _analyze(
         if record_prediction and not served_reference
         else None
     )
+    if (
+        RISK_LINE_ENABLED
+        and user_spot_request
+        and request.timeframe == "4H"
+        and symbol.quote == "USDT"
+    ):
+        epistemic_action = quant_result["epistemic_sufficiency_state"].get("action")
+        is_live_data = data_quality.get("is_live_data")
+        try:
+            block = build_risk_line(
+                snapshot=snapshot,
+                base_asset=symbol.base,
+                epistemic_action=epistemic_action,
+                is_live_data=is_live_data,
+            )
+            response["risk_line"] = RiskLine.model_validate(block)
+        except Exception:
+            response["risk_line"] = unavailable_risk_line("IMPLAUSIBLE_SCALE")
     validated = AnalysisResponse.model_validate(response).model_dump(mode="json")
     if "decision_view" not in response:
         # No view, no key: the automation analysis and OOS arms carry no decision_view at all.
@@ -695,6 +718,8 @@ def _analyze(
         validated.pop("ng_serving", None)
     if "reference_state" not in response:
         validated.pop("reference_state", None)
+    if "risk_line" not in response:
+        validated.pop("risk_line", None)
     derivatives_block = validated["derivatives_intelligence"]
     derivatives_snapshot_required = derivatives_block["block_status"] in {
         "ACTIVE",

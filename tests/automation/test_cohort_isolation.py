@@ -112,8 +112,8 @@ def test_isolated_and_recorded_analyses_are_byte_identical_but_for_the_human_vie
     fixture_market, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The human route alone carries the DecisionView (owner rulings DP-A and DP-F, 2026-10-05):
-    the isolated payload has none, every other field is byte-identical, and the two
-    analysis_hash inputs differ by the view alone."""
+    the reference notice and loss line are also human-only. The loss line is outside
+    both hash inputs, and the shared analysis is byte-identical."""
 
     del fixture_market
     monkeypatch.setattr(analysis_service, "uuid4", lambda: UUID(int=1313))
@@ -143,6 +143,10 @@ def test_isolated_and_recorded_analyses_are_byte_identical_but_for_the_human_vie
         assert recorded_input == isolated_input
         assert real_hash(recorded_input) == isolated["analysis_hash"] != recorded["analysis_hash"]
         human = {key: value for key, value in recorded.items() if key != "decision_view"}
+        assert "risk_line" not in isolated
+        assert "risk_line" not in isolated_input and "risk_line" not in recorded_input
+        assert "risk_line" in human
+        human.pop("risk_line")
         human.pop("reference_state")
         human["detail_view"].pop("reference_state", None)
         assert json.dumps({**isolated, "analysis_hash": ""}, sort_keys=True) == json.dumps(

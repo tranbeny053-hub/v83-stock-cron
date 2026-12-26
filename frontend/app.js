@@ -2392,6 +2392,26 @@ function renderReferenceDisplay(display) {
   return block;
 }
 
+function renderRiskLine(riskLine) {
+  if (
+    !riskLine ||
+    typeof riskLine !== "object" ||
+    Array.isArray(riskLine) ||
+    riskLine.schema !== "risk-line.v1"
+  ) return null;
+  const display = riskLine.display;
+  if (
+    typeof display?.title !== "string" || !display.title.trim() ||
+    typeof display.line !== "string" || !display.line.trim()
+  ) return null;
+
+  const lines = [textBlock("p", display.line)];
+  for (const text of [display.caveat_line, display.honesty_line]) {
+    if (typeof text === "string" && text.trim()) lines.push(textBlock("p", text, "muted"));
+  }
+  return section(display.title, lines);
+}
+
 function renderStructuredDetail(payload, detailView) {
   // Raw JSON and Download JSON are the backend's response exactly as it was returned: nothing
   // the renderers need is ever added to it.
@@ -2439,11 +2459,13 @@ function renderStructuredDetail(payload, detailView) {
   // A reopened run leads with its own block instead.
   const savedSection = saved ? renderSavedRun(backendResponse, saved) : null;
   const checksSection = renderDecisionSynthesis(payload.decision_synthesis, payload);
+  const riskSection = payload.risk_line ? renderRiskLine(payload.risk_line) : null;
 
   detailPanel.replaceChildren(
     ...(decisionSection ? [decisionSection] : []),
     ...(savedSection ? [savedSection] : []),
     ...(checksSection ? [checksSection] : []),
+    ...(riskSection ? [riskSection] : []),
     ...(payload.reference_state?.status === "SERVED" || saved?.reference
       ? []
       : [renderModelQualitySection(payload.decision_synthesis || {}, accepted)]),
