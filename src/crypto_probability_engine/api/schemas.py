@@ -768,6 +768,67 @@ class LeanReferenceState(BaseModel):
         return self
 
 
+class RiskLineDisplay(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    title: str
+    line: str
+
+
+class AvailableRiskLineDisplay(RiskLineDisplay):
+    caveat_line: str
+    honesty_line: str
+
+
+class RiskLine(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", strict=True, allow_inf_nan=False, serialize_by_alias=True
+    )
+
+    schema_name: Literal["risk-line.v1"] = Field(alias="schema")
+    status: Literal["AVAILABLE", "UNAVAILABLE"]
+    reason: Literal[
+        "EPISTEMIC_NOT_ALLOW", "NOT_LIVE_DATA", "VENUE_NOT_BINANCE", "PEGGED_COIN",
+        "IMPLAUSIBLE_SCALE",
+    ] | None
+    timeframe: Literal["4H"]
+    horizon_hours: Literal[24]
+    quantile_p: Literal[0.05]
+    validated: Literal[False]
+    anchor_close_utc: Annotated[
+        str, Field(pattern=r"^\d{4}(-\d\d){2}[Tt]\d\d(:\d\d){2}(\.\d+)?([Zz]|[+-]\d\d:\d\d)$")
+    ] | None
+    loss_frac: Annotated[float, Field(gt=0, lt=1)] | None
+    loss_pct_1dp: Annotated[str, Field(pattern=r"^\d+\.\d$")] | None
+    display: AvailableRiskLineDisplay | RiskLineDisplay
+
+    @field_validator("validated", mode="before")
+    @classmethod
+    def require_false(cls, value: object) -> bool:
+        if value is not False:
+            raise ValueError("validated must be false")
+        return False
+
+    @field_validator("anchor_close_utc")
+    @classmethod
+    def validate_anchor(cls, value: str | None) -> str | None:
+        if value is not None:
+            datetime.fromisoformat(value.upper())
+        return value
+
+    @model_validator(mode="after")
+    def check_status_fields(self) -> RiskLine:
+        available = self.status == "AVAILABLE"
+        if available != (self.reason is None):
+            raise ValueError("risk line reason is null exactly when available")
+        if available != isinstance(self.display, AvailableRiskLineDisplay):
+            raise ValueError("risk line display does not match status")
+        for field in (self.anchor_close_utc, self.loss_frac, self.loss_pct_1dp):
+            if available != (field is not None):
+                raise ValueError("risk line estimates and anchor are present only when available")
+        return self
+
+
 class AnalysisResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -816,6 +877,7 @@ class AnalysisResponse(BaseModel):
     gate_result: JsonObject
     skill_evidence: SkillEvidenceResponse | None = None
     reference_state: LeanReferenceState | None = None
+    risk_line: RiskLine | None = None
     debug: JsonObject
     analysis_hash: str
 

@@ -288,6 +288,11 @@ M53_RESPONSE_SCHEMA_SHA256 = "3b74a5ade30b0ae3db69f8ef7735470912ec7c8d084a3b7981
 
 def test_response_schema_keeps_prior_contract_outside_ng_and_reference_additions() -> None:
     current = json.loads((ROOT / "schemas/response.schema.json").read_text())
+    # Check the optional loss line separately while retaining the exact M53 contract below.
+    assert "risk_line" not in current["required"]
+    assert _canonical_sha(current["properties"].pop("risk_line")) == (
+        "301e6bd0b8c4f221ca0bd7a83f734aff590c4c52a550b994208ef165660d19bd"
+    )
     assert "ng_serving" in current["properties"]
     assert "ng_serving" not in current["required"]
     current["properties"].pop("ng_serving")
