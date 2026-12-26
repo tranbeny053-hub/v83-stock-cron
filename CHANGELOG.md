@@ -12,7 +12,8 @@ Added:
   in 20 exceeds. It is the 5% point of the frozen 4H `distributional-v1` table times the scale of the snapshot's own closed
   candles: no new request, fit or constant. It is not validated by UCPE, and says so.
 - It gives no number, with a plain reason, for a coin that follows another price (stablecoins, gold, wrapped coins, tokenized
-  stocks, or a price that moved less than 2%), for another venue, for data that is not live, and for an unusable scale.
+  stocks, or a coin whose highest and lowest closes in the analysis's own candles, about 34 days, differ by less than 2%),
+  for another venue, for data that is not live or not reliable enough, and for an unusable scale.
 - `risk_line` in the response model and `schemas/response.schema.json`: optional, closed, attached after `analysis_hash`. It
   is never saved: no database row, saved run, event or radar evidence carries it, and a reopened run does not show it.
 - `frontend/app.js`: one block in Detail, after the decision checks. It draws the backend's sentences and computes nothing.
