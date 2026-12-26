@@ -248,3 +248,14 @@ def test_both_validators_agree_on_the_wire_contract():
             assert not expected, block
         else:
             assert expected, block
+
+
+def test_only_the_model_refuses_a_day_its_month_lacks():
+    """The one documented difference: a JSON pattern cannot know the length of a month."""
+    schema = json.loads((ROOT / "schemas/response.schema.json").read_text())
+    validator = Draft202012Validator(schema["properties"]["risk_line"])
+    for day in ("2026-02-31", "2026-04-31", "2027-02-29"):
+        block = {**build(), "anchor_close_utc": f"{day}T08:00:00Z"}
+        assert validator.is_valid(block)
+        with pytest.raises(ValidationError):
+            RiskLine.model_validate(block)
