@@ -1,83 +1,82 @@
 # STATE
 
-Updated: 2026-12-26 (**THE LEAN QUANT RELEASE IS IN PRODUCTION: D b22b6fdf /
-UCPE-PROD-LEAN-20261226-A, DEPLOYED 2026-12-26T14:30:05Z BY ONE FAST-FORWARD FROM 49ab0855;
-SETTLE=PASS. THAT DEPLOY IS CONSUMED: NEVER RERUN IT. THE NINE NAMED CELLS SERVE THE DESCRIPTIVE
-REFERENCE reference-pooled-tk-v1; ALL OTHER ANALYSES KEEP THE HEURISTIC. P6 IS CONFIRMED BY THE
-OWNER FOR BINANCE PUBLIC MARKET DATA. THE ROLLBACK TARGET IS 49ab0855; A ROLLBACK NEEDS THE OWNER.
-NEVER RERUN THE DEPLOY OF 49ab0855, THE APPLY (44133908695), PREFLIGHT RUNS 43916685548,
+Updated: 2026-12-27 (**THE 24-HOUR LOSS LINE IS IN PRODUCTION: D 46025e70 /
+UCPE-PROD-LOSSLINE-20261227-A, DEPLOYED 2026-12-26T16:47:39Z BY ONE FAST-FORWARD FROM b22b6fdf;
+SETTLE=PASS. THAT DEPLOY IS CONSUMED: NEVER RERUN IT. THE LINE IS DISPLAY ONLY, NOT VALIDATED BY
+UCPE, NEVER SAVED AND NEVER SCORED IN UCPE. THE NINE LEAN CELLS KEEP reference-pooled-tk-v1. UOR
+HOLD #4 IS RELEASED BY THE OWNER. THE ROLLBACK TARGET IS b22b6fdf; A ROLLBACK NEEDS THE OWNER. NEVER
+RERUN THE DEPLOY OF b22b6fdf OR 49ab0855, THE APPLY (44133908695), PREFLIGHT RUNS 43916685548,
 44012717250, 44039032076 OR 44113873249, THE EXP-04 VALIDATION, THE EXP-05 STAGE-0 MAP OR EXP-03. NO
 FORECAST-QUALITY CLAIM, INTERVAL CLAIM OR DIRECTIONAL PERMISSION IS REACHABLE.**
-- The owner (verbatim below): 2026-12-25 (ICT), the ruling on the 24-hour loss line and P6;
-  2026-12-26 (ICT), the T3 and T4 for this release, and the resume after its one hold.
-- **THE RELEASE** (.work/lean_release_20261126/RELEASE_PACKAGE_LEAN_20261226.md, sha256 746d09e6…;
-  result in .work/lean_release_20261126/DEPLOY_RESULT_LEAN_20261226.md). #376 → D b22b6fdf (head
-  0f79edd9; tree d8d2e383, as predicted): the README section on the Binance data source, attribution
-  and licence (the owner's P6 condition), the CHANGELOG, the cache token lean-20261226-a and the
-  release identity, by scripts/release.py identity. No program logic changed in it. The guard on D:
-  run 51881370981, GUARD_VERIFY=PASS with the 7-path delta. Binance's terms were read at about
-  02:06Z and again at 14:29Z: the same file, version 1.0, last updated 4 December 2026. The first
-  preflight (02:06:17Z) stopped at check 7, because the Mac's git login to Hugging Face had lapsed;
-  nothing was deployed, the owner signed in again and sent the resume (verbatim below). Preflight
-  PASS (14:29:45Z; 18 runtime files, digest bca0a103…). The deploy: DEPLOY=PASS
-  2026-12-26T14:30:05Z, 49ab085..b22b6fd -> main, no force. Settle: SETTLE=PASS 14:30:48Z (RUNNING
-  at D, healthcheck 200, build-info UCPE-PROD-LEAN-20261226-A, and the served /, app.js and
-  styles.css byte-identical to D). The public page, signed out, shows PROD-LEAN-20261226-A and the
-  access-code form; no sign-in and no analysis.
-- **THE RE-PIN** (#377 → R 53ae8bfb): scripts/release.py repin, exactly three files
-  (ops/hf_runtime_baseline.json, ops/release/releases.json,
-  tests/scripts/test_source_integrity_guard.py). The guard on R: run 51965349723, GUARD_VERIFY=PASS
-  with an empty delta. No scheduled guard ran between the deploy (14:30:05Z) and the re-pin's merge
-  (15:03:57Z), so no PIN_DRIFT was reported.
-- **WHAT PRODUCTION SHOWS NOW.** For BTC, ETH and SOL against USDT on Binance at 15m, 1H and 4H, a
-  recorded user analysis serves "Historical-frequency reference · Descriptive estimate — not
-  validated.", symmetric by design, with no direction. A served reference writes no prediction row;
-  it is listed in Recent Analysis only while the app holds it in memory. Heuristic,
-  isolated/automation (radar evidence), OOS, cadence and smoke paths, score, gates, action, H2 and
-  NO_TRADE are unchanged. No user analysis was run to verify the release, so a served reference in
-  production is not observed by the master.
-- **P6, THE DATA RIGHTS: CONFIRMED BY THE OWNER** (2026-12-25) on Binance's API Market Data Terms
-  version 1.0 (4 December 2026) for personal, non-commercial use, on the reading in
-  .work/lean_release_20261126/P6_RIGHTS_REVIEW_ADDENDUM_2.md (sha256 a4392032…). A running personal
-  app is not named in those terms; that is the owner's own decision. Conditions met: the README
-  section reached main in D, before the release, and the terms version was read again right before
-  it. A new version of those terms reopens the question.
-- **THE 24-HOUR LOSS LINE** (owner, 2026-12-25; P1, P3, P4 and P5 amended for this one line only): a
-  local MOCK build is authorized, switch OFF, at most 4 reviewed steps plus 1 repair. Contracts
-  .work/risk_line_20261225/CONTRACT_d1.md (aef5ca1d…) and CONTRACT_d2.md (432618f5…, d1 plus the
-  tightening of review RL-C1). Steps 1 to 3 are done locally: backend and schema, screen, MOCK
-  browser check; reviews RL-C1, RL-S2 and RL-S3 each PASS_WITH_AMENDMENTS, folded (branch
-  feat/risk-line-24h, c955048, not pushed; status in .work/risk_line_20261225/BUILD_STATUS.md). Step
-  4 is the package. The one check outside UCPE is locked by LIVE_CHECK_RULE_d1.md (5c9fab0b…), which
-  is never edited; UCPE neither saves nor scores the line. The review's one point on that rule
-  (stock tokens are not named as excluded) is moot: the frozen 20-coin list holds none.
-- **UOR.** The notice of this release was delivered to UOR's active session after SETTLE=PASS
-  (message 67b44f92…) and ACKNOWLEDGED the same day (UOR_RELAY_LOG_20261226.md in the same folder).
-  UOR's own statement, not verified by UCPE: its live radar makes no UCPE call, and its governed
-  reader refuses this release by intention, as it refused NG4P. Nothing is asked of UCPE. UOR HOLD
-  #4 still stands: the local main checkout stays at 0118cfaace93d911bef88cf2bdf5a0fd31dc39e0.
-- **THE NG4 PILOT** ended on 2026-12-07T00:00Z. The one EXP-09 read (an owner one-shot) has not been
-  run and the disable has not been done. The owner renewed the prediction-writer token on 2026-12-25
-  (as reported by the owner's other session; the app was healthy after its restart); it expires on
-  2027-01-24, computed, not read. A saved run with the new token has not been observed by the
-  master.
-- **THE REVIEW.** The release branch had no independent model review: text, a cache token and tool
-  output, whose whole diff the master read. The Lean code it ships was reviewed before #372 and
-  #374. The re-pin is deterministic tool output. This record: no independent review (T0); the master
+- The owner (verbatim below): 2026-12-26 (ICT), the T3 and T4 for this release, and the release of
+  UOR HOLD #4.
+- **THE RELEASE** (.work/risk_line_20261225/PACKAGE_LOSS_LINE_20261227.md, sha256 740ab955…; result
+  in .work/risk_line_20261225/DEPLOY_RESULT_LOSS_LINE.md). First the names recheck: one read of
+  Binance's public list outside UCPE (2026-12-26T16:33:56Z, raw sha256 b14141a0…): 541 USDT names,
+  150 refused by the app's name rules, 391 ordinary, none missing. Binance's terms were read again
+  at 16:33:39Z: version 1.0, last updated 4 December 2026. #379 → D 46025e70 (head 0c295f9f; tree
+  858f5fbe, as predicted; 10 commits, 21 files). The guard on D: run 51976869585, GUARD_VERIFY=PASS
+  with the 5-path delta. Preflight PASS (16:47:17Z; digest 4747d69b…). The deploy: DEPLOY=PASS
+  2026-12-26T16:47:39Z, b22b6fd..46025e7 -> main, no force. Settle: SETTLE=PASS 16:48:12Z (RUNNING
+  at D, healthcheck 200, build-info UCPE-PROD-LOSSLINE-20261227-A, and the served /, app.js and
+  styles.css byte-identical to D). The public page, signed out, shows PROD-LOSSLINE-20261227-A and
+  the access-code form; no sign-in and no analysis.
+- **THE RE-PIN** (#380 → R c4ddd708): scripts/release.py repin, exactly three files. The guard on R:
+  run 51979082716, GUARD_VERIFY=PASS with an empty delta. No scheduled guard ran between the deploy
+  (16:47:39Z) and the re-pin's merge (16:59:08Z), so no PIN_DRIFT was reported.
+- **WHAT THE LINE IS** (contracts .work/risk_line_20261225/CONTRACT_d2.md 432618f5… and
+  CONTRACT_d2_AMENDMENT_1.md 05a97178…). On a user's 4H analysis of a USDT spot pair, Detail shows
+  the 24-hour loss that an estimated 1 day in 20 exceeds: the 5% point of the frozen 4H
+  distributional-v1 table times the scale of the snapshot's own closed candles; no new request, fit
+  or constant. Pegged and wrapped coins, tokenized stocks, venues other than Binance and unusable
+  data get one plain sentence and no number. The optional top-level field risk_line is attached
+  after analysis_hash; no database row, saved run, event or radar evidence carries it. Score, gates,
+  action, H2, NO_TRADE and probabilities are unchanged. Taking it off: revert a91df23
+  (RISK_LINE_ENABLED), through its own T3 and T4. No user analysis was run to verify the release, so
+  the line in production is not observed by the master.
+- **THE ONE CHECK OUTSIDE UCPE** stays locked (.work/risk_line_20261225/LIVE_CHECK_RULE_d1.md,
+  5c9fab0b…, never edited): first close 2026-12-26T00:00Z, last 2027-04-24T00:00Z, one look not
+  before 2027-04-25T00:00Z. If the line fails there, it comes off the screen through its own T4.
+- **P6** stays as confirmed by the owner on 2026-12-25 (Binance API Market Data Terms version 1.0,
+  personal, non-commercial; the loss line for every eligible coin is named in it). A new version of
+  those terms reopens the question.
+- **UOR HOLD #4 IS RELEASED** by the owner (2026-12-26, verbatim below). Local main was
+  fast-forwarded from 0118cfaa to b3413ea9 and follows main again after each merge. UOR was told on
+  the owner's word and acknowledged; its own record gives the same read-back time (UOR's statement).
+  Every older sentence that says local main is held is history. UOR also acknowledged the Lean
+  release's notice. No notice of this release was authorized or sent; the release name UCPE reports
+  has changed again.
+- **THE REVIEW.** RL-C1 (contract), RL-S2 (backend), RL-S3 (screen) and RL-S4 (rebase, switch-ON,
+  package): each PASS_WITH_AMENDMENTS by the independent session local_6aa4983c (claude-opus-5-5,
+  xhigh), all folded; the delta check RL-S4a asked for one package sentence, applied word for word.
+  The re-pin is deterministic tool output. This record: no independent review (T0); the master
   checked every value against its raw source.
-- Process: Codex delegations 0 for the release; 5 runs of 4 tasks (1106 to 1109) for the loss line's
-  local build; GPT sidecar consultations 0; paid API $0. The master is claude-opus-5-6 (the owner's
-  directive names High; a session cannot see its own effort level).
+- **THE NG4 PILOT** ended on 2026-12-07T00:00Z. The one EXP-09 read (an owner one-shot) and the
+  disable have not been done. The prediction-writer token expires on 2027-01-24 (computed, not
+  read).
+- Process: Codex delegations 0 (the build's 5 runs of 4 tasks were counted in the previous record);
+  GPT sidecar consultations 0; paid API $0. The master is claude-opus-5-6.
 - Nothing else changed: no migration, no production database read or write, no credential handling,
-  no Space setting or secret change by the master, no live market request, no protected look, no
-  rerun.
+  no Space setting or secret change by the master, no protected look, no rerun. The one live market
+  request is the names recheck above, outside UCPE.
 - CARRIED OVER, still open: the EXP-09 read and the pilot disable
   (.work/ng4_window_20261123/OWNER_CARD_PILOT_CLOSE_20261225.md; the disable restarts the Space);
-  the next token renewal, by 2027-01-21; the loss line's build and its T3; maintenance items: the
-  exchangeInfo timeout and durable reference history (optional); the release of UOR HOLD #4; cleanup
-  candidates; and every other item M108's record carries that this record does not close.
-- This record is the batch's last publish. Before it: #377.)
-**Production is D b22b6fdf / UCPE-PROD-LEAN-20261226-A (R 53ae8bfb); rollback target 49ab0855.**
+  the next token renewal, by 2027-01-21; the loss line's outside check; maintenance items: the
+  exchangeInfo timeout and durable reference history (optional); cleanup candidates; and every other
+  item the previous record carries that this record does not close.
+- This record is the batch's last publish. Before it: #380.)
+**Production is D 46025e70 / UCPE-PROD-LOSSLINE-20261227-A (R c4ddd708); rollback target b22b6fdf.**
+- Before it: production was D b22b6fdf / UCPE-PROD-LEAN-20261226-A (R 53ae8bfb).
+- **The owner (2026-12-26, ICT), verbatim — the T3 and T4 for the 24-hour loss line**
+  (from .work/p7/redesign/handoff/owner_t3_t4_loss_line_20261226.txt, sha256 34c3b337…):
+```text
+OWNER T3 AND T4 AUTHORIZE — THE 24-HOUR LOSS LINE, exactly as in .work/risk_line_20261225/PACKAGE_LOSS_LINE_20261227.md (sha256 740ab95505e21ace557ec50d6a5d6050f01acf54c5ec0ed95e05bc100b7a4bed), section 4, steps 1 to 5, once each: the one names recheck outside UCPE; merge 0c295f9f386a9a5c4dae4922815bbf7f8442b7b0; the two guard runs; one deploy of that merge as UCPE-PROD-LOSSLINE-20261227-A, never rerun; the re-pin PR and the STATE.md PR, last. HOLD on any drift, failed check, missing coin name or new version of the Binance terms. No rollback without me. Nothing else is authorized.
+```
+- **The owner (2026-12-26, ICT), verbatim — the release of UOR HOLD #4**
+  (from .work/p7/redesign/handoff/owner_uor_hold4_release_20261226.txt, sha256 214e8cdf…):
+```text
+before continue please bỏ UOR HOLD #4, điều kiện đã đạt lúc 2026-11-13T01:45:27Z.
+```
 - Before it: production was D 49ab0855 / UCPE-PROD-NG4P-20261118-B (R ab2fe87f).
 - **The owner (2026-12-26, ICT), verbatim — the T3 and T4 for the Lean release**
   (from .work/p7/redesign/handoff/owner_t3_t4_lean_release_20261226.txt, sha256 62e29c34…):
@@ -4381,7 +4380,12 @@ file governs.
 
 ## Recovery block — read this first on resume
 ```
-LOOP_STATE=THE LEAN QUANT RELEASE IS IN PRODUCTION: D b22b6fdf / UCPE-PROD-LEAN-20261226-A (deployed
+LOOP_STATE=THE 24-HOUR LOSS LINE IS IN PRODUCTION: D 46025e70 / UCPE-PROD-LOSSLINE-20261227-A
+  (deployed 2026-12-26T16:47:39Z, consumed; SETTLE=PASS; re-pinned R c4ddd708; both guard runs
+  PASS). The rollback target is b22b6fdf and needs the owner. Main is c4ddd708 before this record.
+  UOR HOLD #4 is released: local main follows main again. No build lane is open. This replaces the
+  previous head below wherever they differ.
+  Before it: THE LEAN QUANT RELEASE IS IN PRODUCTION: D b22b6fdf / UCPE-PROD-LEAN-20261226-A (deployed
   2026-12-26T14:30:05Z, consumed; SETTLE=PASS; re-pinned R 53ae8bfb; both guard runs PASS). P6
   CONFIRMED by the owner. The rollback target is 49ab0855 and needs the owner. Main is 53ae8bfb
   before this record; local main is held at 0118cfaa (UOR HOLD #4). The 24-hour loss line is a local
@@ -7508,7 +7512,9 @@ LOOP_STATE=THE LEAN QUANT RELEASE IS IN PRODUCTION: D b22b6fdf / UCPE-PROD-LEAN-
   - The owner-authorized batch T3 is CONSUMED and VERIFIED: B #107, C #108, D #109, A #110 (BATCH_T3).
   - The owner-authorized 0010 T4 is CONSUMED and VERIFIED: run 35190794876 (BATCH_0010).
   - Since then there has been no other dispatch, database access or deploy.
-CURRENT_MILESTONE=THE LEAN QUANT RELEASE: RELEASED (2026-12-26):
+CURRENT_MILESTONE=THE 24-HOUR LOSS LINE: RELEASED (2026-12-26T16:47:39Z). No next milestone is
+  authorized.
+  Before it: THE LEAN QUANT RELEASE: RELEASED (2026-12-26):
   - next: the 24-hour loss line's local MOCK build and its T3 package (owner ruling 2026-12-25).
   Before it: THE LEAN QUANT RELEASE: ACTIVATED IN CODE ON MAIN (2026-11-27), NOT RELEASED; THE
   NG4 PILOT WINDOW IS OPEN (2026-11-23T00:00Z – 2026-12-07T00:00Z); THE ADVANCED NGA RESEARCH
@@ -8115,7 +8121,10 @@ CURRENT_MILESTONE=THE LEAN QUANT RELEASE: RELEASED (2026-12-26):
   - a freeze, wiring, a new T0, any database action and any HF deploy;
   - any further F1/F2 read, and any implementation of the D-1 rulings without its own authorization
     (OWNER_BOUNDARY 5).
-CURRENT_BRANCH=chore/state-lean-release-20261226 (this record, on main 53ae8bfb). This batch's other
+CURRENT_BRANCH=chore/state-lossline-20261227 (this record, on main c4ddd708). This batch's other
+  branches: feat/risk-line-switch-on (#379) and chore/repin-lossline-20261227 (#380). Merged
+  branches and local worktrees are cleanup candidates; no cleanup was authorized.
+  Before it: chore/state-lean-release-20261226 (this record, on main 53ae8bfb). This batch's other
   branches: release/lean-20261226 (#376) and chore/repin-lean-20261226 (#377). Merged branches and
   local worktrees are cleanup candidates; no cleanup was authorized.
   Before it: chore/state-lean-activation (this record, on main M107 8adf8877). This batch's other
@@ -8538,7 +8547,10 @@ CURRENT_BRANCH=chore/state-lean-release-20261226 (this record, on main 53ae8bfb)
   - prep/v2-integration-prep;
   - prep/v2-history-serving;
   - chore/state-post-106.
-LAST_GREEN_SHA=53ae8bfb (main, #377, the last merge before this record): push CI 51965322765 and
+LAST_GREEN_SHA=c4ddd708 (main, #380, the last merge before this record): push CI 51979074551 and
+  Reproducible build 51979074518, both success at c4ddd708; PR #380's 4 checks all green at its head
+  c1615c82; MERGE_VERIFY PASS (parents 46025e70 and c1615c82, tree 95e1b069).
+  Before it: 53ae8bfb (main, #377, the last merge before this record): push CI 51965322765 and
   Reproducible build 51965322893, both success at 53ae8bfb; PR #377's 4 checks all green at its head
   4f5e564f; MERGE_VERIFY PASS (parents b22b6fdf and 4f5e564f, tree 8fda9cf9).
   Before it: M107 8adf8877 (main, #374, the last merge before this record): push CI 46035609105
@@ -9023,7 +9035,9 @@ LAST_GREEN_SHA=53ae8bfb (main, #377, the last merge before this record): push CI
   - Exact-main CI run 35195392429 green.
   Before it: e22ce337 (PR #110), whose exact-main CI run 35189507625 was green. Its tree 2e1667b4 is the
   owner-authorized, locally gated composition.
-LAST_VERIFY=PASS 2026-12-26 (this record), scanners 3/3: 9583 at its exact head; the release head
+LAST_VERIFY=PASS 2026-12-27 (this record), scanners 3/3: 9695 at its exact head; the release head
+  9695 (0c295f9f); the re-pin head 9695 (c1615c82, the exact clean head).
+  Before it: PASS 2026-12-26 (this record), scanners 3/3: 9583 at its exact head; the release head
   9583 (0f79edd9); the re-pin head 9583 (4f5e564f, the exact clean head).
   Before it: PASS 2026-11-27 (this record), scanners 3/3: 9583 at its exact head; the activation head
   9583 (8437d447, the exact clean head).
@@ -9454,7 +9468,9 @@ LAST_VERIFY=PASS 2026-12-26 (this record), scanners 3/3: 9583 at its exact head;
   - Per lane: B 2393, C 2264, D 2282, against 2230 for main alone. 2230 + 163 + 34 + 18 = 2445.
   - Independent post-merge re-check: .work/817/t3-batch/verify_batch.sh returned BATCH_VERIFIED, 46 checks
     (verify_batch.output).
-CODEX_PENDING=NONE. Codex in this batch: 0 for the release; 5 runs of 4 tasks (1106 to 1109) for the
+CODEX_PENDING=NONE. Codex in this batch: 0 (the build's 5 runs of 4 tasks were counted in the
+  previous record). No API key, no paid fallback, $0.
+  Before it: NONE. Codex in this batch: 0 for the release; 5 runs of 4 tasks (1106 to 1109) for the
   loss line's local build. No API key, no paid fallback, $0.
   Before it: NONE. Codex in this batch: 4 (task-1102 the activation change; task-1103 the targeted
   repair from the master's browser check; task-1104 step 9, history option A; task-1105 the
@@ -9717,7 +9733,11 @@ CODEX_PENDING=NONE. Codex in this batch: 0 for the release; 5 runs of 4 tasks (1
 GPT_REQUEST_ID=NONE
 GPT_THREAD_URL=NONE
 GPT_REQUEST_STATE=NONE
-OWNER_BOUNDARY=THE OWNER'S NEXT DECISIONS (2026-12-26, after this record): the one EXP-09 read, with
+OWNER_BOUNDARY=THE OWNER'S NEXT DECISIONS (2026-12-27, after this record): the one EXP-09 read, with
+  expected_sha set to main's head at that time; the pilot disable (it restarts the Space); the token
+  renewal by 2027-01-21; whether anything is built next. A rollback to b22b6fdf is the owner's
+  decision only.
+  Before it: THE OWNER'S NEXT DECISIONS (2026-12-26, after this record): the one EXP-09 read, with
   expected_sha set to main's head at that time; the pilot disable (it restarts the Space); the token
   renewal by 2027-01-21; later the loss line's package (its merge, its switch-ON, the recheck of
   Binance's coin names and a deploy each need the owner's word). Also: the release of UOR HOLD #4. A
@@ -11309,7 +11329,15 @@ OWNER_BOUNDARY=THE OWNER'S NEXT DECISIONS (2026-12-26, after this record): the o
   - T3: publish this STATE record.
   - T3: delete merged branches: release/prod-safe-3 and the four batch branches.
   - The OPEN_ITEMS decisions.
-NEXT_ACTION=Claude: after this record merges, verify its CI/build and keep local main at 0118cfaa
+NEXT_ACTION=Claude: after this record merges, verify its CI/build and fast-forward local main; then
+  wait for the owner. **Never rerun the deploy of 46025e70, b22b6fdf or 49ab0855, the apply (run
+  44133908695), EXP-03, the EXP-05 stage-0 map (manifest b59f0479…) or the EXP-04 validation
+  (manifest cc81488d…); never dispatch .github/workflows/apply-migration-0019.yml again; never rerun
+  preflight runs 43916685548, 44012717250, 44039032076 or 44113873249; never dispatch the EXP-09
+  route without the owner's one-shot authorization; never run the credential helper; never edit the
+  locked loss-line rule.** No push without a T3; no dispatch, production read or write, grant,
+  credential, live market request, real data, T4 or deploy without the owner.
+  Before it: Claude: after this record merges, verify its CI/build and keep local main at 0118cfaa
   (HOLD #4); then the loss line's local MOCK build, switch OFF, and its T3 package. **Never rerun
   the deploy of b22b6fdf or of 49ab0855, the apply (run 44133908695), EXP-03, the EXP-05 stage-0 map
   (manifest b59f0479…) or the EXP-04 validation (manifest cc81488d…); never dispatch
