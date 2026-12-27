@@ -7,18 +7,24 @@ All notable changes to this project are recorded here.
 Production serves 46025e70 (UCPE-PROD-LOSSLINE-20261227-A) until the owner's one deploy of this release.
 
 Fixed:
-- Binance's full coin list (`exchangeInfo`) is larger than the app's 10 MiB limit for one answer, so it was never read. The app
-  took "the list could not be read" for "Binance does not list this coin", and used OKX alone for every coin that OKX also lists.
-  Those coins got no 24-hour loss line, and BTC, ETH and SOL did not get the pooled reference of the Lean release.
+- Binance's full coin list (`exchangeInfo`) is larger than the app's 10 MiB limit for one answer, so it was never read.
+  The app took "the list could not be read" for "Binance does not list this coin", and used OKX alone for every coin that
+  OKX also lists. Those coins got no 24-hour loss line, and BTC, ETH and SOL did not get the pooled reference of the
+  Lean release.
 - `adapters/public_market.py`: the list is asked for with filters (spot, trading, no permission sets).
 - `adapters/symbol_universe.py`: an exchange is ruled out only when every list was read. Otherwise the availability is
   `TO_VERIFY`, and every exchange is asked for prices.
 - `adapters/http_client.py`: an answer over the limit says "too large", not "timed out".
 
 What changes in saved analyses: for a coin on both exchanges, the prices come from Binance, checked against OKX
-(`CROSS_PROVIDER`, reference venue `BINANCE_PUBLIC`), instead of from OKX alone (`OKX_PUBLIC`). Older rows stay as they are.
+(`CROSS_PROVIDER`, reference venue `BINANCE_PUBLIC`), instead of from OKX alone (`OKX_PUBLIC`). Older rows stay as they
+are.
 
-Unchanged: gates, action rules, H2, NO_TRADE, the loss line's formula, the pooled reference, the response schema and the screen's code.
+On BTC, ETH and SOL (15m, 1H, 4H) the pooled reference is now served, so by the Lean design those analyses add no
+heuristic row.
+
+Unchanged: gates, action rules, H2, NO_TRADE, the loss line's formula, the pooled reference itself, the response schema
+and the screen's code.
 
 ## 2026-12-27 - The 24-hour loss line switched on, and the release UCPE-PROD-LOSSLINE-20261227-A
 
