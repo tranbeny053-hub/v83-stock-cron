@@ -22,12 +22,14 @@ class FakeAdapter:
         *,
         fail_code: str | None = None,
         universe: frozenset[str] | None = None,
+        unreadable: bool = False,
     ) -> None:
         self.name = name
         self.snapshot = snapshot
         self.fail_code = fail_code
         self.calls = 0
         self.universe_calls = 0
+        self.unreadable = unreadable
         self.universe = universe or frozenset({"BTC/USDT", "ETH/USDT"})
 
     def fetch_market_snapshot(self, symbol, timeframe: str) -> MarketSnapshot:
@@ -39,6 +41,8 @@ class FakeAdapter:
 
     def fetch_symbol_universe(self) -> ProviderSymbolUniverse:
         self.universe_calls += 1
+        if self.unreadable:
+            raise ProviderError("PROVIDER_DEGRADED", "Unreadable listing", provider=self.name)
         return ProviderSymbolUniverse(provider=self.name, symbols=self.universe)
 
 
@@ -299,3 +303,45 @@ def test_symbol_universe_cache_prevents_repeated_provider_calls() -> None:
 
     assert adapter.universe_calls == 1
     assert adapter.calls == 2
+
+
+@pytest.mark.parametrize(
+    ("binance", "okx", "availability", "calls"),
+    [
+        ("listed", "listed", "BOTH_PROVIDERS", (1, 1)),
+        ("listed", "absent", "BINANCE_ONLY", (1, 0)),
+        ("listed", "unreadable", "TO_VERIFY", (1, 1)),
+        ("absent", "listed", "OKX_ONLY", (0, 1)),
+        ("absent", "absent", "UNSUPPORTED", (0, 0)),
+        ("absent", "unreadable", "TO_VERIFY", (1, 1)),
+        ("unreadable", "listed", "TO_VERIFY", (1, 1)),
+        ("unreadable", "absent", "TO_VERIFY", (1, 1)),
+        ("unreadable", "unreadable", "TO_VERIFY", (1, 1)),
+    ],
+)
+def test_listing_matrix(binance, okx, availability, calls) -> None:
+    providers = [
+        FakeAdapter(
+            name,
+            make_snapshot(provider=name),
+            universe=frozenset({"BTC/USDT" if state == "listed" else "ETH/USDT"}),
+            unreadable=state == "unreadable",
+        )
+        for name, state in (("binance", binance), ("okx", okx))
+    ]
+    clear_provider_cache()
+    try:
+        if availability == "UNSUPPORTED":
+            with pytest.raises(ProviderSelectionError) as excinfo:
+                select_market_data(
+                    normalize_symbol("BTC"), "4H", settings=live_settings(), providers=providers
+                )
+            quality = excinfo.value.data_quality
+        else:
+            quality = select_market_data(
+                normalize_symbol("BTC"), "4H", settings=live_settings(), providers=providers
+            ).data_quality
+        assert quality["symbol_availability"] == availability
+        assert tuple(provider.calls for provider in providers) == calls
+    finally:
+        clear_provider_cache()

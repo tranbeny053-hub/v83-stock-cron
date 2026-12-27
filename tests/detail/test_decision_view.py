@@ -776,6 +776,8 @@ UNREADABLE = None
     ("binance", "okx", "expected"),
     [
         (Venue("binance"), Venue("okx"), ("OK", None)),
+        (Venue("binance", listing=UNREADABLE), Venue("okx"), ("OK", None)),
+        (Venue("binance"), Venue("okx", listing=UNREADABLE), ("OK", None)),
         (
             Venue("binance", candles_fail="PROVIDER_DEGRADED"),
             Venue("okx"),
@@ -800,6 +802,8 @@ UNREADABLE = None
     ],
     ids=[
         "both up",
+        "both prices up, primary listing unreadable",
+        "both prices up, OKX listing unreadable",
         "primary refuses, its listing read",
         "primary unreachable, its listing too",
         "primary does not list the symbol",

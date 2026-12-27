@@ -8,6 +8,7 @@ import pytest
 from crypto_probability_engine.adapters import http_client
 from crypto_probability_engine.adapters.http_client import PublicHttpClient
 from crypto_probability_engine.adapters.types import ProviderError
+from crypto_probability_engine.telemetry.events import CURRENT_PROVIDER_STATS, new_provider_stats
 
 
 class CountingStream(httpx.SyncByteStream):
@@ -64,8 +65,16 @@ def test_response_over_byte_cap_stops_streaming_and_degrades(
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, stream=stream)
 
-    with pytest.raises(ProviderError) as excinfo:
-        get_json(make_client(httpx.MockTransport(handler)))
+    stats = new_provider_stats()
+    token = CURRENT_PROVIDER_STATS.set(stats)
+    try:
+        with pytest.raises(ProviderError) as excinfo:
+            get_json(make_client(httpx.MockTransport(handler)))
+    finally:
+        CURRENT_PROVIDER_STATS.reset(token)
+
+    assert stats["provider_deadline_hits"] == 0
+    assert str(excinfo.value) == "Provider public response was too large."
 
     assert excinfo.value.code == "PROVIDER_DEGRADED"
     assert excinfo.value.provider == "binance"
@@ -88,6 +97,7 @@ def test_slow_trickle_over_wall_clock_deadline_degrades(
 
     assert excinfo.value.code == "PROVIDER_DEGRADED"
     assert excinfo.value.provider == "binance"
+    assert str(excinfo.value) == "Provider public request timed out."
     assert stream.yielded == 2
 
 

@@ -673,7 +673,7 @@ GOLDEN: dict[str, tuple[Any, ...]] = {
     ),
     "timeout": ("error", _DEGRADED, "Provider public request timed out.", "binance") + (None,) * 5,
     "transport": ("error", _DEGRADED, "Provider public request failed.", "binance") + (None,) * 5,
-    "oversized": ("error", _DEGRADED, "Provider public request timed out.", "binance")
+    "oversized": ("error", _DEGRADED, "Provider public response was too large.", "binance")
     + (None,) * 5,
 }
 
@@ -897,7 +897,7 @@ def test_a_response_over_the_bound_is_not_a_deadline_hit(monkeypatch: pytest.Mon
     stats = new_provider_stats()
     token = CURRENT_PROVIDER_STATS.set(stats)
     try:
-        assert outcome(lambda: get(pooled()))[2] == "Provider public request timed out."
+        assert outcome(lambda: get(pooled()))[2] == "Provider public response was too large."
     finally:
         CURRENT_PROVIDER_STATS.reset(token)
     assert stats["provider_deadline_hits"] == 0

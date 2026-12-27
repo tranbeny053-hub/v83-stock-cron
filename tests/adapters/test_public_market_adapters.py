@@ -418,3 +418,25 @@ def test_okx_invalid_payload_maps_to_typed_error() -> None:
     with pytest.raises(ProviderError) as excinfo:
         parse_okx_candles({"code": "51001", "data": []}, timeframe="4H")
     assert excinfo.value.code == "INVALID_SYMBOL"
+
+
+def test_binance_requests_trading_spot_universe_and_filters_usdt() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v3/exchangeInfo"
+        assert sorted(request.url.params.multi_items()) == [
+            ("permissions", "SPOT"),
+            ("showPermissionSets", "false"),
+            ("symbolStatus", "TRADING"),
+        ]
+        symbols = [
+            {"symbol": "SOLUSDT", "baseAsset": "SOL", "quoteAsset": "USDT", "status": "TRADING"},
+            {"symbol": "SOLEUR", "baseAsset": "SOL", "quoteAsset": "EUR", "status": "TRADING"},
+            {"symbol": "OLDUSDT", "baseAsset": "OLD", "quoteAsset": "USDT", "status": "BREAK"},
+        ]
+        return httpx.Response(200, json={"symbols": symbols})
+
+    adapter = BinancePublicAdapter(
+        settings=Settings(data_mode="live"),
+        http_client=public_client(httpx.MockTransport(handler)),
+    )
+    assert adapter.fetch_symbol_universe().symbols == frozenset({"SOL/USDT"})

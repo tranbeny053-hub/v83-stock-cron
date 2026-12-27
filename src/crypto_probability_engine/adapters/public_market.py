@@ -188,7 +188,11 @@ class BinancePublicAdapter:
         payload = self.http_client.get_json(
             base_url=BINANCE_BASE_URL,
             path="/api/v3/exchangeInfo",
-            params={},
+            params={
+                "permissions": "SPOT",
+                "symbolStatus": "TRADING",
+                "showPermissionSets": "false",
+            },
             provider=self.name,
         )
         return ProviderSymbolUniverse(
