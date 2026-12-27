@@ -75,15 +75,16 @@ def responses(oversized, as_of):
     }
 
 
-@pytest.mark.parametrize(
-    ("oversized", "prices_down"),
-    [(True, False), (False, False), (True, True)],
-    ids=["oversized-list", "both-listed", "binance-prices-down"],
-)
-def test_two_venue_selection(monkeypatch, frozen_market, oversized, prices_down):
+def _run_selection(
+    monkeypatch, frozen_market, *, oversized=False, prices_down=False, conflict=False
+):
     monkeypatch.setattr(http_client, "MAX_RESPONSE_BYTES", 64_000)
     monkeypatch.setattr(public_market, "utc_now", lambda: frozen_market.as_of_utc)
     routes = responses(oversized, frozen_market.as_of_utc)
+    if conflict:
+        # OKX sends the open candle first. Use the last confirmed bar's low as its close.
+        closed = routes[OKX, "/api/v5/market/candles"]["data"][1]
+        closed[4] = closed[3]
     seen = set()
 
     def handler(request):
@@ -121,10 +122,45 @@ def test_two_venue_selection(monkeypatch, frozen_market, oversized, prices_down)
         assert any("too large" in warning for warning in quality["warnings"])
     if prices_down:
         assert (BINANCE, "/api/v3/klines") in seen
+    else:
+        assert seen == set(routes)
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("oversized", "prices_down"),
+    [(True, False), (False, False), (True, True)],
+    ids=["oversized-list", "both-listed", "binance-prices-down"],
+)
+def test_two_venue_selection(monkeypatch, frozen_market, oversized, prices_down):
+    payload = _run_selection(
+        monkeypatch, frozen_market, oversized=oversized, prices_down=prices_down
+    )
+    quality = payload["data_quality"]
+    if prices_down:
+        assert payload["reference_state"]["reason"] == "VENUE_NOT_BINANCE"
         assert quality["data_source"] == "OKX_PUBLIC"
         assert payload["risk_line"]["reason"] == "VENUE_NOT_BINANCE"
         assert payload["decision_view"]["data"]["reason"] == "PRIMARY_VENUE_ABSENT"
     else:
-        assert seen == set(routes)
+        assert payload["reference_state"]["status"] == "SERVED"
         assert quality["data_source"] == "CROSS_PROVIDER"
         assert payload["risk_line"]["status"] == "AVAILABLE"
+
+
+def test_two_venue_conflict(monkeypatch, frozen_market):
+    baseline = _run_selection(monkeypatch, frozen_market)
+    assert baseline["data_quality"]["data_source"] == "CROSS_PROVIDER"
+    provider_selection.clear_provider_cache()
+    clear_symbol_universe_cache()
+    payload = _run_selection(monkeypatch, frozen_market, conflict=True)
+    quality = payload["data_quality"]
+    assert quality["cross_provider_state"] == "DATA_CONFLICT"
+    assert quality["data_source"] == "BINANCE_PUBLIC"
+    data = payload["decision_view"]["data"]
+    assert data["state"] == "DEGRADED"
+    assert data["reason"] == "CROSS_PROVIDER_CONFLICT"
+    assert payload["risk_line"]["status"] == "AVAILABLE"
+    assert payload["risk_line"] == baseline["risk_line"]
+    assert payload["reference_state"]["status"] == "SERVED"
+    assert payload["decision_brief"]["action"] == "NO_TRADE"
