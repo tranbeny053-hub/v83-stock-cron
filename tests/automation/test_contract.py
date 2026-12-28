@@ -78,6 +78,11 @@ def test_unnormalizable_symbol():
     assert caught.value.code is ErrorCode.UNSUPPORTED_SYMBOL
 
 
+@pytest.mark.parametrize("symbol", ["S", "S/USDT", "S-USDT", "SUSDT"])
+def test_a_one_letter_coin_is_a_supported_symbol(symbol):
+    assert parse_request(encode(symbol=symbol)).symbol == symbol
+
+
 @pytest.mark.parametrize("symbol", ["???", "BTC USDT", "BTC\n", "BT$", "x" * 33])
 def test_symbol_outside_the_character_class_is_malformed(symbol):
     with pytest.raises(ContractError) as caught:

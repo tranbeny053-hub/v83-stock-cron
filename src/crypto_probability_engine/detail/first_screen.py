@@ -4,6 +4,8 @@ The heuristic measurements come from Futures-Rule-Test, review/REVIEW_4.md of 20
 U1 and U3 (628,271 / 167,072 / 28,585 calls), a check outside this repository.
 """
 
+from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 
 from crypto_probability_engine.detail.decision_view import PROBABILITY_TYPE
@@ -28,7 +30,26 @@ def _venue(provider: str | None) -> str | None:
     return _VENUES.get(provider, provider)
 
 
-def _data(data: dict, provider: str | None, providers: dict) -> dict | None:
+def _compared_an_older_candle(
+    checks: Sequence[dict], provider: str, other: str, last_closed_utc: datetime | None
+) -> bool:
+    """True when the newest candle that both exchanges have is older than the newest one shown."""
+    if last_closed_utc is None:
+        return False
+    return any(
+        {check.get("left_provider"), check.get("right_provider")} == {provider, other}
+        and datetime.fromisoformat(check["aligned_close_time_utc"]) < last_closed_utc
+        for check in checks
+    )
+
+
+def _data(
+    data: dict,
+    provider: str | None,
+    providers: dict,
+    checks: Sequence[dict],
+    last_closed_utc: datetime | None,
+) -> dict | None:
     state, reason = data["state"], data["reason"]
     if state == "DEMO":
         word, tone, text = "BẢN THỬ,", "warn", "không phải giá thật."
@@ -44,13 +65,20 @@ def _data(data: dict, provider: str | None, providers: dict) -> dict | None:
             word, tone = "TỐT.", "ok"
             if data["venue"] == "cross_provider":
                 others = [
-                    _venue(name)
+                    name
                     for name, record in providers.items()
                     if name != provider and record.get("status") == "OK"
                 ]
-                if len(others) != 1 or not others[0]:
+                if len(others) != 1 or not _venue(others[0]):
                     return None
-                text = f"Giá {price}, đã đối chiếu {others[0]}."
+                other = _venue(others[0])
+                text = f"Giá {price}, đã đối chiếu {other}."
+                if _compared_an_older_candle(checks, provider, others[0], last_closed_utc):
+                    # PROVISIONAL wording (audit finding F6): the owner approves it.
+                    text = (
+                        f"Giá {price}. {other} chưa có cây nến mới nhất, "
+                        "nên app mới đối chiếu được cây nến trước đó."
+                    )
             else:
                 text = f"Chỉ có giá {price}."
         elif state == "DEGRADED" and reason == "PRIMARY_VENUE_ABSENT":
@@ -138,10 +166,18 @@ def build_first_screen(
     providers: dict,
     action: str,
     probability_type: str,
+    cross_provider_checks: Sequence[dict] = (),
+    last_closed_utc: datetime | None = None,
 ) -> dict | None:
     if decision_view["state"] not in {"NO_ACCEPTED_CLAIM", "INVALID_OR_UNAVAILABLE_DATA"}:
         return None
-    data = _data(decision_view["data"], snapshot_provider, providers)
+    data = _data(
+        decision_view["data"],
+        snapshot_provider,
+        providers,
+        cross_provider_checks,
+        last_closed_utc,
+    )
     if data is None:
         return None
     return {

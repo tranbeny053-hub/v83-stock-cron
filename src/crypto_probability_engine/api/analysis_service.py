@@ -721,6 +721,10 @@ def _analyze(
                 providers=provider_state.get("providers") or {},
                 action=frontend_display["disposition"],
                 probability_type=decision_brief["probability_type"],
+                cross_provider_checks=provider_state.get("cross_provider_checks") or (),
+                last_closed_utc=(
+                    snapshot.candles[-1].close_time_utc if snapshot.candles else None
+                ),
             )
             if screen is not None:
                 response["first_screen"] = FirstScreen.model_validate(screen)
@@ -1073,10 +1077,11 @@ def _reconcile_unknown_commits(
 ) -> None:
     """R-1a (WB3): reconcile COMMIT_UNKNOWN by one strict read. Never raises; changes no status.
 
-    A COMMIT_UNKNOWN joins the bounded list. After a SAVED receipt (the store answers), each
-    pending identity is read with the repository's read_core_strict, oldest first: only the
-    database's answer decides it, and an unreadable store ends the round. Each final decision is
-    a persistence_reconciled event. A repository without read_core_strict never takes part.
+    A COMMIT_UNKNOWN joins the bounded list. After a SAVED receipt (the store answers, and its
+    circuit is not open), each pending identity is read with the repository's read_core_strict,
+    oldest first: only the database's answer decides it, and an unreadable store ends the round.
+    Each final decision is a persistence_reconciled event. A repository without read_core_strict
+    never takes part.
     """
 
     read = getattr(repository, "read_core_strict", None)
@@ -1096,7 +1101,8 @@ def _reconcile_unknown_commits(
                 )
                 _emit_reconciled(evicted, repository, expired, reads=0)
             return
-        if receipt != RECEIPT_SAVED:
+        if receipt != RECEIPT_SAVED or _circuit_open(repository):
+            # A note may have failed after the SAVED core: an open circuit sends no read at all.
             return
         with _UNKNOWN_COMMITS_LOCK:
             due = _UNKNOWN_COMMITS.due()
@@ -1265,6 +1271,8 @@ def _persist_work_confirmed(
     # started and its receipt is not yet known, so a failure there can only be COMMIT_UNKNOWN.
     receipts: list[tuple[str, str | None]] = []
     unsettled = False
+    # The notes follow the core whatever became of it, unless the run write itself raised.
+    notes_due = False
     run_confirmation: str | None = None
     detail_confirmation: str | None = None
     # W-A (plan §8.1, migration 0017): with the forecast bundle function, the run identity and
@@ -1280,19 +1288,7 @@ def _persist_work_confirmed(
         if not forecast:
             run_confirmation = _status_text(repository.save_run(work.run_summary))
             statuses.append(run_confirmation)
-        statuses.append(_status_text(repository.save_timeframe_result(work.timeframe_result)))
-        statuses.extend(
-            _status_text(repository.save_provider_observation(row))
-            for row in work.provider_observations
-        )
-        statuses.extend(_status_text(repository.save_news_item(row)) for row in work.news_items)
-        statuses.extend(
-            _status_text(repository.save_news_cluster(row)) for row in work.news_clusters
-        )
-        statuses.extend(
-            _status_text(repository.save_news_evidence_link(row))
-            for row in work.news_evidence_links
-        )
+        notes_due = True
         if work.run_detail_row is not None and not forecast:
             # Before the bundle, so a stored forecast is never left without its detail by ordering.
             # An open circuit means it would not be sent: it is known not stored.
@@ -1446,6 +1442,7 @@ def _persist_work_confirmed(
         if derivatives_snapshot_rows:
             derivatives_snapshot_issue = True
     except OOSArmIdentityConflict:
+        _save_notes(work, repository)
         raise
     except Exception:
         unexpected_failure = True
@@ -1454,6 +1451,11 @@ def _persist_work_confirmed(
         statuses = []
         if unsettled:
             receipts.append((RECEIPT_COMMIT_UNKNOWN, "UNCONFIRMED_EXCEPTION"))
+    if notes_due:
+        note_statuses, note_raised = _save_notes(work, repository)
+        statuses.extend(note_statuses)
+        # It fails the save as a whole, never a receipt that the core has already earned.
+        unexpected_failure = unexpected_failure or note_raised
     auxiliary_unavailable = any(status == "UNAVAILABLE" for status in statuses)
     persistence_unavailable = (
         unexpected_failure
@@ -1517,6 +1519,40 @@ def _persist_work_confirmed(
             detail_required=work.run_detail_row is not None,
         ),
     )
+
+
+def _save_notes(
+    work: PersistenceWork, repository: PersistenceRepository
+) -> tuple[list[str | None], bool]:
+    """Send the small notes of one analysis, in their order: their statuses, and whether one raised.
+
+    They are sent after the core (the run, the detail and every forecast bundle): one failed note
+    opens the repository's circuit, and nothing after it is sent for 60 seconds. With the notes
+    first, that cost the forecast itself (audit finding F2, 2026-12-29). With the circuit already
+    open no note would be sent, so none is counted: what failed in the core speaks for the save.
+    Never raises.
+    """
+
+    statuses: list[str | None] = []
+    if _circuit_open(repository):
+        return statuses, False
+    try:
+        statuses.append(_status_text(repository.save_timeframe_result(work.timeframe_result)))
+        statuses.extend(
+            _status_text(repository.save_provider_observation(row))
+            for row in work.provider_observations
+        )
+        statuses.extend(_status_text(repository.save_news_item(row)) for row in work.news_items)
+        statuses.extend(
+            _status_text(repository.save_news_cluster(row)) for row in work.news_clusters
+        )
+        statuses.extend(
+            _status_text(repository.save_news_evidence_link(row))
+            for row in work.news_evidence_links
+        )
+    except Exception:
+        return statuses, True
+    return statuses, False
 
 
 def _status_text(status: object) -> str | None:
@@ -2089,6 +2125,14 @@ def _news_cluster_rows(payload: dict) -> list[dict]:
 
 
 def _news_evidence_link_rows(payload: dict) -> list[dict]:
+    """The links between the articles and the groups that are stored for this analysis.
+
+    An analysis stores fewer articles and groups than it links, and a link to a row that is not
+    stored can never be read back (audit finding F8).
+    """
+
+    item_ids = {row["item_id"] for row in _news_item_rows(payload)}
+    cluster_ids = {row["cluster_id"] for row in _news_cluster_rows(payload)}
     run_id = payload.get("run_id")
     links = payload.get("news_evidence", {}).get("links", [])
     rows: list[dict] = []
@@ -2107,5 +2151,7 @@ def _news_evidence_link_rows(payload: dict) -> list[dict]:
             }
         )
     return [
-        row for row in rows if row.get("run_id") and row.get("cluster_id") and row.get("item_id")
+        row
+        for row in rows
+        if row.get("run_id") and row["cluster_id"] in cluster_ids and row["item_id"] in item_ids
     ]

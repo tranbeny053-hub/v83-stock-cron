@@ -54,6 +54,7 @@ from crypto_probability_engine.config.unit_discipline import utc_now
 from crypto_probability_engine.detail.saved_run_view import attach_saved_run_view
 from crypto_probability_engine.normalizers.symbols import SymbolNormalizationError, normalize_symbol
 from crypto_probability_engine.persistence import reader_identity
+from crypto_probability_engine.persistence.history_reads import recent_runs_for_origin
 from crypto_probability_engine.persistence.prediction_origin import PredictionOrigin
 from crypto_probability_engine.persistence.repository import (
     build_operator_repository,
@@ -385,12 +386,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         source = "durable"
         session_memory_ids: set[str] = set()
         try:
-            rows = repository.recent_runs_for_origin(
+            rows = recent_runs_for_origin(
+                repository,
                 app_settings.recent_run_limit,
                 prediction_origin=origin,
             )
-            if repository.persistence_status() != "OK":
-                raise RuntimeError("durable persistence is unavailable")
         except Exception:
             source = "in_process"
             rows = [
