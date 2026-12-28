@@ -2,6 +2,27 @@
 
 All notable changes to this project are recorded here.
 
+## 2026-12-28 - A Vietnamese first screen, alarms, a quarterly backup, and the release UCPE-PROD-FIRSTSCREEN-20261228-A
+
+Owner ruling of 2026-12-28: the product is a market monitor with an honest risk gauge; after this bundle, maintenance.
+Production serves bdd5a962 (UCPE-PROD-MONTHFIX-20261228-A) until the owner's one deploy of this release.
+
+Added:
+- The first screen, on every timeframe and in Batch: is the data good, the 24-hour loss line (4H), and why NO_TRADE, in
+  Vietnamese and with Vietnam time. The server words it (`detail/first_screen.py`, response key `first_screen`); the page
+  computes nothing. It is made only for the owner's own analyses, after `analysis_hash`, and is never saved.
+- The old up/down chances leave the first screen. Detail shows them as "Con số cũ, chỉ để tham khảo" with what was
+  measured: on Binance USDT futures 2021-2024 their direction was no better than a coin toss.
+- `daily-check.yml` with `scripts/app_check.py`: at most four times a day the running release is checked on AVAX and PAXG
+  with public prices. It asks for no BTC or ETH price, saves nothing, and prints no price and no loss figure.
+- `scripts/report_alarm.py` and `scripts/alarm_setup.py`: the daily check and the scoring job report to healthchecks.io,
+  which warns the owner of a failure, of silence, and of a writer token about to expire. Without the key nothing is sent.
+- `docs/CANH_BAO_UCPE.md`: the owner's page: what each alarm means, the monthly renewal, the keys.
+- `scripts/quarterly_backup.py`: one encrypted backup a quarter on the owner's Mac, and an offline restore rehearsal.
+
+Unchanged: score, gates, action rules, H2, NO_TRADE, the loss line's formula and conditions, storage, scoring, the
+database. A response without `first_screen` renders as before, and reopened runs look the same.
+
 ## 2026-12-28 - The 1M timeframe answers again, and the release UCPE-PROD-MONTHFIX-20261228-A
 
 Production serves e7fb9d8a (UCPE-PROD-VENUEFIX-20261227-A) until the owner's one deploy of this release.

@@ -44,7 +44,7 @@ Trang này dành cho chủ app. Khi không chắc, chỉ cần nói với Claude
    - lưu lượng trong tháng (Egress): từ **4 GB** trở lên thì báo Claude (mức miễn phí là 5 GB).
 6. Nói với Claude "đã gia hạn", kèm hai số ở bước 5 và ngày hết hạn. Đừng gửi khóa.
 
-Mỗi quý một lần, cùng buổi này, làm thêm bản sao lưu theo thẻ riêng.
+Mỗi quý một lần, cùng buổi này, làm thêm bản sao lưu theo [thẻ sao lưu](runbooks/QUARTERLY_BACKUP.md).
 
 ## 4. Các khóa đang có và chỗ thu hồi
 
