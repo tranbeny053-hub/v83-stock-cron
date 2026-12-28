@@ -1257,7 +1257,8 @@ def test_no_rule_hides_what_guards_the_reader() -> None:
     rules = _css_rules()
     assert len(rules) > 300
     for name in (
-        *("honesty-banner", "compare-note", "not-validated", "first-no-trade", "compare-check"),
+        *("honesty-banner", "global-probability-legend", "compare-note", "not-validated"),
+        *("first-no-trade", "compare-check"),
     ):
         mine = [rule for rule in rules if re.search(rf"\.{name}(?![\w-])", rule[0])]
         assert mine, f".{name} has no rule: is it still the class of that part?"

@@ -477,7 +477,9 @@ def test_an_addresss_coins_are_brought_up_once_after_the_sign_in(link: dict, pho
         **link,
     )
     once = ["coinChips"] if phone else []
-    assert result == [[], once, [], once, ["HOME"], []]
+    # A part after # that names no coin: what `?coins=` says stands again, where there is one.
+    back = once if "address" in link else []
+    assert result == [[], once, [], once, ["HOME"], back]
 
 
 @pytest.mark.parametrize("phone", [True, False])
@@ -559,6 +561,81 @@ def test_the_repeat_button_waits_for_the_tabs_own_result() -> None:
         "batch": shown(batch=True),
         "both": shown(batch=True, single=True),
         "signedInAgain": shown(),
+    }
+
+
+# ---- one press, one run
+
+_RUNS = r"""
+  // Every analysis waits until it is let go, with the answer given then.
+  let waiting = [];
+  const sent = () => analyses().filter((one) => one.method === "POST").length;
+  serve = (path) => path.startsWith("/v1/analyze") ? new Promise((done) => waiting.push(done))
+    : { status: 200, body: path === "/v1/watchlist"
+      ? { symbols: ["BTC/USDT"], persistence_status: "OK" } : {} };
+  const letGo = async (reply) => {
+    for (const done of waiting.splice(0)) done(reply);
+    await settle();
+  };
+  const tabs = $("nav").querySelectorAll(".tab");
+  const presses = {
+    batch: () => fire($("#batchForm"), "submit"),
+    single: () => fire($("#singleForm"), "submit"),
+    watchlist: () => fire($("#watchlistList").querySelector(".watchlist-symbol"), "click"),
+  };
+  const buttons = () => [
+    [Boolean($("#batchSubmit").disabled), shownText("#batchSubmit")],
+    Boolean($("#singleForm button").disabled),
+  ];
+  await fire($("#loginForm"), "submit");
+  await fire(tabs[2], "click");
+  await type("#radarText", "STRK/USDT HOME/USDT");
+"""
+ANSWERED = {"status": 200, "body": {"results": [], "errors": [], "items": []}}
+
+
+@pytest.mark.parametrize(("first", "posts"), [("batch", 1), ("single", 6), ("watchlist", 6)])
+@pytest.mark.parametrize("reply", [ANSWERED, {"status": 500, "body": {}}, None])
+def test_a_second_press_while_an_analysis_runs_starts_nothing(
+    first: str, posts: int, reply: dict | None
+) -> None:
+    """A double tap on a phone sent two batches, and both were stored. Whatever the outcome (an
+    answer, a refusal, no network), the buttons are right again and the next press runs."""
+
+    result = run_page(
+        _RUNS
+        + """
+  void presses[first]();
+  void presses[first]();
+  await settle();
+  const out = { twice: sent(), running: buttons() };
+  for (const press of Object.values(presses)) { void press(); await settle(); }
+  out.others = sent();
+  // The list may change meanwhile: the button's words follow, and it stays shut.
+  await type("#radarText", "SOL/USDT");
+  out.changed = buttons();
+  await letGo(reply);
+  out.over = buttons();
+  void presses[first]();
+  await settle();
+  out.again = sent();
+  await letGo(reply);
+  await type("#radarText", "STRK/USDT");
+  await fire($("#coinChips").querySelector(".coin-remove"), "click");
+  out.emptied = buttons();
+  return out;
+""",
+        first=first,
+        reply=reply,
+    )
+    assert result == {
+        "twice": posts,
+        "running": [[True, "Phân tích 2 coin"], True],
+        "others": posts,
+        "changed": [[True, "Phân tích 1 coin"], True],
+        "over": [[False, "Phân tích 1 coin"], False],
+        "again": 2 * posts,
+        "emptied": [[True, "Phân tích"], False],
     }
 
 

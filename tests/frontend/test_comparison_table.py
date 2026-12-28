@@ -124,8 +124,10 @@ def _draw(answer: dict, scenario: str = "return table();", **options: Any) -> An
 
 
 def _check(payload: dict) -> list[str]:
+    """The reasons are never shown without the backend's sentence that says what they are."""
+
     trade = payload["first_screen"]["no_trade"]
-    return [trade["headline"], *trade["reason_lines"]]
+    return [trade["headline"], *trade["reason_lines"], trade["framing"]]
 
 
 def _data(payload: dict) -> list[str]:

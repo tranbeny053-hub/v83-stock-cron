@@ -66,13 +66,20 @@ def test_the_coins_of_an_address_are_whole_names_and_at_most_five() -> None:
         "?coins=strk+home%20avax,,+sol": ["STRK", "HOME", "AVAX", "SOL"],
         "?coins=STRK/USDT,home%2Fusdt": ["STRK", "HOME"],
         "?coins=BTC,btc,BTC/USDT": ["BTC"],
+        # The pair's name is the coin's, before repeats go and before the five are counted.
+        "?coins=BTC,BTCUSDT,btc-usdt,BTC/USDT,ethusdt,A,B,C,D": ["BTC", "ETH", "A", "B", "C"],
+        "?coins=ABCDEFGHIJKLUSDT,1000SATSUSDT": ["ABCDEFGHIJKL", "1000SATS"],
+        # USDT alone stays what it is; what is left of a pair must be a coin's name.
+        "?coins=USDT": ["USDT"],
+        "?coins=usdtusdt": ["USDT"],
+        "?coins=BTC//USDT,-USDT,BTC_USDT,USDT/BTC,BTCUSDTX": ["BTCUSDTX"],
         "?coins=A,B,C,D,E,F,G": ["A", "B", "C", "D", "E"],
         "?x=1&coins=STRK&y=2": ["STRK"],
         "?coins=STRK&coins=HOME": ["STRK"],
         # Anything that is not a whole coin name is left out, whatever stands beside it.
         "?coins=%3Cimg%20src=x%20onerror=alert(1)%3E,BTC": ["BTC"],
         "?coins=%22BTC%22,'ETH',SOL": ["SOL"],
-        "?coins=BTC/USDC,ETH-USDT,$SOL,ABCDEFGHIJKLM,Đ,%C3%9F,%E0%A4%A": [],
+        "?coins=BTC/USDC,$SOL,ABCDEFGHIJKLM,Đ,%C3%9F,%E0%A4%A": [],
         "?coins=/USDT": [],
         "?coins=": [],
         "?coin=STRK": [],
@@ -101,7 +108,8 @@ def test_the_part_after_the_hash_is_read_the_same_way_and_wins() -> None:
         # A broken encoding is ignored, without an error; so is all that is no coin name.
         ("", "#coins=%E0%A4%A"): [],
         ("", "#coins=%,%zz,STRK"): ["STRK"],
-        ("", "#coins=%3Cimg%20src=x%20onerror=alert(1)%3E,$SOL,ETH-USDT,Đ,ABCDEFGHIJKLM"): [],
+        ("", "#coins=%3Cimg%20src=x%20onerror=alert(1)%3E,$SOL,Đ,ABCDEFGHIJKLM"): [],
+        ("", "#coins=BTC,BTCUSDT"): ["BTC"],
         ("", "#coin=STRK"): [],
         ("", "#"): [],
     }
@@ -189,6 +197,7 @@ def test_coins_are_added_and_taken_away_by_hand_and_enter_sends_nothing() -> Non
   out.again = await add(" STRK/USDT ");
   out.wrong = await add("đồng $$");
   out.empty = await add("  ");
+  out.pair = await add("STRKUSDT strk-usdt");
   out.two = await add("home, avax");
   out.labels = buttons().map((one) => [one.type, one.getAttribute("aria-label"),
     one.textContent]);
@@ -208,7 +217,7 @@ def test_coins_are_added_and_taken_away_by_hand_and_enter_sends_nothing() -> Non
     # A name that cannot be a coin is said, stays in the field to be mended, and changes nothing.
     assert result["wrong"]["chips"] == ["STRK"] and result["wrong"]["left"] == "đồng $$"
     assert result["wrong"]["note"] == "Tên coin chỉ gồm chữ không dấu và số, ví dụ STRK."
-    assert result["empty"]["chips"] == ["STRK"]
+    assert result["empty"]["chips"] == result["pair"]["chips"] == ["STRK"]
     assert result["two"]["chips"] == ["STRK", "HOME", "AVAX"] and result["two"]["note"] == ""
     assert result["labels"] == [["button", f"Bỏ {name}", "×"] for name in ("STRK", "HOME", "AVAX")]
     assert result["removed"]["chips"] == ["STRK", "AVAX"]
@@ -365,6 +374,21 @@ def test_a_second_link_in_the_same_tab_fills_the_list_again_and_starts_nothing()
     assert result[5] == {**batch, "chips": ["AVAX", "XRP"], "tab": ["single"], "panel": False}
     assert result[6] == {**batch, "chips": ["ADA"]}
     assert result[7] == ["/v1/auth/login"], "no analysis was asked for"
+
+
+def test_back_to_the_address_before_the_link_brings_its_coins_again() -> None:
+    result = run_page(
+        """
+  const out = [chips()];
+  for (const hash of ["#coins=ETH", "", "#coins=ETH", "#gate"]) {
+    await openLink(hash);
+    out.push(chips());
+  }
+  return [out, analyses().length];
+""",
+        address="?coins=BTC",
+    )
+    assert result == [[["BTC"], ["ETH"], ["BTC"], ["ETH"], ["BTC"]], 0]
 
 
 def test_a_session_that_is_still_open_shows_the_addresss_coins_at_once() -> None:

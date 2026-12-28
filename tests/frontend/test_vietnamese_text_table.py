@@ -207,6 +207,7 @@ SAMPLES = [
     "Watchlist persistence: WRITE FAILED. The watchlist change could not be saved. Try again "
     "shortly.",
     "Watchlist persistence: UNAVAILABLE. Browser fallback is active.",
+    "Watchlist persistence: STATELESS. Browser fallback is active.",
 ]
 
 
@@ -306,6 +307,7 @@ _VI_CLAIM = (
     "Chưa có bằng chứng nào về chất lượng dự báo được công nhận cho công thức và khung giờ này. "
     "Các phần trăm chỉ là số tham khảo chưa hiệu chuẩn: "
 )
+NOT_READ = "No recent analyses yet. History is not durable right now."
 WORD_FOR_WORD = {
     # The gates' summary, without a risk gate and with one.
     f"Evidence gate: {EVIDENCE} No risk gate is active.": (
@@ -344,6 +346,8 @@ WORD_FOR_WORD = {
         "CHƯA XÁC NHẬN ĐÃ LƯU: lần phân tích này có thể mất khỏi Lịch sử sau khi app khởi động lại"
     ),
     "Not retained: no storage is configured": "Không lưu: chưa cài nơi lưu trữ",
+    # A history that could not be read is not an empty one.
+    NOT_READ: "Chưa đọc được lịch sử đã lưu. Hãy thử lại sau ít phút.",
 }
 
 
@@ -356,7 +360,9 @@ def test_the_sentences_that_guard_the_reader_are_word_for_word() -> None:
     # The English is still what the code and the backend say.
     code = re.sub(r'"\s*\+\s*"', "", app_code())
     screens = _golden_lines()
-    for english in WORD_FOR_WORD:
+    for part in ("No recent analyses yet.${sourceNote}", '" History is not durable right now."'):
+        assert part in code, part
+    for english in WORD_FOR_WORD.keys() - {NOT_READ}:
         served = english in (REFERENCE_BANNER, reference_display({"status": "SERVED"}, {})[LINE])
         assert english in screens or f'"{english}"' in code or served, english
 
@@ -458,6 +464,10 @@ OTHER_COUNT = {
         ("Provider coherence", "Multi-timeframe alignment"), (1, 'a question: "có … không"')
     ),
     "All modes": (1, '"with and without the news"'),
+    "Watchlist persistence: STATELESS. Browser fallback is active.": (
+        1,
+        '"STATELESS": no storage is configured',
+    ),
 }
 
 

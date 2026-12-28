@@ -857,6 +857,10 @@ const VI_PATTERNS = [
     (m) => `Chưa lưu được danh sách theo dõi. ${viPart(m[1])}`,
   ],
   [
+    /^Watchlist persistence: STATELESS\. Browser fallback is active\.$/,
+    () => "Chưa cài nơi lưu trữ: danh sách theo dõi đang giữ trong trình duyệt này.",
+  ],
+  [
     /^Watchlist persistence: \S+\. Browser fallback is active\.$/,
     () => "Nơi lưu trữ của app không trả lời: danh sách theo dõi đang giữ tạm trong trình duyệt này.",
   ],
@@ -1175,6 +1179,14 @@ function setLoading(id, active) {
 function setAnalysisActive(active) {
   analysisActive = active;
   updateRefreshButton();
+  updateSubmitButtons();
+}
+
+// One press, one run: while an analysis runs, neither form's button takes another (a double tap on
+// a phone would have every coin analysed, and stored, twice).
+function updateSubmitButtons() {
+  document.querySelector("#batchSubmit").disabled = analysisActive || !batchCoins.length;
+  document.querySelector("#singleForm button").disabled = analysisActive;
 }
 
 function refreshActionLabel() {
@@ -2416,6 +2428,7 @@ function comparisonRow(payload, heads) {
       ? [
           textBlock("strong", trade.headline),
           ...trade.reason_lines.map((line) => textBlock("p", line)),
+          textBlock("p", trade.framing, "muted"),
         ]
       : gateFramingBlocks(gateViewOf(payload));
     saved = cardStorageRow(payload);
@@ -3907,6 +3920,7 @@ for (const button of document.querySelectorAll(".tab")) {
 
 document.querySelector("#singleForm").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (analysisActive) return;
   await runSingleAnalysis(new FormData(event.currentTarget));
 });
 
@@ -3927,11 +3941,12 @@ function coinsFromRadarText(text) {
 }
 
 // Coins given as bare names, in the page's address or in the add field: separated by commas, spaces
-// or +, with or without /USDT. Anything that is not a coin name is left out.
+// or +. BTC/USDT, BTC-USDT and BTCUSDT are the coin BTC; USDT alone stays what it is. Anything that
+// is not a coin name is left out.
 function coinsFromNames(text) {
   const names = String(text ?? "")
     .split(/[\s,+]+/)
-    .map((name) => name.replace(/\/USDT$/i, ""))
+    .map((name) => name.replace(/(.)[/-]?USDT$/i, "$1"))
     .filter((name) => /^[A-Za-z0-9]{1,12}$/.test(name));
   return [...new Set(names.map((name) => name.toUpperCase()))];
 }
@@ -3964,7 +3979,10 @@ function takeCoinsFromAddress(search, hash) {
   showAddressCoins();
 }
 
-window.addEventListener("hashchange", () => takeCoinsFromAddress("", window.location.hash));
+// Both parts again, as at the start: Back from `#coins=…` brings the coins of `?coins=…`.
+window.addEventListener("hashchange", () =>
+  takeCoinsFromAddress(window.location.search, window.location.hash),
+);
 
 function radarStatusText(text, coins) {
   if (!String(text ?? "").trim()) return "";
@@ -3994,9 +4012,10 @@ function setBatchCoins(coins, note = "") {
   document.querySelector("#coinAddButton").disabled = full;
   document.querySelector("#coinNote").textContent = full ? `Đã đủ ${maxBatchCoins} coin.` : note;
   document.querySelector("#batchSymbols").value = batchCoins.join("\n");
-  const submit = document.querySelector("#batchSubmit");
-  submit.disabled = !batchCoins.length;
-  submit.textContent = batchCoins.length ? `Phân tích ${batchCoins.length} coin` : "Phân tích";
+  document.querySelector("#batchSubmit").textContent = batchCoins.length
+    ? `Phân tích ${batchCoins.length} coin`
+    : "Phân tích";
+  updateSubmitButtons();
 }
 
 function removeBatchCoin(coin) {
@@ -4128,6 +4147,7 @@ async function runBatchAnalysis(batchRequest) {
 
 document.querySelector("#batchForm").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (analysisActive) return;
   await runBatchAnalysis(batchRequestFromForm(new FormData(event.currentTarget)));
 });
 
@@ -4357,6 +4377,7 @@ async function removeWatchlistSymbol(symbol) {
 }
 
 async function openWatchlistSymbol(symbol) {
+  if (analysisActive) return;
   currentWatchlistSymbol = symbol;
   hideDetail();
   document.querySelector("#watchlistList").classList.add("hidden");

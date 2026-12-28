@@ -435,6 +435,10 @@ def test_dedup_cluster_is_deterministic() -> None:
         ("S/USDT", "$SOL rallies after network upgrade", (), None),
         ("S/USDT", "$S rallies after network upgrade", ("S",), None),
         ("S/USDT", "Traders watch $S, then wait", ("S",), None),
+        ("S/USDT", "$S_TOKEN is another token", (), None),
+        ("S/USDT", "Binance adds S/USDT trading pair", ("S",), None),
+        ("S/USDT", "Binance adds OPS/USDT trading pair", (), None),
+        ("S/USDT", "A story about nothing in particular", (), None),
     ],
 )
 def test_entity_relevance_is_conservative(
