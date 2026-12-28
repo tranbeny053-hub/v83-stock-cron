@@ -74,12 +74,13 @@ def resolve_symbol_availability(
             supported_providers.append(provider_name)
     if set(supported_providers) >= {"binance", "okx"}:
         availability = "BOTH_PROVIDERS"
+    elif warnings:
+        # An unread list cannot rule out a venue.
+        availability = "TO_VERIFY"
     elif supported_providers == ["binance"] or set(supported_providers) == {"binance"}:
         availability = "BINANCE_ONLY"
     elif supported_providers == ["okx"] or set(supported_providers) == {"okx"}:
         availability = "OKX_ONLY"
-    elif warnings:
-        availability = "TO_VERIFY"
     else:
         availability = "UNSUPPORTED"
     return SymbolResolution(

@@ -163,9 +163,12 @@ class PublicHttpClient:
             except (httpx.TimeoutException, _ResponseBoundExceeded) as exc:
                 if isinstance(exc, httpx.TimeoutException | _DeadlineExceeded):
                     _measure_count("provider_deadline_hits")
+                    message = "Provider public request timed out."
+                else:
+                    message = "Provider public response was too large."
                 last_error = ProviderError(
                     "PROVIDER_DEGRADED",
-                    "Provider public request timed out.",
+                    message,
                     provider=provider,
                 )
                 if attempt >= self.max_retries:
