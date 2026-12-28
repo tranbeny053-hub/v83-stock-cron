@@ -6,7 +6,7 @@ TỐT.
 Chỉ có giá OKX.
 KHÔNG GIAO DỊCH (NO_TRADE)
 Lý do: không đo được thanh khoản vì dữ liệu sổ lệnh thiếu hoặc không dùng được. Đây là thiếu dữ liệu, không phải nhận định về thị trường.
-Lý do: chưa có bằng chứng app đoán đúng hướng giá ở khung này.
+Lý do: chưa có bằng chứng app đoán đúng hướng giá ở khung này. Không có cảnh báo rủi ro nào đang bật, nhưng điều đó không có nghĩa là an toàn.
 Đây là kết quả của bước kiểm tra, không phải nhận định về thị trường.
 Lưu kết quả:
 Không lưu: chưa cài nơi lưu trữ

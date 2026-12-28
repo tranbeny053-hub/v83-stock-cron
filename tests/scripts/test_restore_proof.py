@@ -2045,6 +2045,24 @@ def test_no_pg_variable_of_the_callers_reaches_the_proof(monkeypatch: pytest.Mon
     assert os.environ["PGHOSTADDR"] == "192.0.2.1" and os.environ["PGSERVICE"] == "production"
 
 
+def test_a_shell_without_a_locale_still_starts_the_cluster(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("LANG", "LC_ALL", "LC_CTYPE"):
+        monkeypatch.delenv(name, raising=False)
+    seen: list[tuple[str, dict]] = []
+
+    def fake_run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen.append((Path(args[0]).name, kwargs["env"]))
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(scratch.subprocess, "run", fake_run)
+    cluster = scratch.start(tmp_path, tmp_path, "scratch")
+    cluster.socket.rmdir()
+    assert [name for name, _ in seen] == ["initdb", "pg_ctl"]
+    assert all(env == {**os.environ, "LC_ALL": "C"} for _, env in seen)
+
+
 def test_psql_reads_utf8_and_a_refused_value_is_not_repeated(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

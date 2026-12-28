@@ -18,7 +18,8 @@ _REASONS = {
     "SHELTER_MODE_BLOCK": "hệ thống đang ở chế độ bảo vệ.",
     "SKILL_NOT_DEMONSTRATED": "chưa có bằng chứng app đoán đúng hướng giá ở khung này.",
 }
-_KIND_ORDER = {"RISK": 0, "SYSTEM_OR_DATA": 1, "EVIDENCE": 2}
+# The framing speaks of the risk reasons only, so they stand last, directly above it (finding D1).
+_KIND_ORDER = {"SYSTEM_OR_DATA": 0, "EVIDENCE": 1, "RISK": 2}
 
 
 def _venue(provider: str | None) -> str | None:
@@ -63,7 +64,7 @@ def _data(data: dict, provider: str | None, providers: dict) -> dict | None:
     return {"label": "Dữ liệu:", "word": word, "tone": tone, "text": text}
 
 
-def _reason(block: dict, alone: bool) -> str:
+def _reason(block: dict, risk_gate_active: bool) -> str:
     code = block["block"]
     if code == "LIQUIDITY_NOT_VIABLE":
         if block["kind"] == "RISK":
@@ -72,7 +73,7 @@ def _reason(block: dict, alone: bool) -> str:
             "không đo được thanh khoản vì dữ liệu sổ lệnh thiếu hoặc không dùng được. "
             "Đây là thiếu dữ liệu, không phải nhận định về thị trường."
         )
-    if code == "SKILL_NOT_DEMONSTRATED" and alone:
+    if code == "SKILL_NOT_DEMONSTRATED" and not risk_gate_active:
         return _REASONS[code] + (
             " Không có cảnh báo rủi ro nào đang bật, nhưng điều đó không có nghĩa là an toàn."
         )
@@ -85,7 +86,7 @@ def _no_trade(gates: dict, action: str) -> dict | None:
     blocks = sorted(gates["blocks"], key=lambda block: _KIND_ORDER[block["kind"]])
     return {
         "headline": "KHÔNG GIAO DỊCH (NO_TRADE)",
-        "reason_lines": ["Lý do: " + _reason(block, len(blocks) == 1) for block in blocks],
+        "reason_lines": ["Lý do: " + _reason(block, gates["risk_gate_active"]) for block in blocks],
         "framing": (
             "Đây là nhận định về thị trường hoặc chi phí mua bán, chỉ để phân tích, "
             "không phải lệnh hay lời khuyên."

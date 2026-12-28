@@ -315,6 +315,10 @@ def test_response_schema_keeps_prior_contract_outside_ng_and_reference_additions
     }
     assert line["then"]["properties"]["display"]["required"].pop(0) == "figure"
     assert line["else"]["properties"]["display"]["properties"].pop("figure") is False
+    # "Not validated by UCPE" is a line of its own since the first-screen release.
+    assert line["properties"]["display"]["properties"].pop("validation_line") == {"type": "string"}
+    assert line["then"]["properties"]["display"]["required"].pop() == "validation_line"
+    assert line["else"]["properties"]["display"]["properties"].pop("validation_line") is False
     assert _canonical_sha(risk) == (
         "ce33ebe5de1b93f853902a87f9fdb9dd085a8b4eca67cf893e59d8d698406520"
     )

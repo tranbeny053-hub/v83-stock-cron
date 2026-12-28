@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import signal
 from pathlib import Path
 
 import httpx
@@ -109,4 +110,7 @@ def main(argv=None, *, transport=None) -> int:
 
 
 if __name__ == "__main__":
+    # A slow trickle outlasts an HTTP timeout. The scoring job must not wait for a report.
+    signal.signal(signal.SIGALRM, lambda *_: os._exit(1))
+    signal.alarm(120)
     raise SystemExit(main())

@@ -1,8 +1,9 @@
 # Runbook: the structure export for the restore proof (DP-D)
 
 **Status: RUN ONCE, by the owner, on 2026-10-07.** Owner ruling DP-D=2 (2026-10-05): structure first.
-The two digests and the proof's outcome are in STATE.md. Nothing here writes to the production
-database; run the card again only if a later owner ruling asks for a fresh export.
+The two digests and the proof's outcome are in STATE.md. Since the January 2027 bundle STATE.md is
+short; a record not found there is in `git show 634a3a48:STATE.md`. Nothing here writes to the
+production database; run the card again only if a later owner ruling asks for a fresh export.
 
 The recovery drill (governing plan §12.1 and §23, "Backup") needs a scratch restore that proves the
 declared recovery set. Its first half is the structure: the schema, the roles and grants, and the

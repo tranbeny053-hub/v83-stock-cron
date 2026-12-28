@@ -15,6 +15,7 @@ DISPLAY = {
     "line": "  <em>marker loss</em> & more  ",
     "caveat_line": "marker caveat",
     "honesty_line": "marker honesty",
+    "validation_line": "marker validation",
 }
 
 _SCRIPT = """
@@ -69,6 +70,7 @@ def test_available_preserves_literal_markup_spacing_and_classes(rendered):
         ["P", DISPLAY["line"], ""],
         ["P", DISPLAY["caveat_line"], "muted"],
         ["P", DISPLAY["honesty_line"], "muted"],
+        ["P", DISPLAY["validation_line"], "muted not-validated"],
     ]
 
 

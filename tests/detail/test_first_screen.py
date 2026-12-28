@@ -1,5 +1,7 @@
 """Owner copy, gate precedence and display rounding on the current human analysis."""
 
+import itertools
+
 import pytest
 
 from crypto_probability_engine.detail.decision_view import PROBABILITY_TYPE
@@ -148,17 +150,19 @@ def test_gate_and_evidence_qualifier(block, sentence):
         "reason_lines": [reason],
         "framing": MARKET if block[1] == "RISK" else CHECK,
     }
-    assert screen(EVIDENCE, block)["no_trade"]["reason_lines"] == [reason, SKILL]
+    # The approved table: the owner's sentence whenever no risk gate is active, and never with one.
+    both = [SKILL, reason] if block[1] == "RISK" else [reason, f"{SKILL} {ALONE}"]
+    assert screen(EVIDENCE, block)["no_trade"]["reason_lines"] == both
 
 
-def test_owner_sentence_only_with_evidence_alone_and_no_trade():
+def test_owner_sentence_and_no_trade():
     assert screen(EVIDENCE)["no_trade"]["reason_lines"] == [f"{SKILL} {ALONE}"]
     assert screen(EVIDENCE)["no_trade"]["framing"] == CHECK
     assert screen(EVIDENCE, action="WAIT")["no_trade"] is None
     assert screen()["no_trade"] is None
 
 
-def test_risk_before_system_before_evidence_preserving_order_within_each_kind():
+def test_risk_reasons_last_directly_above_their_framing_and_order_kept_within_each_kind():
     result = screen(
         EVIDENCE,
         ("KILL_SWITCH", "SYSTEM_OR_DATA"),
@@ -167,13 +171,31 @@ def test_risk_before_system_before_evidence_preserving_order_within_each_kind():
         ("TAIL_RISK_BREACH", "RISK"),
     )["no_trade"]
     assert result["reason_lines"] == [
-        "Lý do: chi phí mua bán ước tính vượt mức cho phép.",
-        "Lý do: nguy cơ giá biến động cực mạnh vượt mức cho phép.",
         "Lý do: công tắc dừng khẩn cấp đang bật.",
         "Lý do: một nguồn dữ liệu cần thiết đang trục trặc.",
         SKILL,
+        "Lý do: chi phí mua bán ước tính vượt mức cho phép.",
+        "Lý do: nguy cơ giá biến động cực mạnh vượt mức cho phép.",
     ]
     assert result["framing"] == MARKET
+
+
+def test_every_combination_keeps_each_framing_and_the_owner_sentence_with_its_own_reason():
+    risks = [("TAIL_RISK_BREACH", "RISK"), ("EXECUTION_COST_TOO_HIGH", "RISK")]
+    others = [(code, "SYSTEM_OR_DATA") for code in ("KILL_SWITCH", "EPISTEMIC_VOID")]
+    for book in (None, "RISK", "SYSTEM_OR_DATA"):
+        liquidity = [("LIQUIDITY_NOT_VIABLE", book)] if book else []
+        pool = [*risks, *others, *liquidity, EVIDENCE]
+        for size in range(1, len(pool) + 1):
+            for blocks in itertools.permutations(pool, size):
+                lines = screen(*blocks)["no_trade"]["reason_lines"]
+                market = [
+                    screen(block)["no_trade"]["reason_lines"][0]
+                    for block in blocks
+                    if block[1] == "RISK"
+                ]
+                assert lines[len(lines) - len(market) :] == market, "directly above the framing"
+                assert any(ALONE in line for line in lines) is (EVIDENCE in blocks and not market)
 
 
 @pytest.mark.parametrize(

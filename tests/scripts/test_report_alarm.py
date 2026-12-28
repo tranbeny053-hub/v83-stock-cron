@@ -1,6 +1,10 @@
 import json
 import logging
 import os
+import subprocess
+import sys
+import time
+from pathlib import Path
 
 import httpx
 import pytest
@@ -134,3 +138,26 @@ def test_batch_reports_independent_failures(send):
         ("ucpe-kiem-tra", "OK"),
         ("ucpe-khoa-ghi/fail", "RENEW"),
     ]
+
+
+def test_a_trickling_server_cannot_hold_the_scoring_job():
+    stand_in = """
+import httpx, runpy, signal, sys, time
+def shorter(seconds):
+    print(seconds, flush=True)
+    signal.setitimer(signal.ITIMER_REAL, 0.2)
+signal.alarm = shorter
+httpx.Client.post = lambda *_, **__: time.sleep(20)
+runpy.run_path(sys.argv.pop(1), run_name="__main__")
+"""
+    started = time.monotonic()
+    result = subprocess.run(  # noqa: S603 - the script itself, with a stand-in for the network
+        [sys.executable, "-c", stand_in, str(Path(report.__file__)), *ARGS],
+        env={"HC_PING_KEY": KEY},
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 1 and result.stdout == "120\n"
+    assert KEY not in result.stderr and time.monotonic() - started < 10

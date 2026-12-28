@@ -112,8 +112,9 @@ def test_available_display_uses_last_close_even_across_midnight(hour, when):
         ),
         "honesty_line": (
             "Không phải mức lỗ tối đa. Không phải điểm cắt lỗ. Không phải bảo đảm. "
-            "Không cho biết giá sẽ lên hay xuống. Not validated by UCPE (UCPE chưa kiểm chứng)."
+            "Không cho biết giá sẽ lên hay xuống."
         ),
+        "validation_line": "Not validated by UCPE (UCPE chưa kiểm chứng).",
     }
 
 
@@ -229,6 +230,14 @@ def test_both_validators_agree_on_the_wire_contract():
         ({**available, "display": {**display, "line": 1}}, False),
         ({**unavailable, "display": {**short, "caveat_line": "extra"}}, False),
         ({**unavailable, "display": {**short, "honesty_line": "extra"}}, False),
+        ({**unavailable, "display": {**short, "validation_line": "extra"}}, False),
+        (
+            {
+                **available,
+                "display": {k: v for k, v in display.items() if k != "validation_line"},
+            },
+            False,
+        ),
         ({**unavailable, "price": 10}, False),
         ({**unavailable, "reason": None}, False),
         ({**unavailable, "reason": "UNKNOWN"}, False),

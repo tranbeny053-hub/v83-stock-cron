@@ -122,6 +122,8 @@ def start(bin_dir: Path, work: Path, name: str, *, superuser: str = BOOTSTRAP_SU
     """A new cluster in work/name, started on a private socket only."""
 
     data = work / name
+    # The server refuses to start on macOS when the caller's shell has no locale set.
+    env = {**os.environ, "LC_ALL": "C"}
     subprocess.run(  # noqa: S603
         [
             str(bin_dir / "initdb"),
@@ -133,6 +135,7 @@ def start(bin_dir: Path, work: Path, name: str, *, superuser: str = BOOTSTRAP_SU
             "--encoding=UTF8",
             "--locale=C",
         ],
+        env=env,
         capture_output=True,
         text=True,
         timeout=300,
@@ -154,6 +157,7 @@ def start(bin_dir: Path, work: Path, name: str, *, superuser: str = BOOTSTRAP_SU
                 f"-c listen_addresses='' -c unix_socket_directories='{socket}' -c fsync=off "
                 "-c log_min_error_statement=panic",
             ],
+            env=env,
             capture_output=True,
             text=True,
             timeout=300,

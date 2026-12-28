@@ -2437,7 +2437,9 @@ function firstScreenOf(payload) {
       !display || !strings([display.title, display.line])
     ) return null;
     if (risk.status === "AVAILABLE" &&
-        !strings([display.figure, display.caveat_line, display.honesty_line])) return null;
+        !strings([
+          display.figure, display.caveat_line, display.honesty_line, display.validation_line,
+        ])) return null;
     if (risk.status === "UNAVAILABLE" && display.figure !== undefined) return null;
   }
   return screen;
@@ -2552,6 +2554,9 @@ function renderRiskLine(riskLine, first = false) {
   lines.push(textBlock("p", display.line));
   for (const text of [display.caveat_line, display.honesty_line]) {
     if (typeof text === "string" && text.trim()) lines.push(textBlock("p", text, "muted"));
+  }
+  if (typeof display.validation_line === "string" && display.validation_line.trim()) {
+    lines.push(textBlock("p", display.validation_line, "muted not-validated"));
   }
   if (!first) return section(display.title, lines);
   const loss = document.createElement("div");

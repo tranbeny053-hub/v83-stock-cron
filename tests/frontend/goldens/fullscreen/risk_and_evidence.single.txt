@@ -5,8 +5,8 @@ Dữ liệu:
 TỐT.
 Chỉ có giá OKX.
 KHÔNG GIAO DỊCH (NO_TRADE)
-Lý do: nguy cơ giá biến động cực mạnh vượt mức cho phép.
 Lý do: chưa có bằng chứng app đoán đúng hướng giá ở khung này.
+Lý do: nguy cơ giá biến động cực mạnh vượt mức cho phép.
 Đây là nhận định về thị trường hoặc chi phí mua bán, chỉ để phân tích, không phải lệnh hay lời khuyên.
 Lưu kết quả:
 Không lưu: chưa cài nơi lưu trữ

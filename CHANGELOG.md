@@ -11,6 +11,7 @@ Added:
 - The first screen, on every timeframe and in Batch: is the data good, the 24-hour loss line (4H), and why NO_TRADE, in
   Vietnamese and with Vietnam time. The server words it (`detail/first_screen.py`, response key `first_screen`); the page
   computes nothing. It is made only for the owner's own analyses, after `analysis_hash`, and is never saved.
+- "Not validated by UCPE" is a line of its own, in bold, as in the approved picture (`risk_line.display.validation_line`).
 - The old up/down chances leave the first screen. Detail shows them as "Con số cũ, chỉ để tham khảo" with what was
   measured: on Binance USDT futures 2021-2024 their direction was no better than a coin toss.
 - `daily-check.yml` with `scripts/app_check.py`: at most four times a day the running release is checked on AVAX and PAXG
@@ -21,7 +22,7 @@ Added:
 - `scripts/quarterly_backup.py`: one encrypted backup a quarter on the owner's Mac, and an offline restore rehearsal.
 
 Unchanged: score, gates, action rules, H2, NO_TRADE, the loss line's formula and conditions, storage, scoring, the
-database. A response without `first_screen` renders as before, and reopened runs look the same.
+database. A response without `first_screen` keeps its old layout, and reopened runs look the same.
 
 ## 2026-12-28 - The 1M timeframe answers again, and the release UCPE-PROD-MONTHFIX-20261228-A
 

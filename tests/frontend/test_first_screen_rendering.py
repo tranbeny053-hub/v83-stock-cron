@@ -85,6 +85,10 @@ results.invalid = [
   (s, p) => p.risk_line.display.figure = 42,
   (s, p) => delete p.risk_line.display.figure,
 ].map(mutate);
+results.notValidatedMissing = [
+  (s, p) => delete p.risk_line.display.validation_line,
+  (s, p) => p.risk_line.display.validation_line = " ",
+].map(mutate);
 results.literal = mutate((s, p) => {
   s.data.text = s.no_trade.reason_lines[0] = s.old_chances.rows[0][0] = marker;
   p.risk_line.display.line = s.old_chances.disclaimer = marker;
@@ -146,7 +150,7 @@ def _opening(payload):
         display = loss["display"]
         expected.extend(
             display[k]
-            for k in ("title", "figure", "line", "caveat_line", "honesty_line")
+            for k in ("title", "figure", "line", "caveat_line", "honesty_line", "validation_line")
             if k in display
         )
     trade = screen["no_trade"]
@@ -230,6 +234,16 @@ def test_malformed_payloads_fall_back_to_the_complete_legacy_render(rendered):
     assert "Mức lỗ 24 giờ (ước tính)" in legacy["detail"]
     for invalid in results["invalid"]:
         assert invalid == legacy
+
+
+def test_the_large_loss_figure_never_stands_without_not_validated(rendered):
+    samples, results = rendered
+    line = samples["heuristic"]["risk_line"]["display"]["validation_line"]
+    legacy = results["legacy"]
+    assert line == "Not validated by UCPE (UCPE chưa kiểm chứng)." and line in legacy["detail"]
+    for result in results["notValidatedMissing"]:
+        assert result["cards"] == legacy["cards"]
+        assert result["detail"] == [text for text in legacy["detail"] if text != line]
 
 
 def test_backend_markup_remains_literal_and_unknown_storage_keeps_english(rendered):

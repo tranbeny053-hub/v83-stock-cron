@@ -97,7 +97,7 @@ def test_setup_and_disposable_drill(project):
         ("ucpe-dien-tap", 60, 60),
     ]
     assert calls[7:] == [("GET", PING), ("GET", UPDATE), ("GET", UPDATE), ("DELETE", UPDATE)]
-    assert sleeps == [15, 15]
+    assert sleeps == [15, 15, 60]
     assert 'một email tên "UCPE: DIỄN TẬP, không phải lỗi thật".' in out
     assert "Diễn tập xong. Nếu trong hộp thư có email đó (xem cả mục Spam)" in out
 

@@ -779,6 +779,7 @@ class AvailableRiskLineDisplay(RiskLineDisplay):
     figure: str = Field(pattern=r"^[0-9]+,[0-9]%$")
     caveat_line: str
     honesty_line: str
+    validation_line: str
 
 
 class RiskLine(BaseModel):

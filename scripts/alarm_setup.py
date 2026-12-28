@@ -93,7 +93,7 @@ def drill(client, headers):
         # Keep the project's write credential off the separate ping host.
         client.get(ping).raise_for_status()
         print(
-            "Đang diễn tập: khoảng 2-3 phút nữa bạn sẽ nhận một email tên "
+            "Đang diễn tập: khoảng 3-4 phút nữa bạn sẽ nhận một email tên "
             '"UCPE: DIỄN TẬP, không phải lỗi thật".',
             flush=True,
         )
@@ -109,6 +109,9 @@ def drill(client, headers):
             response = client.get(update, headers=headers, timeout=min(10, remaining))
             check_status(response)
             if response.json()["status"] == "down":
+                # "down" comes from the clock. Another process sends the email a little later, and
+                # deleting the check first could cancel it.
+                time.sleep(60)
                 return True
         return False
     finally:

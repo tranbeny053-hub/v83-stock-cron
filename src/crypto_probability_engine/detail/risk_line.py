@@ -114,7 +114,8 @@ def build_risk_line(
             ),
             "honesty_line": (
                 "Không phải mức lỗ tối đa. Không phải điểm cắt lỗ. Không phải bảo đảm. "
-                "Không cho biết giá sẽ lên hay xuống. Not validated by UCPE (UCPE chưa kiểm chứng)."
+                "Không cho biết giá sẽ lên hay xuống."
             ),
+            "validation_line": "Not validated by UCPE (UCPE chưa kiểm chứng).",
         },
     }

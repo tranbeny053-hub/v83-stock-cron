@@ -3,6 +3,7 @@ ACTIVE_GATE: verification checks and push/PR workflows; ACTIVE_RELEASE: release 
 ACTIVE_JOB: scheduled or repeatable dispatch jobs; ACTIVE_OWNER_TOOL: local helpers and repeatable owner procedures.
 ACTIVE_PIN: gate/test pins, locks and baselines; REHEARSAL: scratch-PostgreSQL support without production effect.
 HISTORICAL_CONSUMED: completed one-shot actions, NEVER rerun; STATE.md governs.
+Since the January 2027 bundle STATE.md is short; a record not found there is in `git show 634a3a48:STATE.md`.
 HISTORICAL_REFERENCE: reproduction/audit material outside current loops; UNVERIFIED: class not established.
 Touches records the strongest supported target, including guarded modes; a pin itself is local.
 Consumed production routes retain offline helpers and scratch rehearsal modes without authorizing a production rerun.
@@ -15,7 +16,7 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | --- | --- | --- | --- | --- |
 | `scripts/a4_card04_companion_rehearsal/` | REHEARSAL | a4-card04-companion-rehearsal.yml | scratch PG | Scratch PostgreSQL 17.6 build, probe roles and rehearsal invoked by .github/workflows/a4-card04-companion-rehearsal.yml; a local run uses the same scripts. |
 | `scripts/a4_ledger_audit_rehearsal/` | REHEARSAL | a4-ledger-audit-rehearsal.yml | scratch PG | Scratch probe role and rehearsal invoked by .github/workflows/a4-ledger-audit-rehearsal.yml. |
-| `scripts/alarm_setup.py` | ACTIVE_OWNER_TOOL | owner-local | local | Owner CLI creates or updates six Healthchecks alerts via the project API. |
+| `scripts/alarm_setup.py` | ACTIVE_OWNER_TOOL | owner-local | local | Owner CLI: creates or updates five Healthchecks alerts, then runs one drill with a sixth, temporary one. |
 | `scripts/app_check.py` | ACTIVE_JOB | daily-check.yml | HF Space | Checks the recorded release against public market data in memory. |
 | `scripts/apply_migration_0008.py` | HISTORICAL_CONSUMED | none (production apply consumed; scratch rehearse only where supported) | production DB | STATE.md: '0008 was applied once, 2026-09-16 (run 35164080476).' (never rerun). |
 | `scripts/apply_migration_0010.py` | HISTORICAL_CONSUMED | none (production apply consumed; scratch rehearse only where supported) | production DB | STATE.md: 'The owner-authorized 0010 T4 is CONSUMED and VERIFIED: run 35190794876 (BATCH_0010).' (never rerun). |

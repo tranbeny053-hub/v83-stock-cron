@@ -12,6 +12,7 @@ import re
 import secrets
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -47,6 +48,7 @@ URI = re.compile(
 SETTINGS = (
     "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
     "SET LOCAL statement_timeout = 0",
+    "SET LOCAL idle_in_transaction_session_timeout = 0",  # idle while pg_dump runs
     "SET LOCAL TimeZone = 'UTC'",
     "SET LOCAL DateStyle = 'ISO'",
     "SET LOCAL IntervalStyle = 'postgres'",
@@ -351,6 +353,11 @@ def _line(table: dict) -> str:
     return f"{table['name']}  {table['rows']}  {table['check']}"
 
 
+def _left_out(manifest: dict, output: Output) -> None:
+    for schema in manifest["left_out"]:
+        output(f"KHÔNG có trong bản sao: {schema} (không có quyền đọc, hoặc đang trống).")
+
+
 def make_backup(
     directory: Path,
     connection: Mapping[str, str],
@@ -390,8 +397,7 @@ def make_backup(
             digest = _digest(image)
             for table in manifest["tables"]:
                 output(_line(table))
-            for schema in manifest["left_out"]:
-                output(f"KHÔNG có trong bản sao: {schema} (không có quyền đọc, hoặc đang trống).")
+            _left_out(manifest, output)
             output(f"Tệp: {image}")
             output(f"Dung lượng: {image.stat().st_size} byte")
             output(f"SHA256: {digest}")
@@ -503,6 +509,7 @@ def rehearse_backup(
                         source, work, tools, runner, connect, clusters, connection or {}
                     )
         passed = _compare(manifest["tables"], restored, output)
+        _left_out(manifest, output)
     except (Exception, KeyboardInterrupt) as exc:
         if isinstance(exc, Refusal):
             output(str(exc))
@@ -556,5 +563,12 @@ def main(argv: list[str] | None = None, *, runner: Runner = subprocess.run, outp
         return 1
 
 
+def _close_like_interrupt() -> None:
+    """A closed Terminal or a kill detaches and deletes exactly as Ctrl-C does."""
+    for number in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(number, signal.default_int_handler)
+
+
 if __name__ == "__main__":
+    _close_like_interrupt()
     raise SystemExit(main())

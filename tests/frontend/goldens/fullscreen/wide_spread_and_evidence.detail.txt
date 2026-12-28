@@ -3,9 +3,9 @@ Dữ liệu:
 TỐT.
 Chỉ có giá OKX.
 KHÔNG GIAO DỊCH (NO_TRADE)
+Lý do: chưa có bằng chứng app đoán đúng hướng giá ở khung này.
 Lý do: chi phí mua bán ước tính vượt mức cho phép.
 Lý do: thanh khoản hiện tại không đạt mức yêu cầu.
-Lý do: chưa có bằng chứng app đoán đúng hướng giá ở khung này.
 Đây là nhận định về thị trường hoặc chi phí mua bán, chỉ để phân tích, không phải lệnh hay lời khuyên.
 Con số cũ, chỉ để tham khảo
 Lên

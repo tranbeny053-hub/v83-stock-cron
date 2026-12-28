@@ -284,7 +284,8 @@
                 "line": { "type": "string" },
                 "figure": { "type": "string", "pattern": "^[0-9]+,[0-9]%$" },
                 "caveat_line": { "type": "string" },
-                "honesty_line": { "type": "string" }
+                "honesty_line": { "type": "string" },
+                "validation_line": { "type": "string" }
               }
             }
           },
@@ -295,7 +296,7 @@
               "anchor_close_utc": { "type": "string" },
               "loss_frac": { "type": "number" },
               "loss_pct_1dp": { "type": "string" },
-              "display": { "required": ["figure", "caveat_line", "honesty_line"] }
+              "display": { "required": ["figure", "caveat_line", "honesty_line", "validation_line"] }
             }
           },
           "else": {
@@ -305,7 +306,10 @@
               "loss_frac": { "type": "null" },
               "loss_pct_1dp": { "type": "null" },
               "display": {
-                "properties": { "figure": false, "caveat_line": false, "honesty_line": false }
+                "properties": {
+                  "figure": false, "caveat_line": false, "honesty_line": false,
+                  "validation_line": false
+                }
               }
             }
           }

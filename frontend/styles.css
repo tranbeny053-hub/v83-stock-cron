@@ -1705,6 +1705,8 @@ pre {
   font-size: 0.875rem;
 }
 
+.not-validated { font-weight: bold; }
+
 .first-screen summary { cursor: pointer; }
 
 @media (max-width: 480px) {

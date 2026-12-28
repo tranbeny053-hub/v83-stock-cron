@@ -13,6 +13,10 @@ Trong Supabase, chọn đúng dự án UCPE, mở **Connect** và chọn **Sessi
 .venv/bin/python -m scripts.quarterly_backup make
 ```
 
+Mật khẩu cơ sở dữ liệu là mật khẩu của tài khoản `postgres`, trong trình quản lý mật khẩu
+của bạn. Nếu không còn, dừng lại và báo Claude. Đừng bấm **Reset password**: khóa chủ cơ sở
+dữ liệu ở GitHub đang dùng mật khẩu đó.
+
 Dán đường dẫn khi được hỏi, rồi nhập mật khẩu cơ sở dữ liệu. Terminal sẽ ẩn nội dung
 bạn nhập. Tạo mật khẩu riêng cho bản sao lưu, dùng ít nhất 12 chữ, số hoặc dấu trên
 bàn phím tiếng Anh. Nhập hai lần. Lưu trong trình quản lý mật khẩu, kèm ngày sao lưu.
@@ -32,8 +36,9 @@ và chọn tệp `.sparseimage` vừa tạo. Chờ tải xong. Mở **Thông tin
 so dung lượng với số byte Terminal đã báo. Nếu Drive làm tròn, tải tệp về và dùng
 **Lấy thông tin** trong Finder để so số byte. Nếu khác nhau, tải lên lại.
 
-## 3. Phục hồi thử mỗi quý
+## 3. Phục hồi thử
 
+Bắt buộc với bản đầu tiên. Các quý sau nên làm lại, nhưng không bắt buộc.
 Lần đầu, tải bản trên Drive về máy và thử chính tệp vừa tải. Có thể ngắt mạng.
 Gõ lệnh sau, thêm một dấu cách, kéo tệp từ Finder vào Terminal rồi nhấn Return.
 
@@ -44,6 +49,9 @@ Gõ lệnh sau, thêm một dấu cách, kéo tệp từ Finder vào Terminal r�
 Nhập mật khẩu sao lưu. Chỉ khi mọi bảng đều khớp và dòng cuối là **PHỤC HỒI THỬ: ĐẠT**
 mới coi là xong. Nếu không đạt, giữ các bản cũ và nhờ Claude kiểm tra. Sau khi thử đạt,
 giữ bốn bản mới nhất trên cả máy Mac và Drive. Xóa bản tải về dùng để thử nếu bị trùng.
+
+**ĐẠT** nghĩa là mọi bảng mở lại được, đủ dòng và đúng nội dung. Nó không kiểm tra quyền truy
+cập; quyền nằm trong các tệp migration ở GitHub.
 
 ## Quy tắc khi phục hồi
 

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import shlex
+import signal
 import stat
 import subprocess
 import sys
@@ -336,6 +337,17 @@ def test_make(stub, monkeypatch):
     assert not stub.mounted
 
 
+def test_closed_terminal_cleans_up_like_ctrl_c(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(signal, "signal", seen.__setitem__)
+    backup._close_like_interrupt()
+    assert seen == dict.fromkeys((signal.SIGHUP, signal.SIGTERM), signal.default_int_handler)
+    with pytest.raises(KeyboardInterrupt):
+        seen[signal.SIGHUP](signal.SIGHUP, None)
+    source = Path(backup.__file__).read_text(encoding="utf-8")
+    assert source.endswith("    _close_like_interrupt()\n    raise SystemExit(main())\n")
+
+
 def test_optional_schema(stub):
     del stub.rows[OTHER]
     assert stub.make() == 0
@@ -352,6 +364,11 @@ def test_unreadable_schema_is_left_out_and_said(stub):
     assert manifest["left_out"] == ["ucpe_lattice"]
     assert [table["name"] for table in manifest["tables"]] == [backup.MARKER]
     assert sum("KHÔNG có trong bản sao: ucpe_lattice" in line for line in stub.messages) == 1
+    stub.messages.clear()
+    del stub.rows[OTHER]  # what a restore of this backup really holds
+    assert stub.rehearse() == 0
+    assert stub.messages[-2].startswith("KHÔNG có trong bản sao: ucpe_lattice")
+    assert stub.messages[-1] == "PHỤC HỒI THỬ: ĐẠT"
 
 
 def test_a_busy_volume_is_detached_again(stub):
@@ -424,6 +441,7 @@ def test_rehearse(made, monkeypatch):
     assert (
         restored[: len(backup.SETTINGS)] == queries[: len(backup.SETTINGS)] == list(backup.SETTINGS)
     )
+    assert "SET LOCAL idle_in_transaction_session_timeout = 0" in queries
     sums = [q for q in queries if "md5" in q]
     assert sums == [q for q in restored if "md5" in q]
     assert len(sums) == 2 and '"ucpe_lattice"."quoted"" table"' in sums[1]
