@@ -64,6 +64,7 @@ from crypto_probability_engine.detail.frontend_display import build_frontend_dis
 from crypto_probability_engine.detail.risk_line import build_risk_line, unavailable_risk_line
 from crypto_probability_engine.gates.composite import apply_skill_gate
 from crypto_probability_engine.news.contract import build_news_blocks
+from crypto_probability_engine.normalizers.bar_time import horizon_end
 from crypto_probability_engine.normalizers.symbols import SymbolNormalizationError, normalize_symbol
 from crypto_probability_engine.oos.pair_context import (
     OOS_PREDICTION_ORIGIN,
@@ -1815,9 +1816,7 @@ def _prediction_row(
         reference_close_utc = _coerce_utc_datetime(reference_candle.close_time_utc)
         reference_price = float(reference_candle.close)
         horizon_bars = int(DEFAULT_PHASE1A.h_primary_bars)
-        horizon_end_utc = reference_close_utc + timedelta(
-            seconds=horizon_bars * TIMEFRAME_SECONDS[timeframe]
-        )
+        horizon_end_utc = horizon_end(reference_close_utc, timeframe, horizon_bars)
         decision_band_frac = quant_result.get("execution_realism", {}).get(
             "round_trip_cost_frac"
         )

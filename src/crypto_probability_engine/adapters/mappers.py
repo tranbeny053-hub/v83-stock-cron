@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from crypto_probability_engine.adapters.types import (
@@ -14,7 +14,7 @@ from crypto_probability_engine.adapters.types import (
     ProviderError,
     RecentTrade,
 )
-from crypto_probability_engine.config.defaults import TIMEFRAME_SECONDS
+from crypto_probability_engine.normalizers.bar_time import bar_close
 from crypto_probability_engine.normalizers.symbols import NormalizedSymbol
 
 BINANCE_BASE_URL = "https://data-api.binance.vision"
@@ -60,9 +60,9 @@ def map_interval(timeframe: str, provider: str) -> str:
         ) from exc
 
 
-def interval_delta(timeframe: str, *, provider: str) -> timedelta:
+def _candle_close(open_time: datetime, timeframe: str, *, provider: str) -> datetime:
     try:
-        return timedelta(seconds=TIMEFRAME_SECONDS[timeframe])
+        return bar_close(open_time, timeframe)
     except KeyError as exc:
         raise ProviderError(
             "SCHEMA_VALIDATION_FAILED",
@@ -252,7 +252,7 @@ def parse_okx_symbol_universe(payload: Any) -> frozenset[str]:
 
 def _parse_binance_candle(row: Sequence[Any], *, timeframe: str) -> MarketCandle:
     open_time = _from_millis(_sequence_value(row, 0, provider="binance"), provider="binance")
-    close_time = open_time + interval_delta(timeframe, provider="binance")
+    close_time = _candle_close(open_time, timeframe, provider="binance")
     return MarketCandle(
         open_time_utc=open_time,
         close_time_utc=close_time,
@@ -266,7 +266,7 @@ def _parse_binance_candle(row: Sequence[Any], *, timeframe: str) -> MarketCandle
 
 def _parse_okx_candle(row: Sequence[Any], *, timeframe: str) -> MarketCandle:
     open_time = _from_millis(_sequence_value(row, 0, provider="okx"), provider="okx")
-    close_time = open_time + interval_delta(timeframe, provider="okx")
+    close_time = _candle_close(open_time, timeframe, provider="okx")
     return MarketCandle(
         open_time_utc=open_time,
         close_time_utc=close_time,

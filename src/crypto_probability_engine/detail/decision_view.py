@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from crypto_probability_engine.config.defaults import DEFAULT_PHASE1A, TIMEFRAME_SECONDS
@@ -47,6 +47,7 @@ from crypto_probability_engine.detail.decision_brief import (
 )
 from crypto_probability_engine.detail.frontend_display import evidence_gate_reason
 from crypto_probability_engine.detail.gate_kinds import build_gate_view
+from crypto_probability_engine.normalizers.bar_time import horizon_end
 
 # v2: the view carries the one gate authority (`gates`, detail/gate_kinds.py) and, beside what its
 # range means, what its percentages are (`range.explanation`). A required field makes a new
@@ -329,15 +330,15 @@ def _time(snapshot: Any, timeframe: str) -> dict[str, Any]:
     horizon_bars = int(DEFAULT_PHASE1A.h_primary_bars)
     candles = tuple(getattr(snapshot, "candles", ()) or ())
     reference_close = _utc(getattr(candles[-1], "close_time_utc", None)) if candles else None
-    horizon_end = (
-        reference_close + timedelta(seconds=horizon_bars * TIMEFRAME_SECONDS[timeframe])
+    horizon_end_utc = (
+        horizon_end(reference_close, timeframe, horizon_bars)
         if isinstance(reference_close, datetime) and timeframe in TIMEFRAME_SECONDS
         else None
     )
     return {
         "as_of_utc": _iso(getattr(snapshot, "as_of_utc", None)),
         "reference_close_utc": _iso(reference_close),
-        "horizon_end_utc": _iso(horizon_end),
+        "horizon_end_utc": _iso(horizon_end_utc),
         "timeframe": timeframe,
         "horizon_bars": horizon_bars,
         "close_anchored": True,

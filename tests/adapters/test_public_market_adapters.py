@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
 
+from crypto_probability_engine.adapters import public_market
 from crypto_probability_engine.adapters.http_client import PublicHttpClient
 from crypto_probability_engine.adapters.mappers import (
     map_interval,
@@ -16,10 +18,14 @@ from crypto_probability_engine.adapters.mappers import (
 )
 from crypto_probability_engine.adapters.public_market import BinancePublicAdapter, OkxPublicAdapter
 from crypto_probability_engine.adapters.types import ProviderError
-from crypto_probability_engine.config.defaults import TIMEFRAME_SECONDS, min_history_for
+from crypto_probability_engine.config.defaults import min_history_for
 from crypto_probability_engine.config.settings import Settings
 from crypto_probability_engine.normalizers.symbols import normalize_symbol
-from crypto_probability_engine.validation.market_data import validate_market_snapshot
+from crypto_probability_engine.validation.market_data import (
+    DataValidationError,
+    validate_market_snapshot,
+)
+from tests.fixtures.market_data import FIXED_NOW, make_snapshot
 
 
 def public_client(handler: httpx.MockTransport) -> PublicHttpClient:
@@ -272,9 +278,33 @@ def test_okx_public_adapter_fetches_keyless_public_snapshot() -> None:
     assert snapshot.derived_metrics["recent_trade_buy_sell_pressure"]["status"] == "OK"
 
 
-def test_monthly_public_adapter_limits_use_per_timeframe_history() -> None:
-    rows = binance_rows(count=30, timeframe_seconds=TIMEFRAME_SECONDS["1M"])
-    payload = okx_payload(count=30, timeframe_seconds=TIMEFRAME_SECONDS["1M"])
+def monthly_payloads(as_of: datetime, *, closed: int = 29) -> tuple[list[list[Any]], dict]:
+    """Walk backwards from the open month, keeping each venue's row order and flags."""
+    rows = binance_rows(count=closed + 1)
+    payload = okx_payload(count=closed + 1)
+    current = datetime(as_of.year, as_of.month, 1, tzinfo=UTC)
+    end = (current + timedelta(days=31)).replace(day=1)
+    for row, candle in zip(reversed(rows), payload["data"], strict=True):
+        row[0] = epoch_millis(current)
+        row[6] = epoch_millis(end) - 1
+        candle[0] = str(row[0])
+        end = current
+        current = (current - timedelta(days=1)).replace(day=1)
+    return rows, payload
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        datetime(2026, 12, 28, tzinfo=UTC),
+        datetime(2027, 3, 1, 0, 0, 5, tzinfo=UTC),
+        datetime(2028, 2, 29, 23, 59, tzinfo=UTC),
+        datetime(2027, 1, 31, tzinfo=UTC),
+    ],
+)
+def test_monthly_public_adapter_limits_use_per_timeframe_history(monkeypatch, now) -> None:
+    monkeypatch.setattr(public_market, "utc_now", lambda: now)
+    rows, payload = monthly_payloads(now)
     seen_limits: dict[str, str] = {}
 
     def binance_handler(request: httpx.Request) -> httpx.Response:
@@ -328,6 +358,46 @@ def test_monthly_public_adapter_limits_use_per_timeframe_history() -> None:
     }
     validate_market_snapshot(binance_snapshot)
     validate_market_snapshot(okx_snapshot)
+    for snapshot in (binance_snapshot, okx_snapshot):
+        assert snapshot.as_of_utc == now
+        assert len(snapshot.candles) == len(rows) - 1
+        for candle, row, following in zip(snapshot.candles, rows[:-1], rows[1:], strict=True):
+            assert candle.open_time_utc == datetime.fromtimestamp(row[0] / 1000, UTC)
+            assert candle.close_time_utc == datetime.fromtimestamp(following[0] / 1000, UTC)
+        assert snapshot.candles[-1].close_time_utc == datetime(now.year, now.month, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("grid", ["missing-month", "30-day", "utc-plus-eight"])
+def test_monthly_snapshot_refuses_nonadjacent_bars(grid: str) -> None:
+    _, payload = monthly_payloads(FIXED_NOW)
+    rows = payload["data"]
+    if grid == "missing-month":
+        del rows[10]
+    elif grid == "30-day":
+        current = datetime(FIXED_NOW.year, FIXED_NOW.month, 1, tzinfo=UTC)
+        for index, row in enumerate(rows):
+            row[0] = str(epoch_millis(current - timedelta(days=30 * index)))
+    else:
+        for row in rows:
+            row[0] = str(int(row[0]) - 8 * 60 * 60 * 1000)
+
+    snapshot = replace(
+        make_snapshot(provider="okx", timeframe="1M"),
+        candles=parse_okx_candles(payload, timeframe="1M"),
+    )
+    with pytest.raises(DataValidationError, match="exactly adjacent"):
+        validate_market_snapshot(snapshot)
+
+
+@pytest.mark.parametrize("provider", ["binance", "okx"])
+def test_candle_mapper_preserves_unknown_timeframe_error(provider: str) -> None:
+    with pytest.raises(ProviderError, match="Unsupported timeframe") as excinfo:
+        if provider == "binance":
+            parse_binance_candles(binance_rows(count=2), timeframe="2H")
+        else:
+            parse_okx_candles(okx_payload(count=2), timeframe="2H")
+    assert excinfo.value.code == "SCHEMA_VALIDATION_FAILED"
+    assert excinfo.value.provider == provider
 
 
 def test_public_client_maps_429_to_typed_provider_error() -> None:

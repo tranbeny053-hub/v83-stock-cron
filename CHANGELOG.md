@@ -2,6 +2,20 @@
 
 All notable changes to this project are recorded here.
 
+## 2026-12-28 - The 1M timeframe answers again, and the release UCPE-PROD-MONTHFIX-20261228-A
+
+Production serves e7fb9d8a (UCPE-PROD-VENUEFIX-20261227-A) until the owner's one deploy of this release.
+
+Fixed:
+- The app counted every month as 30 days. Since 27e81e2 (merged 2026-09-13, #90) bars must meet exactly, so real monthly
+  bars were refused ("Candles must be exactly adjacent.") and 1M gave no result for any coin with 24 months of history.
+  The tests used 30-day "months" and could not see it; they now use calendar months.
+- New `normalizers/bar_time.py`: a monthly bar closes on the first of the next month, 00:00 UTC, and a monthly horizon
+  ends that many calendar months later. The candle mappers, Detail's times and the saved row use it.
+
+Unchanged: every other timeframe, the freshness window (1.5 x 30 days), the 24-month minimum history, gates, action rules, H2,
+NO_TRADE, the response schema and the screen's code. 1M rows are still never scored: tc-v1 and the resolver refuse 1M.
+
 ## 2026-12-27 - Binance prices are asked for again, and the release UCPE-PROD-VENUEFIX-20261227-A
 
 Production serves 46025e70 (UCPE-PROD-LOSSLINE-20261227-A) until the owner's one deploy of this release.
