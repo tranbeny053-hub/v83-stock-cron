@@ -223,6 +223,12 @@
       "deployed_over": "e7fb9d8aa6d6bcb832ac851a4e55648ed026d8a4",
       "h2_hold": true,
       "release_id": "UCPE-PROD-MONTHFIX-20261228-A"
+    },
+    {
+      "commit": "2eea158a526486ea003c3fff1b6a1067738fba05",
+      "deployed_over": "bdd5a9625ec71cd5dc47b3b2fda4c988760ff383",
+      "h2_hold": true,
+      "release_id": "UCPE-PROD-FIRSTSCREEN-20261228-A"
     }
   ],
   "schema_version": "ucpe-release-registry.v1"
