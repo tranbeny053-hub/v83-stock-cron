@@ -66,10 +66,11 @@ ROOT = Path(__file__).resolve().parents[2]
 ACCESS_CODE = "operator-test-code"
 FAILED = "Watchlist persistence: WRITE FAILED. "
 NOT_SAVED = "The watchlist change could not be saved. Try again shortly."
-# The watchlist's message for each failure, as before this change (watchlistFailureMessage).
+# The watchlist's message for each failure (watchlistFailureMessage).
 MESSAGES = {
-    "rejectedSymbol": NOT_SAVED,
-    "fullList": NOT_SAVED,
+    # A 400 is the backend's own sentence: it says what is wrong with the entry.
+    "rejectedSymbol": "Invalid or unsupported symbol.",
+    "fullList": "Watchlist limit is 20 symbols.",
     "malformedRequest": "The watchlist change was not accepted. Check the entry and try again.",
     "rateLimit": "Too many watchlist changes were requested. Wait a moment and try again.",
     "rateLimitWithoutABody": (
@@ -95,7 +96,8 @@ CLASSES = {
 FALLBACK = "Watchlist persistence: UNAVAILABLE. Browser fallback is active."
 NOT_JSON = "Response was not valid JSON."
 LOAD_TITLES = {
-    "networkError": "Failed to fetch",
+    # The page's own words, never the browser's ("Failed to fetch").
+    "networkError": "Unable to reach the service. Check your connection and try again.",
     "serverError": "Request failed",
     "rateLimit": "Too many attempts.",
     "rateLimitWithoutABody": NOT_JSON,
@@ -713,7 +715,7 @@ def test_the_failure_handler_names_no_storage_status() -> None:
     called where a status is at hand (a 200 answer, a session reset), never with a made-up one."""
 
     source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
-    start = source.index("function renderWatchlistMutationFailure(status) {")
+    start = source.index("function renderWatchlistMutationFailure(status, payload) {")
     handler = source[start : source.index("\n}\n", start)]
     assert "updatePersistenceStatus" not in handler and "persistenceStatusBadge" not in handler
     assert handler.count(".textContent = ") == 1 and "target.textContent = " in handler
@@ -721,7 +723,8 @@ def test_the_failure_handler_names_no_storage_status() -> None:
     for change in ("addWatchlistSymbol", "removeWatchlistSymbol"):
         begin = source.index(f"async function {change}(")
         body = source[begin : source.index("\n}\n", begin)]
-        assert body.count("renderWatchlistMutationFailure(failure?.status);") == 1, change
+        called = "renderWatchlistMutationFailure(failure?.status, failure?.payload);"
+        assert body.count(called) == 1, change
         assert "updatePersistenceStatus" not in body, change
         # The status handed on is the answer's own, or none: never a made-up one.
         assert '"UNAVAILABLE"' not in body and "persistenceStatusBadge" not in body, change

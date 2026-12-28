@@ -118,6 +118,8 @@ FakeElement.prototype.addEventListener = function (type, listener) {
 };
 let focused = null;
 FakeElement.prototype.focus = function () { focused = this; };
+FakeElement.prototype.blur = function () { if (focused === this) focused = null; };
+Object.defineProperty(document, "activeElement", { get: () => focused || document.body });
 // An event goes from its target up to the page; every listener's promise is waited for.
 async function fire(target, type, extra = {}) {
   const event = { type, target, defaultPrevented: false, ...extra };
@@ -165,6 +167,12 @@ FakeElement.prototype.append = function (...nodes) {
     report({ type: "childList", target: this, addedNodes });
   }
 };
+const replaceNode = FakeElement.prototype.replaceWith;
+FakeElement.prototype.replaceWith = function (node) {
+  const target = this.parent;
+  replaceNode.call(this, node);
+  if (target) report({ type: "childList", target, addedNodes: [node] });
+};
 if (observed) globalThis.MutationObserver = FakeMutationObserver;
 
 // ---- index.html
@@ -194,6 +202,15 @@ document.body = page.querySelector("body");
 document.querySelector = (selector) => page.querySelector(selector);
 document.querySelectorAll = (selector) => page.querySelectorAll(selector);
 window.location.search = address;
+window.location.hash = fragment;
+const windowListeners = [];
+window.addEventListener = (type, listener) => windowListeners.push([type, listener]);
+// A link with another part after # opened in the same tab.
+async function openLink(hash) {
+  window.location.hash = hash;
+  for (const [type, listener] of windowListeners) if (type === "hashchange") listener({ type });
+  await settle();
+}
 globalThis.FormData = class {
   constructor(form) {
     this.fields = new Map();
@@ -228,19 +245,32 @@ const $ = (selector) => page.querySelector(selector);
 const shownText = (selector) => $(selector).textContent.replace(/\s+/g, " ").trim();
 const chips = () => $("#coinChips").querySelectorAll("span").map((name) => name.textContent);
 const type = (selector, text) => { $(selector).value = text; return fire($(selector), "input"); };
+const paste = (text, how = { inputType: "insertFromPaste" }) => {
+  $("#radarText").focus();
+  $("#radarText").value = text;
+  return fire($("#radarText"), "input", how);
+};
 const hidden = (selector) => $(selector).classList.contains("hidden");
 """
 
 
 def run_page(
-    scenario: str, *, address: str = "", observed: bool = False, before: str = "", **data: Any
+    scenario: str,
+    *,
+    address: str = "",
+    fragment: str = "",
+    observed: bool = False,
+    before: str = "",
+    **data: Any,
 ) -> Any:
     """`scenario` is an async function's body that returns JSON: it runs once app.js has started
-    on the page opened at `address`. `data` are constants it may read; `before` runs before app.js.
-    `observed` gives the page a mutation observer, so its texts are shown in Vietnamese."""
+    on the page opened at `address` ("?…") and `fragment` ("#…"). `data` are constants it may
+    read; `before` runs before app.js. `observed` gives the page a mutation observer, so its texts
+    are shown in Vietnamese."""
 
     assert harness.NODE is not None, "node is required to run the real app.js"
-    constants = {"indexTree": index_tree(), "address": address, "observed": observed, **data}
+    page = {"address": address, "fragment": fragment, "observed": observed}
+    constants = {"indexTree": index_tree(), **page, **data}
     script = "\n".join(
         [
             harness._DOM_STAND_IN,

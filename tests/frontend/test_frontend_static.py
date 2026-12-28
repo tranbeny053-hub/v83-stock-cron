@@ -1222,6 +1222,64 @@ def test_site_signature_is_visible_and_in_normal_flow() -> None:
     assert any("font-family: Georgia" in body for _, body in rules)
 
 
+def _css_rules() -> list[tuple[str, dict[str, str]]]:
+    """Every rule of the stylesheet (inside a media query too): one selector, its declarations."""
+
+    plain = re.sub(r"/\*.*?\*/", "", read_frontend("styles.css"), flags=re.DOTALL)
+    rules = []
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", plain):
+        parts = (part.split(":", 1) for part in body.split(";") if ":" in part)
+        declared = {name.strip().lower(): value.strip().lower() for name, value in parts}
+        rules.extend((selector.strip(), declared) for selector in selectors.split(","))
+    return rules
+
+
+def test_what_is_brought_into_view_stops_below_the_fixed_header() -> None:
+    """The browser scrolls an element to the window's top, which the header covers: each one that
+    app.js brings up needs a scroll margin higher than the header (69 px at most)."""
+
+    brought = set(re.findall(r'bringIntoView\("(#\w+)"\)', read_frontend("app.js")))
+    assert brought == {"#batchLoading", "#batchResult", "#coinChips"}
+    margins = {
+        selector: int(match.group(1))
+        for selector, declared in _css_rules()
+        for name in ("scroll-margin", "scroll-margin-top")
+        if (match := re.match(r"(\d+)px", declared.get(name, "")))
+    }
+    for selector in sorted(brought):
+        assert margins.get(selector, 0) >= 80, f"styles.css: {selector} needs a scroll-margin"
+
+
+def test_no_rule_hides_what_guards_the_reader() -> None:
+    """The sentences that say what a figure is not are on the page; the look may not take them off
+    it. Nor may it colour a loss figure: every coin's has the page's own text colour."""
+
+    rules = _css_rules()
+    assert len(rules) > 300
+    for name in (
+        *("honesty-banner", "compare-note", "not-validated", "first-no-trade", "compare-check"),
+    ):
+        mine = [rule for rule in rules if re.search(rf"\.{name}(?![\w-])", rule[0])]
+        assert mine, f".{name} has no rule: is it still the class of that part?"
+        for selector, declared in mine:
+            value = {key: text.removesuffix("!important").strip() for key, text in declared.items()}
+            assert value.get("display") != "none", selector
+            assert value.get("visibility") not in ("hidden", "collapse"), selector
+            assert not re.fullmatch(r"0*\.?0*%?", value.get("opacity", "1")), selector
+            assert not re.fullmatch(r"0*\.?0*[a-z%]*", value.get("font-size", "1px")), selector
+            assert value.get("content-visibility") != "hidden", selector
+            assert value.get("clip", "auto") == "auto", selector
+            assert value.get("clip-path", "none") == "none", selector
+            assert value.get("color") != "transparent", selector
+    figures = [rule for rule in rules if re.search(r"\.loss-figure(?![\w-])", rule[0])]
+    assert figures
+    colours = {declared["color"] for _, declared in figures if "color" in declared}
+    assert colours <= {"var(--text)"}, colours
+    for selector, declared in figures:
+        for name in ("-webkit-text-fill-color", "background-clip", "opacity", "filter"):
+            assert name not in declared, (selector, name)
+
+
 def test_no_secret_markers_in_frontend() -> None:
     combined = "\n".join(
         [

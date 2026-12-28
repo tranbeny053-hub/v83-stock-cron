@@ -134,7 +134,8 @@ def _entity_tags(text: str, *, symbol: str) -> tuple[str, ...]:
     tags: list[str] = []
     for term in sorted(terms, key=len, reverse=True):
         if term.startswith("$"):
-            pattern = re.escape(term)
+            # The whole ticker: "$S" is not the beginning of "$SOL".
+            pattern = rf"{re.escape(term)}(?![a-z0-9])"
         else:
             pattern = rf"\b{re.escape(term)}\b"
         if re.search(pattern, text):

@@ -60,7 +60,13 @@ const calls = {{
   loadWatchlist: 0,
   openWatchlistSymbol: 0,
 }};
-const refreshButton = {{ disabled: false, textContent: "" }};
+const refreshButton = {{
+  disabled: false,
+  textContent: "",
+  hidden: false,
+  classList: {{ toggle(cls, on) {{ if (cls === "hidden") refreshButton.hidden = on; }} }},
+}};
+const tabsToRepeat = new Set();
 const lastRefreshed = {{ textContent: "" }};
 const workspace = {{ classList: {{ contains: () => false }} }};
 const tabNames = ["single", "batch", "watchlist", "recent", "dev"];
@@ -137,6 +143,19 @@ function reset(tab) {{
   updateRefreshButton();
   labels.recentWhileActive = refreshButton.textContent;
 
+  const hidden = {{}};
+  for (const tab of ["recent", "single", "batch", "watchlist", "dev"]) {{
+    hidden[tab] = [];
+    for (const shown of [[], ["single"], ["batch"]]) {{
+      reset(tab);
+      tabsToRepeat.clear();
+      shown.forEach((name) => tabsToRepeat.add(name));
+      updateRefreshButton();
+      hidden[tab].push(refreshButton.hidden);
+    }}
+  }}
+  tabsToRepeat.clear();
+
   const cooldownLabels = {{}};
   for (const tab of ["recent", "single", "dev"]) {{
     reset(tab);
@@ -201,6 +220,7 @@ function reset(tab) {{
     recentSuccess,
     recentFailure,
     labels,
+    hidden,
     cooldownLabels,
     recentPanel,
     singlePanel,
@@ -299,6 +319,17 @@ function renderRecentRuns(runs, source) {{ calls.renderRecentRuns.push([runs, so
         text=True,
     )
     return json.loads(completed.stdout)
+
+
+def test_the_refresh_button_waits_for_a_result_on_the_tabs_that_analyse() -> None:
+    """Without a result of its own tab there is nothing to repeat; the other tabs load a list."""
+
+    assert _refresh_states()["hidden"] == {
+        # Nothing shown yet, a result on "Một coin", a result on "Nhiều coin".
+        "single": [True, False, True],
+        "batch": [True, True, False],
+        **dict.fromkeys(("recent", "watchlist", "dev"), [False, False, False]),
+    }
 
 
 def test_recent_refresh_semantics() -> None:

@@ -1,10 +1,19 @@
 /* UCPE, the look "Két Bạc Đêm" (owner, 2026-12-29): a night treasury. Safe-green ground, gold leaf, one
    lacquer red. Figures are set like a banknote's numerals (serif), labels and the paste box like a
-   terminal (mono), all else in the device's own font. Nothing is loaded from elsewhere. (Not "Iowan Old
-   Style": it draws Vietnamese marks wrongly, "vừa" as "vữa".)
+   terminal (mono), all else in the device's own font. Nothing is loaded from elsewhere.
    Rules that hold whatever the look: every loss figure has one colour and one size; no colour or size
    ranks a coin; amber and red mean a warning the backend reports; the money (#decor) lies behind the
    panels and never answers a result. */
+/* The serif of the Mac's Chrome, taken from the device itself. Baskerville sets every Vietnamese mark
+   in its place; Iowan Old Style, Charter and Palatino do not ("vừa", "số", "để"). Its middle dot sits
+   badly, so that one sign is left to the next font. */
+@font-face {
+  font-family: "UCPE Money";
+  font-weight: 700;
+  src: local("Baskerville Bold"), local("Baskerville-Bold");
+  unicode-range: U+0-B6, U+B8-2BF, U+300-36F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF;
+}
+
 :root {
   color-scheme: dark;
   --bg: #03150f;
@@ -22,7 +31,7 @@
   --danger: #ff8a78;
   --safety: #a9b8ff;
   --lacquer: #e2412f;
-  --money: ui-serif, "New York", Palatino, "Palatino Linotype", Georgia, "Times New Roman", serif;
+  --money: "UCPE Money", ui-serif, Georgia, "Times New Roman", serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Roboto Mono", "Cascadia Mono", Consolas, monospace;
   --foil: linear-gradient(176deg, #fffbe8 8%, #fbe0a0 38%, #eebb4c 58%, #fff0c2 82%);
   --bar: linear-gradient(180deg, #fff3c9 0, #fad67c 16%, #eebc4d 52%, #cf942c 100%);
@@ -629,7 +638,8 @@ input:disabled {
 }
 
 .side .control-row {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
 }
 
 .side .gold-bar {
@@ -687,7 +697,8 @@ input:disabled {
 
 .term textarea {
   display: block;
-  min-height: 150px;
+  height: 122px;
+  min-height: 96px;
   margin: 0;
   border: 0;
   border-radius: 0 0 6px 6px;
@@ -756,6 +767,11 @@ input:disabled {
   margin-bottom: 18px;
 }
 
+/* The list is full: nothing to add. "Đã đủ 5 coin." stays. */
+.coin-add:has(#coinAddButton:disabled) {
+  display: none;
+}
+
 .coin-add label {
   grid-column: 1 / -1;
 }
@@ -794,7 +810,9 @@ input:disabled {
   content: "› ";
 }
 
-/* Brought into view when a batch starts and ends: clear of the header and of the phone's tabs. */
+/* Brought into view after a paste, and when a batch starts and ends: clear of the header and of the
+   phone's tabs. */
+#coinChips,
 #batchLoading,
 #batchResult {
   scroll-margin: 90px 0 110px;
@@ -901,6 +919,14 @@ input:disabled {
   line-height: 1.45;
 }
 
+/* The backend's own sentence, directly under every figure. */
+.compare-loss .not-validated {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
 .compare-row-error td {
   color: var(--warning);
 }
@@ -943,7 +969,7 @@ input:disabled {
 }
 
 #coinNote {
-  margin: -6px 0 14px;
+  margin: 0 0 14px;
   font-size: 15px;
 }
 
@@ -2018,7 +2044,8 @@ pre {
   }
 }
 
-@media (max-width: 760px) {
+/* The header needs 847 px in one line: below that the phone's layout holds. */
+@media (max-width: 860px) {
   .topbar-in {
     gap: 10px;
     padding: 8px 14px;
@@ -2177,6 +2204,8 @@ pre {
 
   .compare-table tbody .compare-coin {
     font-size: 21px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .compare-table .compare-row > .compare-loss {

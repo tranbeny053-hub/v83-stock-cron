@@ -86,6 +86,31 @@ def test_the_coins_of_an_address_are_whole_names_and_at_most_five() -> None:
     assert found[-1] == []
 
 
+def test_the_part_after_the_hash_is_read_the_same_way_and_wins() -> None:
+    five = ["A", "B", "C", "D", "E"]
+    cases = {
+        ("", "#coins=STRK,HOME"): ["STRK", "HOME"],
+        ("", "coins=strk+home%20avax"): ["STRK", "HOME", "AVAX"],
+        ("", "#coins=STRK%2FUSDT%2Chome/usdt"): ["STRK", "HOME"],
+        ("", "#coins=A,B,C,D,E,F,G"): five,
+        ("", "#x=1&coins=STRK"): ["STRK"],
+        ("?coins=BTC,ETH", "#coins=STRK"): ["STRK"],
+        # Nothing readable after #: what the address says before it stands.
+        ("?coins=BTC", "#coins="): ["BTC"],
+        ("?coins=BTC", "#gate"): ["BTC"],
+        # A broken encoding is ignored, without an error; so is all that is no coin name.
+        ("", "#coins=%E0%A4%A"): [],
+        ("", "#coins=%,%zz,STRK"): ["STRK"],
+        ("", "#coins=%3Cimg%20src=x%20onerror=alert(1)%3E,$SOL,ETH-USDT,Đ,ABCDEFGHIJKLM"): [],
+        ("", "#coin=STRK"): [],
+        ("", "#"): [],
+    }
+    found = run_page(
+        "return pairs.map(([search, hash]) => coinsFromAddress(search, hash));", pairs=[*cases]
+    )
+    assert dict(zip(cases, found, strict=True)) == cases
+
+
 _STATE = """
   const state = () => ({
     chips: chips(),
@@ -289,6 +314,59 @@ def test_the_address_fills_the_list_over_the_sign_in_and_sends_nothing() -> None
     assert result["again"] == {**coins, "workspace": True}
 
 
+def test_the_coins_after_the_hash_wait_for_the_sign_in_too() -> None:
+    result = run_page(
+        _SIGN_IN
+        + """
+  const out = { locked: see() };
+  serve = signedIn;
+  await fire($("#loginForm"), "submit");
+  out.signedIn = see();
+  serve = () => ({ status: 401, body: { detail: {} } });
+  await fire($("nav").querySelectorAll(".tab")[3], "click");
+  out.expired = see();
+  return out;
+""",
+        address="?coins=BTC",
+        fragment="#coins=strk,HOME%2FUSDT",
+    )
+    coins = {"chips": ["STRK", "HOME"], "tab": ["batch"], "panel": True, "sent": 0}
+    assert result["locked"] == result["expired"] == {**coins, "workspace": False}
+    assert result["signedIn"] == {**coins, "workspace": True}
+
+
+def test_a_second_link_in_the_same_tab_fills_the_list_again_and_starts_nothing() -> None:
+    result = run_page(
+        _SIGN_IN
+        + """
+  const out = [];
+  await openLink("#coins=SOL");
+  out.push(see());
+  serve = signedIn;
+  await fire($("#loginForm"), "submit");
+  for (const hash of ["#coins=avax,xrp", "#coins=%E0%A4%A", "#", "#coins=<b>"]) {
+    await openLink(hash);
+    out.push(see());
+  }
+  // From another part of the app: the coins stand on this tab, so it is opened.
+  await fire($("nav").querySelectorAll(".tab")[1], "click");
+  await openLink("#coins=");
+  out.push(see());
+  await openLink("#coins=ADA");
+  out.push(see());
+  out.push(requests.filter((one) => one.method !== "GET").map((one) => one.path));
+  return out;
+""",
+        fragment="#coins=STRK",
+    )
+    batch = {"tab": ["batch"], "workspace": True, "panel": True, "sent": 0}
+    assert result[0] == {**batch, "chips": ["SOL"], "workspace": False}
+    assert result[1:5] == [{**batch, "chips": ["AVAX", "XRP"]}] * 4, "a link without a coin: none"
+    assert result[5] == {**batch, "chips": ["AVAX", "XRP"], "tab": ["single"], "panel": False}
+    assert result[6] == {**batch, "chips": ["ADA"]}
+    assert result[7] == ["/v1/auth/login"], "no analysis was asked for"
+
+
 def test_a_session_that_is_still_open_shows_the_addresss_coins_at_once() -> None:
     before = "serve = () => ({ status: 200, body: {} });"
     result = run_page(_SIGN_IN + "return see();", address="?coins=AVAX", before=before)
@@ -297,17 +375,18 @@ def test_a_session_that_is_still_open_shows_the_addresss_coins_at_once() -> None
     }
 
 
-@pytest.mark.parametrize("address", ["?coins=" + MARKUP, "?coins=%22%3E%3Cscript%3E,BTC"])
-def test_the_address_never_reaches_the_page_as_markup(address: str) -> None:
+@pytest.mark.parametrize("part", ["address", "fragment"])
+@pytest.mark.parametrize("names", [MARKUP, "%22%3E%3Cscript%3E,BTC"])
+def test_the_address_never_reaches_the_page_as_markup(names: str, part: str) -> None:
     before = """
 const markup = [];
 Object.defineProperty(FakeElement.prototype, "innerHTML", { set(value) { markup.push(value); } });
 """
     result = run_page(
         "return { markup, chips: chips(), field: $('#batchSymbols').value };",
-        address=address,
         before=before,
+        **{part: ("?" if part == "address" else "#") + "coins=" + names},
     )
     assert all("alert" not in one and "<script" not in one for one in result["markup"])
-    assert result["chips"] == (["BTC"] if "BTC" in address else [])
+    assert result["chips"] == (["BTC"] if "BTC" in names else [])
     assert result["field"] == "".join(result["chips"])

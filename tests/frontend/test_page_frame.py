@@ -144,9 +144,10 @@ def test_the_choices_read_plainly_and_send_what_they_always_sent() -> None:
     for node in selects:
         if "name" in node["attrs"]:
             named.setdefault(node["attrs"]["name"], []).append(options(node))
-    assert named["analysis_mode"] == [
-        [("METRICS_ONLY", "Không đọc tin tức", False), ("NEWS_ADDON", "Có đọc tin tức", False)]
-    ] * 3
+    long = [("METRICS_ONLY", "Không đọc tin tức", False), ("NEWS_ADDON", "Có đọc tin tức", False)]
+    # Beside the frame choice in the narrow batch form: the label "Tin tức" stands above it.
+    short = [("METRICS_ONLY", "Không đọc", False), ("NEWS_ADDON", "Có đọc", False)]
+    assert named["analysis_mode"] == [long, short, long]
     assert named["timeframe"] == [
         [
             ("15m", "15 phút (15m)", False),
@@ -313,6 +314,10 @@ def test_no_vietnamese_text_instructs_or_promises() -> None:
     """As test_frontend_contains_no_unsafe_decision_wording, for the page's own language."""
 
     combined = " ".join((HTML + APP.read_text(encoding="utf-8")).lower().split())
+    # The one sentence that says it, to deny it (the comparison table's note).
+    denial = "bảng này không nói nên mua coin nào."
+    assert combined.count(denial) == 1
+    combined = combined.replace(denial, "")
     for phrase in (
         *("mua ngay", "bán ngay", "nên mua", "nên bán", "chắc chắn lãi", "chắc chắn có lãi"),
         *("đảm bảo có lãi", "bảo đảm có lãi", "cam kết lãi", "lệnh an toàn", "coin an toàn"),
@@ -389,6 +394,261 @@ def test_it_moves_at_once_for_a_person_who_asked_for_less_motion() -> None:
     for calm, behavior in ((True, "auto"), (None, "smooth")):
         moves = _batch_moves(1900, phone=True, calm=calm)
         assert [how["behavior"] for _, how in moves] == [behavior] * 2
+
+
+CHIPS_LOW = {"coin-chips": [900, 940]}
+UP = {"behavior": "smooth", "block": "start"}
+_PASTES = """
+  const out = [];
+  for (const [text, how] of pastes) {
+    moved.length = 0;
+    await paste(text, how);
+    out.push([moved.map(([id, how]) => [id, how]), focused === $("#radarText"), chips()]);
+  }
+  return out;
+"""
+
+
+@pytest.mark.parametrize("phone", [True, False])
+def test_a_paste_with_coins_closes_the_keyboard_and_brings_them_up_on_a_phone(phone: bool) -> None:
+    message = "RADAR\n1. STRK/USDT (…)\n2. HOME/USDT (…)"
+    coins = ["STRK", "HOME"]
+    result = run_page(
+        _PASTES,
+        before=_PLACES,
+        places={**(PHONE if phone else COMPUTER), **CHIPS_LOW},
+        height=844,
+        calm=False,
+        pastes=[
+            (message, {"inputType": "insertFromPaste"}),
+            # A phone's keyboard puts its clipboard in as one text.
+            (message, {"inputType": "insertText", "data": message}),
+            # Typing, letter by letter or as a word the keyboard is still composing.
+            (message, {"inputType": "insertText", "data": "T"}),
+            (message, {"inputType": "insertCompositionText", "data": "HOME/USDT"}),
+            (message, {"inputType": "deleteContentBackward", "data": None}),
+            (message, {}),
+            # A paste that names no coin: the list stays, and so does the page.
+            ("không có coin nào", {"inputType": "insertFromPaste"}),
+        ],
+    )
+    brought = [[["coinChips", UP]], False, coins]
+    still = [[], True, coins]
+    assert result == ([brought] * 2 if phone else [still] * 2) + [still] * 5
+
+
+def test_coins_that_stand_under_the_header_already_do_not_move() -> None:
+    result = run_page(
+        _PASTES,
+        before=_PLACES,
+        places={**PHONE, "coin-chips": [90, 130]},
+        height=844,
+        calm=False,
+        pastes=[("STRK/USDT", {"inputType": "insertFromPaste"})],
+    )
+    assert result == [[[], False, ["STRK"]]], "the keyboard is closed all the same"
+
+
+@pytest.mark.parametrize("phone", [True, False])
+@pytest.mark.parametrize("link", [{"address": "?coins=STRK"}, {"fragment": "#coins=STRK"}])
+def test_an_addresss_coins_are_brought_up_once_after_the_sign_in(link: dict, phone: bool) -> None:
+    result = run_page(
+        """
+  const out = [moved.splice(0).map(([id]) => id)];
+  const signIn = async () => {
+    serve = () => ({ status: 200, body: {} });
+    await fire($("#loginForm"), "submit");
+    out.push(moved.splice(0).map(([id]) => id));
+  };
+  await signIn();
+  await fire($("#logoutButton"), "click");
+  await signIn();
+  // A second link while the page is open brings its own coins up.
+  await openLink("#coins=HOME");
+  out.push(moved.splice(0).map(([id]) => id), chips());
+  await openLink("#coins=");
+  out.push(moved.splice(0).map(([id]) => id));
+  return out;
+""",
+        before=_PLACES,
+        places={**(PHONE if phone else COMPUTER), **CHIPS_LOW},
+        height=844,
+        calm=False,
+        **link,
+    )
+    once = ["coinChips"] if phone else []
+    assert result == [[], once, [], once, ["HOME"], []]
+
+
+@pytest.mark.parametrize("phone", [True, False])
+def test_they_are_brought_up_at_once_where_the_session_is_still_open(phone: bool) -> None:
+    result = run_page(
+        "return [moved.map(([id]) => id), chips(), analyses().length];",
+        before=_PLACES + "serve = () => ({ status: 200, body: {} });",
+        places={**(PHONE if phone else COMPUTER), **CHIPS_LOW},
+        height=844,
+        calm=False,
+        fragment="#coins=STRK,HOME",
+    )
+    assert result == [["coinChips"] if phone else [], ["STRK", "HOME"], 0]
+
+
+def test_an_address_without_a_coin_moves_nothing() -> None:
+    result = run_page(
+        """
+  serve = () => ({ status: 200, body: {} });
+  await fire($("#loginForm"), "submit");
+  return moved;
+""",
+        before=_PLACES,
+        places={**PHONE, **CHIPS_LOW},
+        height=844,
+        calm=False,
+        address="?coins=$$",
+        fragment="#coins=%E0%A4%A",
+    )
+    assert result == []
+
+
+def test_the_repeat_button_waits_for_the_tabs_own_result() -> None:
+    """On the real page: not on "Nhiều coin" or "Một coin" before that tab shows a result; an
+    answer without one analysis is none; and a sign-out takes it away again."""
+
+    payload = goldens._analysis()
+    result = run_page(
+        """
+  const tabs = Object.fromEntries($("nav").querySelectorAll(".tab").map((one) =>
+    [one.dataset.tab, one]));
+  const see = async () => {
+    const seen = {};
+    for (const [name, tab] of Object.entries(tabs)) {
+      await fire(tab, "click");
+      seen[name] = !hidden("#refreshButton");
+    }
+    await fire(tabs.batch, "click");
+    return seen;
+  };
+  let results = [];
+  serve = (path) => ({ status: 200, body: path === "/v1/analyze_batch"
+    ? { results, errors: [], items: [] } : path === "/v1/analyze" ? payload : {} });
+  await fire($("#loginForm"), "submit");
+  const out = { first: await see() };
+  await type("#radarText", "BTC/USDT");
+  await fire($("#batchForm"), "submit");
+  out.nothingAnalysed = await see();
+  results = [payload];
+  await fire($("#batchForm"), "submit");
+  out.batch = await see();
+  await fire($("#singleForm"), "submit");
+  out.both = await see();
+  await fire($("#logoutButton"), "click");
+  await fire($("#loginForm"), "submit");
+  out.signedInAgain = await see();
+  return out;
+""",
+        payload=payload,
+    )
+
+    def shown(**here: bool) -> dict[str, bool]:
+        others = dict.fromkeys(("watchlist", "recent", "dev"), True)
+        return {"batch": False, "single": False, **others, **here}
+
+    assert result == {
+        "first": shown(),
+        "nothingAnalysed": shown(),
+        "batch": shown(batch=True),
+        "both": shown(batch=True, single=True),
+        "signedInAgain": shown(),
+    }
+
+
+# ---- what a person reads when the service is not reached, or refuses
+
+UNREACHED = "Không kết nối được với app. Hãy kiểm tra mạng rồi thử lại."
+
+
+def test_without_a_network_every_screen_speaks_the_pages_own_vietnamese() -> None:
+    result = run_page(
+        """
+  const online = globalThis.fetch;
+  const offline = async () => { throw new TypeError(browserText); };
+  const out = {};
+  globalThis.fetch = offline;
+  await fire($("#loginForm"), "submit");
+  out.signIn = shownText("#loginStatus");
+  globalThis.fetch = online;
+  serve = () => ({ status: 200, body: {} });
+  await fire($("#loginForm"), "submit");
+  globalThis.fetch = offline;
+  await type("#radarText", "STRK/USDT");
+  await fire($("#batchForm"), "submit");
+  out.batch = shownText("#batchResult");
+  await fire($("#singleForm"), "submit");
+  out.single = $("#singleResult").querySelectorAll(".error-card").map((one) =>
+    one.querySelector("p").textContent);
+  await fire($("nav").querySelectorAll(".tab")[3], "click");
+  out.history = shownText("#recentStatus");
+  await fire($("nav").querySelectorAll(".tab")[2], "click");
+  out.watchlistLoad = $("#watchlistStatus").getAttribute("title") ?? $("#watchlistStatus").title;
+  await fire($("#watchlistForm"), "submit");
+  out.watchlistChange = shownText("#watchlistStatus");
+  await fire($("#logoutButton"), "click");
+  out.page = visibleTexts(document.body, ["raw-json"]).join("\\n");
+  return out;
+""",
+        observed=True,
+        browserText="Failed to fetch",
+        before="""
+// As in a browser: the property is the attribute.
+Object.defineProperty(FakeElement.prototype, "title", {
+  get() { return this.getAttribute("title") ?? ""; },
+  set(value) { this.setAttribute("title", value); },
+});
+""",
+    )
+    page = result.pop("page")
+    assert result == {
+        "signIn": UNREACHED,
+        "batch": UNREACHED,
+        "single": [UNREACHED] * 6,
+        "history": f"Không tải được lịch sử: {UNREACHED}",
+        "watchlistLoad": UNREACHED,
+        "watchlistChange": f"Chưa lưu được danh sách theo dõi. {UNREACHED}",
+    }
+    for text in ("Failed to fetch", "Load failed", "Unable to reach"):
+        assert text not in page
+
+
+def test_a_refused_watchlist_entry_says_what_is_wrong_with_it() -> None:
+    result = run_page(
+        """
+  serve = () => ({ status: 200, body: {} });
+  await fire($("#loginForm"), "submit");
+  await fire($("nav").querySelectorAll(".tab")[2], "click");
+  const out = [];
+  for (const [status, message] of answers) {
+    serve = () => ({ status, body: message ? { detail: { error: { message } } } : {} });
+    await fire($("#watchlistForm"), "submit");
+    out.push(shownText("#watchlistStatus"));
+  }
+  return out;
+""",
+        observed=True,
+        answers=[
+            (400, "Invalid or unsupported symbol."),
+            (400, "Watchlist limit is 20 symbols."),
+            (400, None),
+            (500, "Unexpected backend failure."),
+        ],
+    )
+    failed = "Chưa lưu được danh sách theo dõi."
+    again = f"{failed} Chưa lưu được thay đổi. Hãy thử lại sau ít phút."
+    assert result == [
+        f"{failed} Không nhận ra coin này. Hãy nhập tên coin như STRK hoặc STRK/USDT.",
+        f"{failed} Danh sách theo dõi tối đa 20 coin.",
+        again,
+        again,
+    ]
 
 
 def test_a_batch_without_a_coin_brings_its_message_up() -> None:

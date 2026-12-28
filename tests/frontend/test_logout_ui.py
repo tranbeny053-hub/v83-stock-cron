@@ -69,6 +69,7 @@ let currentWatchlistSymbol = "BTCUSDT";
 let calibrationDiagnosticsCache = {{ status: "cached" }};
 let calibrationDiagnosticsCachedAt = 123;
 let calibrationDiagnosticsRequest = Promise.resolve();
+const tabsToRepeat = new Set(["single", "batch"]);
 let analysisActive = true;
 let refreshReadyAt = 123;
 const calls = {{
@@ -104,6 +105,7 @@ function dataState() {{
     recentRuns,
     recentRunsSource,
     lastBatchRequest,
+    tabsToRepeat: [...tabsToRepeat],
     currentWatchlistSymbol,
     calibrationDiagnosticsCache,
     calibrationDiagnosticsCachedAt,
@@ -166,6 +168,7 @@ def test_clear_operator_data_resets_data_without_changing_session_ui() -> None:
     assert state["recentRuns"] == []
     assert state["recentRunsSource"] is None
     assert state["lastBatchRequest"] is None
+    assert state["tabsToRepeat"] == []
     assert state["currentWatchlistSymbol"] is None
     assert state["calibrationDiagnosticsCache"] is None
     assert state["calibrationDiagnosticsCachedAt"] == 0
@@ -190,6 +193,7 @@ def test_reset_to_logged_out_clears_operator_ui_and_module_state() -> None:
     assert state["recentRuns"] == []
     assert state["recentRunsSource"] is None
     assert state["lastBatchRequest"] is None
+    assert state["tabsToRepeat"] == []
     assert state["currentWatchlistSymbol"] is None
     assert state["calibrationDiagnosticsCache"] is None
     assert state["calibrationDiagnosticsCachedAt"] == 0

@@ -22,12 +22,12 @@ from tests.api.test_lean_reference_wiring import _analyze, _setup
 HEADS = [
     "Coin",
     "Dữ liệu",
-    "Mức lỗ 24 giờ (ước tính)",
+    "Mức lỗ 24 giờ (ước tính, chưa kiểm chứng)",
     "Kết quả kiểm tra",
     "Lưu kết quả",
     "Chi tiết",
 ]
-ORDER_NOTE = "Xếp theo thứ tự bạn nhập, không phải xếp hạng."
+ORDER_NOTE = "Xếp theo thứ tự bạn nhập, không phải xếp hạng. Bảng này không nói nên mua coin nào."
 LOSS_NOTE = (
     "Mức lỗ: ước tính cứ 20 ngày thì khoảng 1 ngày, giá sau 24 giờ giảm hơn mức này; không phải "
     "mức lỗ tối đa."
@@ -36,6 +36,7 @@ LAST_NOTE = (
     "Không có cảnh báo không có nghĩa là an toàn. Not validated by UCPE (UCPE chưa kiểm chứng)."
 )
 NOT_KEPT = "Không lưu: chưa cài nơi lưu trữ"
+LINE = "validation_line"
 REFUSED = {"error": {"code": "INVALID_SYMBOL", "message": "Invalid or unsupported symbol."}}
 
 
@@ -141,15 +142,17 @@ def test_one_row_for_each_coin_in_the_order_they_were_entered(payloads: dict) ->
     assert shown["first"] is True, "above the cards"
     assert shown["caption"] == "4 coin bạn vừa xem"
     assert shown["heads"] == [["col", head] for head in HEADS]
-    figure = strk["risk_line"]["display"]["figure"]
+    display = strk["risk_line"]["display"]
+    figure, validation = display["figure"], display["validation_line"]
     assert strk["risk_line"]["status"] == "AVAILABLE" and figure.endswith("%")
+    assert validation == "Not validated by UCPE (UCPE chưa kiểm chứng)."
     assert paxg["risk_line"]["status"] == "UNAVAILABLE"
     rows = {
         name: [[f"{name}/USDT"], _data(payload), loss, _check(payload), [NOT_KEPT], ["Chi tiết"]]
         for name, payload, loss in (
             ("PAXG", paxg, [paxg["risk_line"]["display"]["line"]]),
-            ("STRK", strk, [figure]),
-            ("HOME", home, [home["risk_line"]["display"]["figure"]]),
+            ("STRK", strk, [figure, validation]),
+            ("HOME", home, [home["risk_line"]["display"][key] for key in ("figure", LINE)]),
         )
     }
     refused = [["$NOPE"], ["Item 2 ($NOPE): Invalid or unsupported symbol. (Code: INVALID_SYMBOL)"]]
@@ -176,6 +179,30 @@ def test_every_figure_and_sentence_of_a_row_is_on_the_coins_own_card(payloads: d
     for row, card in zip(*result, strict=True):
         for text in (text for cell in row[1:] for text in cell):
             assert text in card, text
+
+
+def test_the_backends_sentence_stands_directly_under_every_figure(payloads: dict) -> None:
+    """Its own words, whatever they are, under each figure; none where there is no figure."""
+
+    strk, paxg = copy.deepcopy(payloads["strk"]), payloads["paxg"]
+    strk["risk_line"]["display"][LINE] = "<b>marker</b> validation"
+    result = _draw(
+        _batch(("STRK", strk), ("PAXG", paxg), ("HOME", payloads["home"])),
+        """
+  return target.querySelectorAll(".compare-loss").map((cell) => cell.children.map((one) =>
+    one instanceof FakeElement ? [one.tagName, one.className, one.textContent] : one.textContent));
+""",
+    )
+    figures = [one["risk_line"]["display"]["figure"] for one in (strk, payloads["home"])]
+    under = ["P", "muted not-validated"]
+    assert result == [
+        [["STRONG", "loss-figure", figures[0]], [*under, "<b>marker</b> validation"]],
+        [paxg["risk_line"]["display"]["line"]],
+        [
+            ["STRONG", "loss-figure", figures[1]],
+            [*under, payloads["home"]["risk_line"]["display"][LINE]],
+        ],
+    ]
 
 
 def test_a_frame_without_a_loss_line_says_where_it_is_and_explains_no_figure(

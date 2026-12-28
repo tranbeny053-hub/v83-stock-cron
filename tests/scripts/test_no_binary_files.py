@@ -1,4 +1,5 @@
-"""Hugging Face refuses a push that holds a binary file, in any of its commits."""
+"""Hugging Face refuses a push that holds a binary file. This reads the tree of one commit; a file
+added and removed within one push has to be looked for in its commits."""
 
 import subprocess
 from pathlib import Path

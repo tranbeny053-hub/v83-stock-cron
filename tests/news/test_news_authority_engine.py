@@ -431,13 +431,17 @@ def test_dedup_cluster_is_deterministic() -> None:
         ("BTC/USDT", "Crypto market breadth improves", (), "MACRO"),
         ("SOL/USDT", "Solana upgrade lifts SOL activity", ("SOL",), "MICRO"),
         ("USDT/USDT", "Tether stablecoin reserve attestation published", ("USDT",), "MICRO"),
+        # A ticker is matched whole: "$S" (Sonic) is not the beginning of "$SOL".
+        ("S/USDT", "$SOL rallies after network upgrade", (), None),
+        ("S/USDT", "$S rallies after network upgrade", ("S",), None),
+        ("S/USDT", "Traders watch $S, then wait", ("S",), None),
     ],
 )
 def test_entity_relevance_is_conservative(
     symbol: str,
     title: str,
     expected_tags: tuple[str, ...],
-    expected_kind: str,
+    expected_kind: str | None,
 ) -> None:
     item = make_news_item(
         provider="gdelt",
@@ -452,7 +456,8 @@ def test_entity_relevance_is_conservative(
     scored = score_and_classify_items((item,), symbol=symbol)
 
     assert scored[0].entity_tags == expected_tags
-    assert scored[0].macro_or_micro == expected_kind
+    if expected_kind is not None:
+        assert scored[0].macro_or_micro == expected_kind
 
 
 def test_migration_sql_has_no_secret_or_text_column() -> None:

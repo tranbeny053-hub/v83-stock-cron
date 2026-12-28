@@ -133,7 +133,7 @@ const VI_TEXTS = {
   Yes: "Có",
   No: "Không",
   View: "Xem",
-  OK: "Tốt",
+  OK: "Bình thường",
 
   // How hot a reading is. Not a risk level.
   "Signal heat — not risk": "Độ nóng của tín hiệu — không phải rủi ro",
@@ -559,7 +559,7 @@ const VI_TEXTS = {
   "No recent analyses yet.": "Chưa có lần phân tích nào.",
   "No recent analyses match the selected filters.":
     "Không có lần phân tích nào khớp với bộ lọc.",
-  "History is not durable right now.": "Hiện lịch sử chỉ giữ tới khi app khởi động lại.",
+  "History is not durable right now.": "Chưa đọc được lịch sử đã lưu; đang hiện các lần phân tích từ khi app khởi động.",
   "Watchlist persistence: OK": "Danh sách theo dõi đã được lưu.",
   "No symbols yet.": "Chưa có coin nào.",
   Remove: "Bỏ",
@@ -654,6 +654,8 @@ const VI_UNITS = { m: "phút", H: "giờ", D: "ngày", W: "tuần", M: "tháng" 
 const viSpan = (count, unit) => `${count} ${VI_UNITS[unit]}`;
 // The decimal mark as Vietnamese writes it. The digits stay.
 const viPercent = (text) => text.replace(".", ",");
+// The "OK" of a measurement says that it could be taken, not that its answer is good.
+const viMeasured = (text) => (text === "OK" ? "đã đo được" : viPart(text));
 const viPart = (text) => vietnameseText(text) ?? text;
 const viList = (text) => text.split("; ").map(viPart).join("; ");
 const VI_EVIDENCE_GATE =
@@ -702,6 +704,21 @@ const VI_PATTERNS = [
     /^(LIVE DATA|DEMO DATA|DATA UNAVAILABLE|DEGRADED DATA) - (\S+)$/,
     (m) =>
       `${{ "LIVE DATA": "DỮ LIỆU THẬT", "DEMO DATA": "DỮ LIỆU THỬ", "DATA UNAVAILABLE": "KHÔNG CÓ DỮ LIỆU", "DEGRADED DATA": "DỮ LIỆU YẾU" }[m[1]]} - ${m[2]}`,
+  ],
+  // Warnings of the exchanges' comparison, as the technical part lists them.
+  [
+    /^Single-provider live data; cross-provider confirmation unavailable\.(?:, Single-provider live data; cross-provider confirmation unavailable\.)+$/,
+    () => viPart("Single-provider live data; cross-provider confirmation unavailable."),
+  ],
+  [
+    /^DATA_CONFLICT: Provider price conflict\.(?:; disagreement_bps=([\d.]+))?(?:; aligned_close_time_utc=(\S+?))?(?:; using (\w+) public live data because cross-provider confirmation is optional\.)?$/,
+    (m) => {
+      const facts = [
+        ...(m[1] ? [`độ lệch ${m[1]} bps`] : []),
+        ...(m[2] ? [`cây nến đóng lúc ${m[2]}`] : []),
+      ];
+      return `Các sàn báo giá lệch nhau quá mức cho phép${facts.length ? ` (${facts.join("; ")})` : ""}.${m[3] ? ` App dùng giá của ${m[3]}.` : ""}`;
+    },
   ],
   [/^Decision view: (.+)$/, (m) => `Kết luận của app: ${viPart(m[1])}`],
   [
@@ -769,16 +786,16 @@ const VI_PATTERNS = [
   [/^([A-Z_]+) \(not forced by a risk gate\)$/, (m) => `${m[1]} (không phải do cảnh báo rủi ro)`],
 
   // The checks' sentences that carry a status.
-  [/^Data quality status is (\S+)\.$/, (m) => `Tình trạng dữ liệu: ${viPart(m[1])}.`],
+  [/^Data quality status is (\S+)\.$/, (m) => `Tình trạng dữ liệu: ${m[1] === "OK" ? "tốt" : viPart(m[1])}.`],
   [
     /^Provider status is (\S+); cross-provider state is (\S+)\.$/,
     (m) => `Tình trạng sàn: ${viPart(m[1])}; đối chiếu giữa các sàn: ${m[2]}.`,
   ],
   [/^History sufficiency is (\S+)\.$/, (m) => `Mức đủ dữ liệu quá khứ: ${m[1]}.`],
-  [/^Tail-risk status is (\S+)\.$/, (m) => `Kết quả đo biến động cực mạnh: ${viPart(m[1])}.`],
+  [/^Tail-risk status is (\S+)\.$/, (m) => `Phép đo biến động cực mạnh: ${viMeasured(m[1])}.`],
   [
     /^Liquidity is (\S+); execution realism is (\S+)\.$/,
-    (m) => `Thanh khoản: ${viPart(m[1])}; khớp lệnh: ${viPart(m[2])}.`,
+    (m) => `Phép đo thanh khoản: ${viMeasured(m[1])}; phép tính khớp lệnh: ${viMeasured(m[2])}.`,
   ],
   [
     /^Directional edge is (-?[\d.]+…?) from existing probability values\.$/,
@@ -822,8 +839,13 @@ const VI_PATTERNS = [
     (m) =>
       `${m[1]} lần phân tích gần đây.${m[2] ? ` ${viPart("History is not durable right now.")}` : ""}`,
   ],
+  // Nothing to show, because the stored history could not be read: that is not an empty history.
   [
-    /^(No recent analyses yet\.|No recent analyses match the selected filters\.) History is not durable right now\.$/,
+    /^No recent analyses yet\. History is not durable right now\.$/,
+    () => "Chưa đọc được lịch sử đã lưu. Hãy thử lại sau ít phút.",
+  ],
+  [
+    /^(No recent analyses match the selected filters\.) History is not durable right now\.$/,
     (m) => `${viPart(m[1])} ${viPart("History is not durable right now.")}`,
   ],
   [
@@ -958,11 +980,18 @@ async function loadBuildFingerprint() {
 // the storage status in it is from when the record was made. The header badge is what storage
 // said when it was last asked, so such an answer is returned to its caller and not read for it.
 async function api(path, options = {}, { storedRecord = false } = {}) {
-  const response = await fetch(path, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+  } catch {
+    // No answer came: the page's own words, never the browser's ("Failed to fetch"). An error
+    // without a status is how every caller knows that the service was not reached.
+    throw new Error("Unable to reach the service. Check your connection and try again.");
+  }
   let payload;
   try {
     payload = await response.json();
@@ -1155,8 +1184,15 @@ function refreshActionLabel() {
   return "Re-analyze";
 }
 
+// The tabs that analyse have nothing to repeat before their first result (their own button starts
+// one), so the button is not shown there. On the other tabs it loads the list or the status again.
+const tabsToRepeat = new Set();
+
 function updateRefreshButton() {
   const now = Date.now();
+  const tab = activeTabName();
+  const repeats = !["batch", "single"].includes(tab) || tabsToRepeat.has(tab);
+  refreshButton.classList.toggle("hidden", !repeats);
   const cooldownActive = now < refreshReadyAt;
   refreshButton.disabled = analysisActive || cooldownActive || workspace.classList.contains("hidden");
   if (analysisActive) {
@@ -2404,7 +2440,10 @@ function comparisonLoss(payload) {
   const risk = payload.risk_line;
   if (!risk) return payload.timeframes?.primary === "4H" ? ["–"] : ["Chỉ có ở khung 4 giờ (4H)."];
   return risk.status === "AVAILABLE"
-    ? [textBlock("strong", risk.display.figure, "loss-figure")]
+    ? [
+        textBlock("strong", risk.display.figure, "loss-figure"),
+        textBlock("p", risk.display.validation_line, "muted not-validated"),
+      ]
     : [risk.display.line];
 }
 
@@ -2454,6 +2493,7 @@ async function runTimeframeSet({ symbol, analysisMode, target, loadingSelector, 
         });
         payloadStore.set(timeframe, payload);
         payloadStore.set(payload.run_id, payload);
+        if (target === singleResult) tabsToRepeat.add("single");
         const card = horizonCard(payload);
         replaceTimeframeCard(target, timeframe, card, timeframeGroupFor(payload, timeframe));
         watchSaveReceipt(target, timeframe, payload, card);
@@ -3773,6 +3813,7 @@ async function restoreSession() {
   document.querySelector("#logoutButton").classList.remove("hidden");
   sessionStatus.textContent = "Ready";
   updateRefreshButton();
+  showAddressCoins();
   return true;
 }
 
@@ -3793,6 +3834,7 @@ document.querySelector("#loginForm").addEventListener("submit", async (event) =>
     document.querySelector("#logoutButton").classList.remove("hidden");
     sessionStatus.textContent = "Ready";
     updateRefreshButton();
+    showAddressCoins();
     await loadSystemStatus();
   } catch (error) {
     loginStatus.textContent = loginFailureMessage(error?.status, error?.payload);
@@ -3813,6 +3855,7 @@ function clearOperatorData() {
   }
   recentRuns = [];
   recentRunsSource = null;
+  tabsToRepeat.clear();
   lastBatchRequest = null;
   currentWatchlistSymbol = null;
   calibrationDiagnosticsCache = null;
@@ -3893,9 +3936,35 @@ function coinsFromNames(text) {
   return [...new Set(names.map((name) => name.toUpperCase()))];
 }
 
-function coinsFromAddress(search) {
-  return coinsFromNames(new URLSearchParams(search || "").get("coins")).slice(0, maxBatchCoins);
+// `?coins=STRK,HOME` or `#coins=STRK,HOME`, read the same way; where both name coins, the part
+// after # wins. URLSearchParams decodes, and leaves a broken encoding as it is: no coin name then.
+function coinsFromAddress(search, hash) {
+  const named = [String(hash || "").replace(/^#/, ""), search || ""].map((part) =>
+    coinsFromNames(new URLSearchParams(part).get("coins")),
+  );
+  return (named.find((coins) => coins.length) || []).slice(0, maxBatchCoins);
 }
+
+// The coins an address named are brought up once: when the page behind the sign-in is shown.
+let addressCoinsToShow = false;
+
+function showAddressCoins() {
+  if (!addressCoinsToShow || workspace.classList.contains("hidden")) return;
+  addressCoinsToShow = false;
+  bringCoinsUp();
+}
+
+function takeCoinsFromAddress(search, hash) {
+  const coins = coinsFromAddress(search, hash);
+  if (!coins.length) return;
+  setBatchCoins(coins);
+  addressCoinsToShow = true;
+  // A second link opened while another tab is shown: the coins are on this one.
+  if (!workspace.classList.contains("hidden") && activeTabName() !== "batch") showPanel("batch");
+  showAddressCoins();
+}
+
+window.addEventListener("hashchange", () => takeCoinsFromAddress("", window.location.hash));
 
 function radarStatusText(text, coins) {
   if (!String(text ?? "").trim()) return "";
@@ -3939,11 +4008,28 @@ function removeBatchCoin(coin) {
   (left[Math.min(at, left.length - 1)] || chips).focus();
 }
 
+// A paste, not typing. A phone's keyboard may put its clipboard in as one text of its own
+// ("insertText"): a single input that brings a whole pair is no one's typing.
+function isPaste(event) {
+  if (event.inputType === "insertFromPaste") return true;
+  return event.inputType === "insertText" && coinsFromRadarText(event.data).length > 0;
+}
+
+// On a phone the coins found stand below the box, behind the keyboard: it is closed and they are
+// brought up under the header. On a computer they are seen already, and nothing moves.
+function bringCoinsUp() {
+  if (!pageLayout()?.phone) return;
+  document.activeElement?.blur?.();
+  bringIntoView("#coinChips");
+}
+
 document.querySelector("#radarText").addEventListener("input", (event) => {
   const text = event.currentTarget.value;
   const coins = coinsFromRadarText(text);
   document.querySelector("#radarStatus").textContent = radarStatusText(text, coins);
-  if (coins.length) setBatchCoins(coins);
+  if (!coins.length) return;
+  setBatchCoins(coins);
+  if (isPaste(event)) bringCoinsUp();
 });
 
 // The add field is a form of its own, so Enter (a phone's Go key too) adds the coin and can never
@@ -3974,19 +4060,25 @@ function batchRequestFromForm(form) {
   };
 }
 
+// Where the header ends, and whether the page is laid out as on a phone: in one column, with the
+// tab bar at the bottom (on a computer it stands in the header). Null where nothing is laid out.
+function pageLayout() {
+  const topbar = document.querySelector(".topbar");
+  if (typeof topbar.getBoundingClientRect !== "function") return null;
+  const header = topbar.getBoundingClientRect().bottom;
+  return { header, phone: document.querySelector(".tabs").getBoundingClientRect().top >= header };
+}
+
 // On a phone a batch's progress and its answer stand below the paste box, out of sight: what is new
 // is brought up under the header. On a computer, where it stands beside the box, nothing moves as
 // long as it begins in the upper half of the window; begun lower, it would show too little.
 function bringIntoView(selector) {
+  const layout = pageLayout();
+  if (!layout) return;
   const element = document.querySelector(selector);
-  if (typeof element.getBoundingClientRect !== "function") return;
   const { top } = element.getBoundingClientRect();
-  const header = document.querySelector(".topbar").getBoundingClientRect();
-  const tabs = document.querySelector(".tabs").getBoundingClientRect();
-  // The tab bar stands at the bottom on a phone, and in the header on a computer.
-  const phone = tabs.top >= header.bottom;
-  const low = phone ? header.bottom + 60 : (header.bottom + window.innerHeight) / 2;
-  if (top >= header.bottom && top < low) return;
+  const low = layout.phone ? layout.header + 60 : (layout.header + window.innerHeight) / 2;
+  if (top >= layout.header && top < low) return;
   const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   element.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
 }
@@ -4018,6 +4110,7 @@ async function runBatchAnalysis(batchRequest) {
     renderResults(target, payload.results, payload.errors, payload.items);
     const comparison = comparisonTable(payload.items, payload.results);
     if (comparison) target.insertBefore(comparison, target.firstElementChild);
+    if (payload.results.length) tabsToRepeat.add("batch");
     watchSaveReceipts(target, payload.results);
     // Each result carries storage's status from when its own analysis began, in the order they
     // ran. The last one is the latest report, and the badge is storage's status when last asked.
@@ -4069,7 +4162,12 @@ function setWatchlistStatus(status) {
     : "Watchlist persistence: OK";
 }
 
-function watchlistFailureMessage(status) {
+function watchlistFailureMessage(status, payload) {
+  if (status === 400) {
+    // The backend says what is wrong: a name it does not know, or a full list.
+    const message = payload?.detail?.error?.message;
+    if (typeof message === "string" && message.trim()) return message.trim();
+  }
   if (status === 401) {
     return "Your session is not authorized. Sign in and try the watchlist change again.";
   }
@@ -4088,9 +4186,10 @@ function watchlistFailureMessage(status) {
 // A watchlist change the backend refused or that never reached it (a rejected symbol, a rate
 // limit, a network error). Such an answer carries no storage status, so the header badge is left
 // as it was: storage was not asked. An accepted change carries one (renderWatchlist shows it).
-function renderWatchlistMutationFailure(status) {
+function renderWatchlistMutationFailure(status, payload) {
   const target = document.querySelector("#watchlistStatus");
-  target.textContent = `Watchlist persistence: WRITE FAILED. ${watchlistFailureMessage(status)}`;
+  const message = watchlistFailureMessage(status, payload);
+  target.textContent = `Watchlist persistence: WRITE FAILED. ${message}`;
   target.title = "";
 }
 
@@ -4230,7 +4329,7 @@ async function addWatchlistSymbol(symbol) {
     renderWatchlist(symbols, persistenceStatus);
   } catch (error) {
     const failure = error && typeof error === "object" && !Array.isArray(error) ? error : null;
-    renderWatchlistMutationFailure(failure?.status);
+    renderWatchlistMutationFailure(failure?.status, failure?.payload);
   }
 }
 
@@ -4253,7 +4352,7 @@ async function removeWatchlistSymbol(symbol) {
     renderWatchlist(symbols, persistenceStatus);
   } catch (error) {
     const failure = error && typeof error === "object" && !Array.isArray(error) ? error : null;
-    renderWatchlistMutationFailure(failure?.status);
+    renderWatchlistMutationFailure(failure?.status, failure?.payload);
   }
 }
 
@@ -4412,7 +4511,7 @@ document.querySelector("#devForm").addEventListener("submit", handleDevFormSubmi
 document.querySelector("#loadRuns").addEventListener("click", loadDebugRuns);
 
 // DECOR-BEGIN
-// Trang trí: mưa mã, mưa tiền, đường chân trời bằng nến, núi vàng ở màn hình đăng nhập.
+// Trang trí: mưa mã, mưa tiền, thành phố đêm sáng đèn, núi vàng ở màn hình đăng nhập.
 // Không đọc dữ liệu của app và không bao giờ phản ứng với kết quả của coin nào.
 function createDecor(canvas) {
   const ctx = canvas && canvas.getContext ? canvas.getContext("2d") : null;
@@ -4590,33 +4689,50 @@ function createDecor(canvas) {
     g.restore();
   }
 
+  // A city at night, not a price chart: every tower stands on the ground and has lit windows, and the
+  // roofs rise towards the middle from both sides, so no price and no trend can be read out of it.
   function buildSkyline() {
     let seed = 20261;
     const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    const h = Math.min(420, H * 0.5);
+    const h = Math.min(420, H * 0.5), small = W < 640;
     return sheet(W * D, h * D, (g) => {
       g.scale(D, D);
       const glow = g.createRadialGradient(W / 2, h * 1.12, 10, W / 2, h * 1.12, Math.max(W * 0.62, 420));
       glow.addColorStop(0, "rgba(245,190,80,.34)"); glow.addColorStop(1, "rgba(245,190,80,0)");
       g.fillStyle = glow; g.fillRect(0, 0, W, h);
-      const step = W < 640 ? 13 : 18;
-      let level = 0.42;
-      for (let x = 4; x < W; x += step) {
-        const open = level;
-        level = Math.min(0.78, Math.max(0.2, level + (rand() - 0.5) * 0.26));
-        const top = h * (1 - Math.max(open, level)), bottom = h * (1 - Math.min(open, level)) + 5;
-        const gold = rand() < 0.5;
-        g.strokeStyle = gold ? "rgba(250,208,112,.6)" : "rgba(70,224,164,.5)";
-        g.lineWidth = 1.4;
-        g.beginPath(); g.moveTo(x + step * 0.3, top - rand() * 30); g.lineTo(x + step * 0.3, bottom + rand() * 26); g.stroke();
-        g.fillStyle = gold ? "rgba(244,196,92,.72)" : "rgba(35,150,108,.72)";
-        g.fillRect(x, top, step * 0.6, bottom - top);
-        const wall = g.createLinearGradient(0, bottom, 0, h);
-        wall.addColorStop(0, gold ? "rgba(244,196,92,.2)" : "rgba(53,230,164,.15)"); wall.addColorStop(1, "rgba(3,20,15,0)");
-        g.fillStyle = wall; g.fillRect(x, bottom, step * 0.6, h - bottom);
-      }
+
+      const tower = (x, w, tall, near, spire) => {
+        const top = h - tall;
+        const wall = g.createLinearGradient(0, top, 0, h);
+        wall.addColorStop(0, near ? "rgba(13,62,47,.98)" : "rgba(14,58,46,.62)");
+        wall.addColorStop(1, near ? "rgba(6,30,23,.98)" : "rgba(8,34,27,.5)");
+        g.fillStyle = wall; g.fillRect(x, top, w, tall);
+        g.fillStyle = near ? "rgba(240,196,104,.5)" : "rgba(120,214,176,.26)";
+        g.fillRect(x, top, w, 1.4); g.fillRect(x, top, 1, tall);
+        if (spire) { g.fillRect(x + w / 2 - 0.8, top - spire, 1.6, spire); }
+        if (!near) return;
+        for (let wy = top + 8; wy < h - 6; wy += 9) {
+          for (let wx = x + 5; wx < x + w - 5; wx += 7) {
+            const lit = rand();
+            if (lit < 0.42) { g.fillStyle = lit < 0.36 ? "rgba(255,214,128,.62)" : "rgba(96,240,184,.6)"; g.fillRect(wx, wy, 3, 4); }
+          }
+        }
+      };
+      const roof = (x) => 0.42 + 0.58 * Math.sin((Math.PI * (x + 1)) / (W + 2));
+      [false, true].forEach((near) => {
+        for (let x = near ? -8 : -20; x < W; ) {
+          const w = (near ? 26 : 34) + rand() * (small ? 16 : 30);
+          tower(x, w, h * roof(x + w / 2) * (near ? 0.2 + rand() * 0.3 : 0.38 + rand() * 0.28), near, !near && rand() < 0.3 ? 14 + rand() * 16 : 0);
+          x += w + (near ? 3 + rand() * 12 : rand() * 9);
+        }
+      });
+      // The tall one with its steps and spire: Landmark 81, in the middle of the picture.
+      const base = small ? 11 : 17, foot = W * 0.55, tall = h * (small ? 0.62 : 0.74);
+      [[3, 0.46], [2.1, 0.66], [1.3, 0.84], [0.62, 1]].forEach(([wide, part], i) => {
+        tower(foot - (base * wide) / 2, base * wide, tall * part, true, i === 3 ? tall * 0.13 : 0);
+      });
       const fade = g.createLinearGradient(0, 0, 0, h);
-      fade.addColorStop(0, "rgba(0,0,0,0)"); fade.addColorStop(0.5, "rgba(0,0,0,1)");
+      fade.addColorStop(0, "rgba(0,0,0,0)"); fade.addColorStop(0.42, "rgba(0,0,0,.9)"); fade.addColorStop(1, "rgba(0,0,0,1)");
       g.globalCompositeOperation = "destination-in"; g.fillStyle = fade; g.fillRect(0, 0, W, h);
     });
   }
@@ -4803,7 +4919,8 @@ document.querySelector("#brand").addEventListener("click", () => {
 
 setMoneyRain(moneyRainWanted());
 watchVietnamese();
-setBatchCoins(coinsFromAddress(globalThis.location?.search));
+setBatchCoins([]);
+takeCoinsFromAddress(window.location.search, window.location.hash);
 renderTimeframePlaceholders(singleResult);
 void loadBuildFingerprint();
 updatePersistenceStatus("UNKNOWN");
