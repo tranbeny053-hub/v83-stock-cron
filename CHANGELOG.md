@@ -2,6 +2,35 @@
 
 All notable changes to this project are recorded here.
 
+## 2026-12-29 - The whole app in Vietnamese, five coins side by side, six repairs, and the release UCPE-PROD-TIENGVIET-20261229-A
+
+Owner ruling of 2026-12-29: build on now, not only maintenance. Production serves 2eea158a
+(UCPE-PROD-FIRSTSCREEN-20261228-A) until the owner's one deploy of this release.
+
+Added:
+- The page speaks plain Vietnamese: every label, reason and error. The code and the backend keep their English sentences as
+  the meaning; one table in `frontend/app.js` (VI-TABLE) shows each one in Vietnamese on the page alone. The backend's JSON
+  is unchanged. Everything technical stands in one closed fold of the detail and in the tab "Kỹ thuật".
+- "Dán tin RADAR vào đây": the coins of a pasted Radar message, at most five, are filled in. `?coins=STRK,HOME` does the
+  same and survives the sign-in. Neither starts an analysis.
+- A comparison table above the cards when two or more coins are analysed: data, 24-hour loss, result of the checks, saved or
+  not, detail. In the order entered; nothing is sorted or ranked, and every loss figure has one colour and one size.
+- A new look ("Két Bạc Đêm", chosen by the owner) made for the phone first, with a name and a picture for the home screen.
+  The falling money is decoration: it can be switched off, rests with prefers-reduced-motion, and never answers a result.
+
+Fixed (found by the hunt of 2026-12-29):
+- Opening the history or the watchlist asked for up to 500 run ids in one address. With 2,349 stored runs Supabase refuses it,
+  the history then showed this process's runs only, and every save was refused for 60 seconds. `persistence/history_reads.py`
+  asks in batches of 100 and never touches the circuit breaker of the saves.
+- A small note that could not be stored made the app drop the forecast. The forecast now goes first.
+- Coins with a one-letter name (A, C, F, G, S, T, U, W) can be analysed, and their stored forecasts are scored.
+- A remembered market answer ends when its open candle closes, so two analyses around a close no longer disagree.
+- "đã đối chiếu OKX" is said only when the newest candle was compared; otherwise the line says which one was.
+- A news link is stored only for a stored article and a stored group.
+
+Unchanged: score, gates, action rules, H2, NO_TRADE, the loss line's formula and conditions, the scoring rules, the database,
+`persistence/repository.py` (pinned). Left open on purpose: two rare scoring cases (F4, F7), for the owner to rule.
+
 ## 2026-12-28 - A Vietnamese first screen, alarms, a quarterly backup, and the release UCPE-PROD-FIRSTSCREEN-20261228-A
 
 Owner ruling of 2026-12-28: the product is a market monitor with an honest risk gauge; after this bundle, maintenance.
