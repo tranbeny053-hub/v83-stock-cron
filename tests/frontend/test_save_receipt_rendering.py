@@ -36,6 +36,7 @@ from typing import Any
 
 import pytest
 import test_accepted_state_rendering as harness
+from app_source import app_code
 
 from crypto_probability_engine.api import analysis_service
 from crypto_probability_engine.api.schemas import AnalysisRequest
@@ -1101,7 +1102,7 @@ def test_the_overviews_row_is_labelled_storage_when_requested(run: dict) -> None
     for name, outcome in shown.items():
         assert outcome["labels"] == [1, 1, 0], name
         assert outcome["storage"] != outcome["whenRequested"], name
-    source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
+    source = app_code()
     assert source.count(f'"{WHEN_REQUESTED}"') == 1, "the Overview's row, and no other"
     assert 'const STORAGE_ROW_LABEL = "Storage";' in source
 
@@ -1447,7 +1448,7 @@ def test_the_failed_sentence_never_says_the_analysis_was_not_saved() -> None:
 
 
 def test_the_wording_is_named_constants_in_one_place() -> None:
-    source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
+    source = app_code()
     start = source.index("const SAVE_RECEIPT_TEXT = {")
     block = source[start : source.index("};", start)]
     joined = block.replace('" +\n    "', "")

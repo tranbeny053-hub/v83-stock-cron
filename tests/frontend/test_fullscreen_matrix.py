@@ -28,6 +28,7 @@ import re
 
 import fullscreen_goldens as goldens
 import pytest
+from app_source import app_code
 
 from crypto_probability_engine.detail import decision_view, gate_kinds, saved_run_view
 from crypto_probability_engine.detail.decision_view import STATE_COPY
@@ -74,6 +75,7 @@ RISK_WORDING = re.compile(
 )
 RISK_HEADINGS = {"Risk summary", "Risk / Gates", "Risk note", "Gate brief risk note"}
 SURFACES = ("single", "batch", "detail", "history")
+TECHNICAL_FOLD = "Thông tin khác (kỹ thuật)"
 
 # scenario -> (the gate summary, the framing directly under it)
 SCENARIOS: dict[str, tuple[str, str]] = {
@@ -550,7 +552,7 @@ def test_a_fees_only_cost_says_so_under_the_cost_on_every_surface(
         assert band.endswith("(band ±0.20%)"), f"{name}/{surface}: {band}"
     assert FEES_ONLY <= set(goldens.HISTORY), "each is also pinned as a reopened run"
     # The sentence is the backend's: the frontend holds a row label and words nothing.
-    source = (harness.ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
+    source = app_code()
     assert "fees only" not in source.lower() and "slippage could not" not in source.lower()
     assert source.count('"Cost note"') == 1
 
@@ -1295,7 +1297,9 @@ def test_a_reopened_run_has_a_block_of_its_own_and_says_what_it_does_not_store(
     live = cases["evidence_only" if name == SAVED_BEFORE else name]
     saved = reopened[name]["detail"]["saved_run_view"]
     texts = screens[name]["history"]
-    block = harness._between(texts, "Saved analysis", "Model Quality")
+    # The block stands open; every other section follows it behind the closed technical fold.
+    block = harness._between(texts, "Saved analysis", TECHNICAL_FOLD)
+    assert texts[texts.index(TECHNICAL_FOLD) + 1] == "Model Quality", name
     meaning, cost = saved["range"]["meaning"], saved["cost"]["label"]
     assert block[-2:] == [meaning, cost], name
     rows = block[2 + 2 + len(saved["gates"]["blocks"]) : -2]

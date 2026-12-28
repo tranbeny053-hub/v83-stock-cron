@@ -5,10 +5,19 @@ import re
 import subprocess
 from pathlib import Path
 
+from app_source import app_code
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def read_frontend(name: str) -> str:
+    """A frontend file. app.js without its text table: what these tests ask of it is what the
+    code words, once, or no longer (app_source.py)."""
+
+    return app_code() if name == "app.js" else read_whole(name)
+
+
+def read_whole(name: str) -> str:
     return (ROOT / "frontend" / name).read_text(encoding="utf-8")
 
 
@@ -42,20 +51,21 @@ def test_heat_legend_and_metrics_only_news_copy_present() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
     assert "Signal heat — not risk" in js
+    assert html.count("Độ nóng của tín hiệu — không phải rủi ro") == 2
     assert "News disabled in METRICS_ONLY." in js
     assert "DEMO DATA" in js
     assert "DEGRADED DATA" in js
     assert "DATA UNAVAILABLE" in js
     assert "Watchlist persistence:" in js
-    assert "Storage, last checked: Storage status unknown" in html
+    assert "Nơi lưu trữ, lần kiểm tra gần nhất: chưa rõ" in html
 
 
 def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
     # Keep both browser-facing asset tokens aligned for each frontend release.
-    assert 'href="/styles.css?v=firstscreen-20261228-a"' in html
-    assert 'src="/app.js?v=firstscreen-20261228-a"' in html
+    assert 'href="/styles.css?v=vi-20261229-a"' in html
+    assert 'src="/app.js?v=vi-20261229-a"' in html
     assert 'const UCPE_FRONTEND_BUILD = "ops-ka1-build-fingerprint";' in js
     # The token moves with the view's version (review finding 3). A browser that kept the script
     # served under the token before would draw a decision_view.v1 screen over a v2 payload: the
@@ -73,18 +83,20 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
         "p7p-20261012-a",
         "ng4p-20261118-b",
         "lean-20261226-a",
+        "firstscreen-20261228-a",
     ):
         assert before not in html
     assert "gate-alert-neutral" in js and ".gate-alert-neutral" in read_frontend("styles.css")
     tokens = set(re.findall(r"\?v=([\w.-]+)", html))
-    assert tokens == {"firstscreen-20261228-a"}, "one token, on the script and the stylesheet alike"
+    assert tokens == {"vi-20261229-a"}, "one token, on the script and the stylesheet alike"
 
 
 def test_recent_analysis_uses_operator_list_and_existing_detail_path() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
 
-    assert 'data-tab="recent">Recent Analysis' in html
+    recent_tab = html.split('data-tab="recent"', maxsplit=1)[1].split("</button>")[0]
+    assert "<span>Lịch sử</span>" in recent_tab
     assert 'id="recentPanel"' in html
     assert 'await sessionApi("/v1/runs")' in js
     assert 'if (run.detail_available)' in js
@@ -313,7 +325,7 @@ def test_batch_timeframe_dropdown_includes_monthly() -> None:
         'id="devPanel"', maxsplit=1
     )[0]
     assert 'name="timeframe"' in batch_section
-    assert "<option>1M</option>" in batch_section
+    assert '<option value="1M">1 tháng (1M)</option>' in batch_section
 
 
 def test_single_cards_and_detail_view_have_polished_layout_hooks() -> None:
@@ -409,7 +421,7 @@ def test_decision_renderer_uses_safe_candidate_and_probability_copy() -> None:
 
 def test_frontend_contains_no_unsafe_decision_wording() -> None:
     combined = "\n".join(
-        read_frontend(name).lower() for name in ("app.js", "index.html", "styles.css")
+        read_whole(name).lower() for name in ("app.js", "index.html", "styles.css")
     )
     forbidden = (
         "buy " "now",
@@ -715,8 +727,8 @@ def test_wave4a_honesty_copy_and_download_json_are_visible() -> None:
     css = read_frontend("styles.css")
     assert 'id="heuristicBanner" lang="vi"' in html
     assert (
-        "⚠️ Đây không phải dự báo đã được kiểm chứng, không phải lời khuyên tài chính và "
-        "không hứa có lãi. Số lên/xuống cũ nằm trong phần Chi tiết." in html
+        "<span>Đây không phải dự báo đã được kiểm chứng, không phải lời khuyên tài chính và "
+        "không hứa có lãi. Số lên/xuống cũ nằm trong phần Chi tiết.</span>" in html
     )
     assert html.count(">Chi tiết</button>") == 1
     assert 'detailButton.textContent = "Chi tiết";' in js
@@ -856,6 +868,7 @@ let apiCalls = 0;
 let lastBatchRequest = null;
 const hideDetail = () => {{}};
 const cancelSaveReceipts = () => {{}};
+const bringIntoView = () => {{}};
 const setLoading = () => {{}};
 const setAnalysisActive = () => {{}};
 const renderResults = () => {{}};
@@ -899,14 +912,14 @@ const sessionApi = api;
     assert states["rejected"] == {
         "apiCalls": 1,
         "childCount": 1,
-        "className": "result-card error-card",
+        "className": "result-card error-card note-frame",
         "message": "Batch request was not accepted. Enter at least one symbol and try again.",
     }
     assert sentinel not in states["rejected"]["message"]
     assert states["empty"] == {
         "apiCalls": 1,
         "childCount": 1,
-        "className": "result-card error-card",
+        "className": "result-card error-card note-frame",
         "message": "Enter at least one symbol to run batch analysis.",
     }
 
@@ -916,7 +929,7 @@ def test_watchlist_tab_symbol_view_and_detail_hooks_present() -> None:
     js = read_frontend("app.js")
     assert 'data-tab="watchlist"' in html
     assert 'id="watchlistPanel"' in html
-    assert "Back to Watchlist" in html
+    assert "Quay lại danh sách" in html
     assert 'id="watchlistResult"' in html
     assert "horizon-results" in html
     assert "openWatchlistSymbol(symbol)" in js
@@ -951,7 +964,9 @@ class Element {{
     this.textContent = "";
     this.className = "";
     this.listeners = {{}};
+    this.attributes = {{}};
   }}
+  setAttribute(name, value) {{ this.attributes[name] = value; }}
   append(...children) {{ this.children.push(...children); }}
   replaceChildren(...children) {{ this.children = children; }}
   addEventListener(name, callback) {{ this.listeners[name] = callback; }}
@@ -1003,6 +1018,7 @@ renderWatchlist(symbols, "OK", runs);
 const rows = target.children;
 const summarize = (row) => ({{
   symbol: row.children[0].textContent,
+  keptText: "data-keep-text" in row.children[0].attributes,
   contextText: row.children[2].textContent,
   contextChildren: row.children[2].children.map((child) => child.textContent),
   contextTags: row.children[2].children.map((child) => child.tag),
@@ -1018,6 +1034,7 @@ console.log(JSON.stringify(rows.map(summarize)));
     rows = json.loads(completed.stdout)
 
     assert [row["symbol"] for row in rows] == ["ETH/USDT", "BTC/USDT", "SOL/USDT"]
+    assert all(row["keptText"] for row in rows), "a coin's name is never translated"
     assert rows[0]["contextChildren"][0].startswith("Last analyzed: ")
     assert rows[0]["contextChildren"][1:] == [
         "feed · Not live data",
@@ -1155,9 +1172,9 @@ def test_refresh_control_and_persistence_badge_are_visible() -> None:
     js = read_frontend("app.js")
     css = read_frontend("styles.css")
     assert 'id="refreshButton"' in html
-    assert "Re-analyze" in html
+    assert 'id="refreshButton" type="button" disabled>Phân tích lại</button>' in html
     assert 'id="lastRefreshed"' in html
-    assert "last refreshed" in html
+    assert "Chưa làm mới lần nào" in html
     assert 'id="persistenceStatusBadge"' in html
     assert "refreshCurrentView" in js
     assert "runSingleAnalysis" in js
@@ -1181,9 +1198,9 @@ def test_dev_mode_disabled_ux_copy_is_present_without_secret_names() -> None:
 def test_frontend_has_no_direct_supabase_reference() -> None:
     combined = "\n".join(
         [
-            read_frontend("index.html"),
-            read_frontend("styles.css"),
-            read_frontend("app.js"),
+            read_whole("index.html"),
+            read_whole("styles.css"),
+            read_whole("app.js"),
         ]
     )
     for marker in ("SUPABASE_DB_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY",
@@ -1196,16 +1213,21 @@ def test_site_signature_is_visible_and_in_normal_flow() -> None:
     css = read_frontend("styles.css")
     assert "Copyright © 2026 by Kha" in html
     assert "site-signature" in html
-    assert "font-family: Georgia" in css
-    assert "position: fixed" not in css
+    # The decoration and the phone's tab bar are fixed by design; the signature is not.
+    plain = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    rules = re.findall(r"([^{}]*\.site-signature[^{}]*)\{([^{}]*)\}", plain)
+    assert rules, "the signature has a rule of its own"
+    for selector, body in rules:
+        assert not re.search(r"(^|[;\s])position\s*:", body), selector.strip()
+    assert any("font-family: Georgia" in body for _, body in rules)
 
 
 def test_no_secret_markers_in_frontend() -> None:
     combined = "\n".join(
         [
-            read_frontend("index.html"),
-            read_frontend("styles.css"),
-            read_frontend("app.js"),
+            read_whole("index.html"),
+            read_whole("styles.css"),
+            read_whole("app.js"),
         ]
     )
     for marker in (

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -503,6 +504,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "Cache-Control": "no-store",
                 "Pragma": "no-cache",
             },
+        )
+
+    # An iPhone takes its home-screen picture only as a PNG, and Hugging Face refuses a push that
+    # holds a binary file: the picture is kept as text and decoded here.
+    @app.get("/assets/icon-180.png", include_in_schema=False)
+    def home_screen_icon() -> Response:
+        return Response(
+            base64.b64decode((FRONTEND_DIR / "assets" / "icon-180.png.b64").read_text("ascii")),
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
         )
 
     if FRONTEND_DIR.exists():

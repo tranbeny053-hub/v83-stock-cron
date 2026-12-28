@@ -98,7 +98,7 @@ def test_index_routes_are_no_store_without_disabling_asset_caching() -> None:
         response = client.get(path)
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/html")
-        assert "Ultimate Crypto Probability Engine" in response.text
+        assert "<title>UCPE</title>" in response.text
         assert "no-store" in response.headers["cache-control"]
         assert response.headers["pragma"] == "no-cache"
 

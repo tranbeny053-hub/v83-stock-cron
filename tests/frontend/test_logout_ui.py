@@ -61,6 +61,7 @@ const sessionStatus = element();
 const loginStatus = element();
 const singleResult = element();
 const lastRefreshed = element();
+const decor = {{ setMode: (mode) => calls.decor.push(mode) }};
 let recentRuns = [{{ run_id: "run-1" }}];
 let recentRunsSource = "persistence";
 let lastBatchRequest = {{ symbols: ["BTCUSDT"] }};
@@ -72,7 +73,7 @@ let analysisActive = true;
 let refreshReadyAt = 123;
 const calls = {{
   hideDetail: 0, placeholders: 0, panels: [], refresh: 0, persistence: [], dev: [],
-  allReceiptWatchesStopped: 0,
+  allReceiptWatchesStopped: 0, decor: [],
 }};
 function hideDetail() {{ calls.hideDetail += 1; }}
 function cancelAllSaveReceipts() {{ calls.allReceiptWatchesStopped += 1; }}
@@ -193,6 +194,7 @@ def test_reset_to_logged_out_clears_operator_ui_and_module_state() -> None:
     assert state["calibrationDiagnosticsCache"] is None
     assert state["calibrationDiagnosticsCachedAt"] == 0
     assert state["calibrationDiagnosticsRequest"] is None
+    assert state["calls"]["decor"] == ["login"]
     assert state["calls"]["persistence"] == ["UNKNOWN"]
     assert state["calls"]["dev"] == [{"enabled": False, "configured": False}]
     # Each of the three clears of the operator's data stops every save-receipt watch.

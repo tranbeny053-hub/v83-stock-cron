@@ -763,9 +763,16 @@ def test_the_card_names_what_the_screens_show_beside_it() -> None:
     assert f'"{card.REQUESTED_ROW_LABEL}",' in panel, "Overview's own label"
     assert "renderDecisionViewSection(payload, view)" in panel
     assert "view.detail" in view_branch and "view.detail" in card._extract(source, "overviewCard")
+    # The card (English, scripts/ux_comprehension) names two screens; the page now names the same
+    # two tabs in Vietnamese.
     index_html = (card.ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
-    for screen in ("Single Crypto Analysis", "Batch Crypto Analysis"):
-        assert screen in text and f">{screen}</button>" in index_html, screen
+    for screen, tab, label in (
+        ("Single Crypto Analysis", "single", "Một coin"),
+        ("Batch Crypto Analysis", "batch", "Nhiều coin"),
+    ):
+        assert screen in text, screen
+        button = index_html.split(f'data-tab="{tab}"', maxsplit=1)[1].split("</button>")[0]
+        assert f"<span>{label}</span>" in button, screen
 
 
 class _Venue:

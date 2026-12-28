@@ -79,6 +79,857 @@ const scoreHeatBands = [
   { min: 0, max: 20, level: "Cold / Neutral", mainColor: "#374151", className: "heat-cold" },
 ];
 
+// The page in Vietnamese. The sentences and labels in this file, and the backend's, keep their
+// exact words; what a person reads is looked up in this one table, on the page alone. The table is
+// written and swapped whole, between its two marks.
+// VI-TABLE-BEGIN
+// What the page shows for each English text of the code and of the backend. The key is the text exactly
+// as it is written there; a text without an entry is shown as it is. A sentence keeps its meaning: it never
+// says more, or less, than the English one; only an error may add what to do next. A figure is carried
+// over as it stands, never worked out.
+const VI_TEXTS = {
+  // Rows of a card, of the detail and of a saved run.
+  "Asset · venue": "Coin · sàn",
+  Asset: "Coin",
+  Venue: "Sàn",
+  "cross-checked venues": "đã đối chiếu các sàn",
+  "Reference close (Vietnam)": "Giờ đóng nến làm mốc (giờ Việt Nam)",
+  "Reference close (UTC)": "Giờ đóng nến làm mốc (giờ quốc tế UTC)",
+  "Horizon end (Vietnam)": "Hết kỳ hạn (giờ Việt Nam)",
+  "Horizon end (UTC)": "Hết kỳ hạn (giờ quốc tế UTC)",
+  Data: "Dữ liệu",
+  Storage: "Lưu trữ",
+  "In band (inside the decision band)": "Gần như đứng yên (giá cuối kỳ nằm trong khoảng ±)",
+  "Up (above the band)": "Lên (cao hơn khoảng đó)",
+  "Down (below the band)": "Xuống (thấp hơn khoảng đó)",
+  "Evidence level": "Mức bằng chứng",
+  "Round-trip cost": "Chi phí mua rồi bán",
+  "Cost note": "Ghi chú về chi phí",
+  Evidence: "Bằng chứng",
+  Calibration: "Hiệu chuẩn",
+  Reliability: "Độ tin cậy",
+  "Gate disposition (not a market call)":
+    "Kết quả của bước kiểm tra (không phải nhận định về thị trường)",
+  "Gate disposition (accepted directional permission; not financial advice)":
+    "Kết quả của bước kiểm tra (đã có phép nêu hướng giá; không phải lời khuyên tài chính)",
+  "Gate action (internal gate token, not a market call)":
+    "Mã kết quả kiểm tra (mã nội bộ, không phải nhận định về thị trường)",
+  "Gate action (internal gate token; not financial advice)":
+    "Mã kết quả kiểm tra (mã nội bộ; không phải lời khuyên tài chính)",
+  "Hard blocks (internal gate tokens, not a market call)":
+    "Mã các bước đang chặn (mã nội bộ, không phải nhận định về thị trường)",
+  "Hard blocks (internal gate tokens; not financial advice)":
+    "Mã các bước đang chặn (mã nội bộ; không phải lời khuyên tài chính)",
+  "Not assessed (the data cannot support an assessment)":
+    "Không đánh giá (dữ liệu không đủ để đánh giá)",
+  "Not assessed": "Không đánh giá",
+  "Not reported": "Không được báo cáo",
+  "Not kept in saved history.": "Không được giữ trong lịch sử.",
+  Unavailable: "Không có",
+  "n/a": "không có",
+  none: "không có",
+  yes: "có",
+  no: "không",
+  Yes: "Có",
+  No: "Không",
+  View: "Xem",
+  OK: "Tốt",
+
+  // How hot a reading is. Not a risk level.
+  "Signal heat — not risk": "Độ nóng của tín hiệu — không phải rủi ro",
+  "Signal heat (not risk)": "Độ nóng của tín hiệu (không phải rủi ro)",
+  "Extreme / Burning": "Cực nóng",
+  "Very Hot": "Rất nóng",
+  Hot: "Nóng",
+  Warm: "Ấm",
+  Low: "Thấp",
+  "Cold / Neutral": "Lạnh hoặc trung tính",
+
+  // What the view says about the forecast.
+  "No accepted forecast": "Chưa có dự báo nào được công nhận",
+  "No forecast-quality claim has been accepted for this model and timeframe. The percentages are uncalibrated reference context: not a forecast, not a market signal, and not a reason to act or to avoid acting.":
+    "Chưa có bằng chứng nào về chất lượng dự báo được công nhận cho công thức và khung giờ này. Các phần trăm chỉ là số tham khảo chưa hiệu chuẩn: không phải dự báo, không phải tín hiệu thị trường, và không phải lý do để làm hay không làm gì.",
+  "No forecast-quality claim has been accepted for this model and timeframe. The percentages are uncalibrated reference context: not a forecast and not a market signal.":
+    "Chưa có bằng chứng nào về chất lượng dự báo được công nhận cho công thức và khung giờ này. Các phần trăm chỉ là số tham khảo chưa hiệu chuẩn: không phải dự báo và không phải tín hiệu thị trường.",
+  "No forecast-quality claim is accepted for this model and timeframe.":
+    "Chưa có bằng chứng nào về chất lượng dự báo được công nhận cho công thức và khung giờ này.",
+  "Data cannot support an assessment": "Dữ liệu không đủ để đánh giá",
+  "The market data for this analysis are unavailable or insufficient, so nothing here is an assessment of the market.":
+    "Dữ liệu thị trường của lần phân tích này không có hoặc không đủ, nên không có gì ở đây là đánh giá về thị trường.",
+  "Accepted forecast-quality claim": "Chất lượng dự báo đã được công nhận",
+  "Accepted forecast-quality claim for this model and timeframe.":
+    "Chất lượng dự báo đã được công nhận cho công thức và khung giờ này.",
+  "The percentages carry an accepted forecast-quality claim for this model and timeframe. They carry no directional permission.":
+    "Các phần trăm có bằng chứng về chất lượng dự báo đã được công nhận cho công thức và khung giờ này. Chúng không có phép nêu hướng giá.",
+  "Accepted forecast with directional permission":
+    "Dự báo đã được công nhận, có phép nêu hướng giá",
+  "The percentages carry an accepted forecast-quality claim and a separately accepted directional permission for this model and timeframe.":
+    "Các phần trăm có bằng chứng về chất lượng dự báo đã được công nhận, và một phép nêu hướng giá được công nhận riêng, cho công thức và khung giờ này.",
+  "The directional permission is not financial advice: it never tells you to trade.":
+    "Phép nêu hướng giá không phải lời khuyên tài chính: nó không bao giờ bảo bạn mua bán.",
+  "Directional evidence is under review (the directional hold is active).":
+    "Bằng chứng về hướng giá đang được xem lại (đang tạm giữ).",
+  "Directional evidence under review (the hold is active)":
+    "Bằng chứng về hướng giá đang được xem lại (đang tạm giữ)",
+  "Uncalibrated heuristic: its accuracy has not been established on resolved outcomes.":
+    "Công thức ước chừng chưa hiệu chuẩn: chưa xác lập được độ chính xác trên các kết quả đã chấm điểm.",
+  "No profitability claim.": "Không khẳng định là có lãi.",
+  "Model readiness: Heuristic (uncalibrated) — not validated.":
+    "Công thức ước chừng (chưa hiệu chuẩn), chưa được kiểm chứng.",
+  "⚠️ Uncalibrated heuristic — these percentages are momentum-based estimates over a multi-bar horizon, not validated forecasts. Not financial advice. No profitability claim.":
+    "⚠️ Công thức ước chừng chưa hiệu chuẩn: các phần trăm này ước lượng theo đà giá trong nhiều cây nến, không phải dự báo đã được kiểm chứng. Không phải lời khuyên tài chính. Không khẳng định là có lãi.",
+  "In band: the close at the horizon ends within +/- the decision band of the reference close. Up: above it. Down: below it.":
+    "Gần như đứng yên: giá đóng nến cuối kỳ hạn nằm trong khoảng ± quanh giá làm mốc. Lên: cao hơn khoảng đó. Xuống: thấp hơn khoảng đó.",
+  "Not assessed: the data cannot support an assessment, so no range or probability is shown.":
+    "Không đánh giá: dữ liệu không đủ để đánh giá, nên không hiện khoảng giá hay xác suất nào.",
+  "Up/Down/In band are uncalibrated heuristic estimates for the terminal close ~6 bars ahead on this timeframe: Up ends above the decision band, Down below it, In band inside it (a terminal outcome, not a clock timeout). Not a forecast, not expected return, and not a trade recommendation.":
+    "Lên, xuống và gần như đứng yên là số ước chừng chưa hiệu chuẩn cho giá đóng nến sau khoảng 6 cây nến của khung giờ này: lên là cao hơn khoảng ±, xuống là thấp hơn, gần như đứng yên là nằm trong khoảng đó (tính theo giá lúc cuối kỳ, không phải hết giờ chờ). Không phải dự báo, không phải mức lời mong đợi và không phải khuyến nghị giao dịch.",
+  "Estimated round-trip cost (2 x taker fee + slippage) as a fraction of the notional traded; it is also the decision band around the reference close.":
+    "Chi phí ước tính cho một lần mua rồi bán (2 lần phí khớp lệnh + trượt giá), tính theo phần trăm số tiền giao dịch; đây cũng là khoảng ± quanh giá làm mốc.",
+  "This cost is fees only, and so is the decision band it sets: slippage could not be estimated from the order book.":
+    "Chi phí này chỉ gồm phí, và khoảng ± đi theo nó cũng vậy: không ước tính được trượt giá từ sổ lệnh.",
+
+  // The gates. "Cảnh báo rủi ro" only where the English names a risk gate.
+  "Evidence gate": "Kiểm tra bằng chứng",
+  "directional skill is not established for this model and timeframe":
+    "chưa xác lập được khả năng đoán hướng giá cho công thức và khung giờ này",
+  "Directional skill is not established for this model and timeframe.":
+    "Chưa xác lập được khả năng đoán hướng giá cho công thức và khung giờ này.",
+  "Directional skill is not established for this model and timeframe. Its verdict and counts are not kept in saved history.":
+    "Chưa xác lập được khả năng đoán hướng giá cho công thức và khung giờ này. Kết luận và số đếm của nó không được giữ trong lịch sử.",
+  "Predictive performance has not been validated for this reference. Its evidence is not kept in saved history.":
+    "Chưa kiểm chứng khả năng dự đoán của số tham khảo này. Bằng chứng của nó không được giữ trong lịch sử.",
+  "Predictive performance has not been validated for this reference.":
+    "Chưa kiểm chứng khả năng dự đoán của số tham khảo này.",
+  "predictive performance has not been validated for this reference":
+    "chưa kiểm chứng khả năng dự đoán của số tham khảo này",
+  "The directional-skill evidence gate is active, but its verdict is unavailable.":
+    "Bước kiểm tra bằng chứng về hướng giá đang chặn, nhưng không có kết luận của nó.",
+  "Directional candidates are paused while evidence is being corrected. Diagnostic evidence, when available, is still reported.":
+    "Phần nêu hướng giá đang tạm dừng trong lúc bằng chứng được sửa. Số liệu chẩn đoán, khi có, vẫn được báo.",
+  "Directional evidence under review": "Bằng chứng về hướng giá đang được xem lại",
+  "The liquidity gate is active: this saved record does not hold a readable liquidity measurement.":
+    "Bước kiểm tra thanh khoản đang chặn: bản ghi đã lưu này không có số đo thanh khoản đọc được.",
+  "One or more hard gates are active.": "Có ít nhất một bước kiểm tra bắt buộc đang chặn.",
+  "No hard gate is active.": "Không có bước kiểm tra bắt buộc nào đang chặn.",
+  "The gates' disposition, not a market call: a gate outcome is not a forecast to act on.":
+    "Đây là kết quả của bước kiểm tra, không phải nhận định về thị trường: nó không phải dự báo để làm theo.",
+  "The gates' disposition: hard gates outrank everything shown.":
+    "Đây là kết quả của bước kiểm tra: các bước kiểm tra bắt buộc đứng trên mọi thứ đang hiện.",
+  "The gates' disposition, with an accepted directional permission for this model and timeframe. Not financial advice: it never tells you to trade, and hard gates outrank everything shown.":
+    "Đây là kết quả của bước kiểm tra, có phép nêu hướng giá đã được công nhận cho công thức và khung giờ này. Không phải lời khuyên tài chính: nó không bao giờ bảo bạn mua bán, và các bước kiểm tra bắt buộc đứng trên mọi thứ đang hiện.",
+  "No gate result can be read from this saved analysis, so no gate framing is shown.":
+    "Không đọc được kết quả kiểm tra từ lần phân tích đã lưu này, nên không hiện kết quả nào.",
+  "This is a hard gate, but its description is unavailable.":
+    "Đây là một bước kiểm tra bắt buộc, nhưng không có phần mô tả.",
+  Blocked: "Đang chặn",
+  "Safety shutdown is active": "Công tắc dừng khẩn cấp đang bật",
+  "Analysis is blocked because the system-wide safety shutdown is active.":
+    "Bị chặn vì công tắc dừng khẩn cấp của toàn hệ thống đang bật.",
+  "Protective mode is active": "Hệ thống đang ở chế độ bảo vệ",
+  "Analysis is blocked while the system is in protective mode.":
+    "Bị chặn trong lúc hệ thống ở chế độ bảo vệ.",
+  "A required data provider is degraded": "Một nguồn dữ liệu cần thiết đang trục trặc",
+  "Analysis is blocked because a required data provider is not operating normally.":
+    "Bị chặn vì một nguồn dữ liệu cần thiết không hoạt động bình thường.",
+  "Required evidence is unavailable": "Thiếu dữ liệu cần thiết",
+  "Analysis is blocked because the available inputs are not sufficient for an assessment.":
+    "Bị chặn vì dữ liệu đầu vào chưa đủ để đánh giá.",
+  "Liquidity is not viable": "Thanh khoản không đạt",
+  "Analysis is blocked because current liquidity does not meet the required bar.":
+    "Bị chặn vì thanh khoản hiện tại không đạt mức yêu cầu.",
+  "Extreme-move risk is too high": "Nguy cơ giá biến động cực mạnh quá cao",
+  "Analysis is blocked because extreme-move risk exceeds the permitted level.":
+    "Bị chặn vì nguy cơ giá biến động cực mạnh vượt mức cho phép.",
+  "Execution cost is too high": "Chi phí mua bán quá cao",
+  "Analysis is blocked because the estimated execution cost exceeds the permitted level.":
+    "Bị chặn vì chi phí mua bán ước tính vượt mức cho phép.",
+  "Liquidity could not be measured": "Không đo được thanh khoản",
+  "Analysis is blocked because the order-book data needed to measure liquidity are unavailable. This is missing data, not a finding about the market.":
+    "Bị chặn vì không có dữ liệu sổ lệnh để đo thanh khoản. Đây là thiếu dữ liệu, không phải nhận định về thị trường.",
+  "Analysis is blocked because the order book that was served has a spread outside the range the liquidity measure accepts, so liquidity was not measured from it: this is unusable data, not a finding about the market.":
+    "Bị chặn vì sổ lệnh nhận được có chênh lệch mua bán nằm ngoài mức mà phép đo chấp nhận, nên không đo thanh khoản từ đó: đây là dữ liệu không dùng được, không phải nhận định về thị trường.",
+  "Liquidity gate": "Kiểm tra thanh khoản",
+  "This saved record does not hold a readable liquidity measurement, so it cannot say whether liquidity was measured or what the gate found.":
+    "Bản ghi đã lưu này không có số đo thanh khoản đọc được, nên không cho biết thanh khoản đã được đo chưa hay bước kiểm tra thấy gì.",
+
+  // The data's health.
+  "Live data": "Dữ liệu thật",
+  "Not live data": "Không phải dữ liệu thật",
+  "Live data.": "Dữ liệu thật.",
+  "Demo data: not a live market view.": "Dữ liệu thử: không phải giá thật.",
+  "Live data, degraded.": "Dữ liệu thật nhưng yếu.",
+  "Data unavailable.": "Không có dữ liệu.",
+  "The configured primary venue failed; another venue served this data.":
+    "Sàn chính không dùng được; dữ liệu lấy từ sàn khác.",
+  "The venues disagree beyond tolerance; one venue served this data.":
+    "Hai sàn báo giá lệch nhau quá mức cho phép; dữ liệu lấy từ một sàn.",
+  "No venue produced valid data for an assessment.":
+    "Không sàn nào trả dữ liệu dùng được để đánh giá.",
+  "The inputs are not sufficient for an assessment.": "Dữ liệu đầu vào chưa đủ để đánh giá.",
+
+  // Saving.
+  "Storage available": "Nơi lưu trữ đang hoạt động",
+  "No storage configured — analyses are kept only until the server restarts":
+    "Chưa cài nơi lưu trữ: các lần phân tích chỉ được giữ tới khi app khởi động lại",
+  "Storage unavailable when requested — this analysis may not be kept in Recent Analysis history":
+    "Lúc phân tích, nơi lưu trữ không hoạt động: lần này có thể không được giữ trong Lịch sử",
+  "Storage status unknown": "Chưa biết nơi lưu trữ có hoạt động không",
+  "Saved to Recent Analysis history": "Đã lưu vào Lịch sử",
+  "Saving… not yet confirmed": "Đang lưu, chưa xác nhận",
+  "Save not confirmed: this analysis may be missing from Recent Analysis history after a restart":
+    "CHƯA XÁC NHẬN ĐÃ LƯU: lần phân tích này có thể mất khỏi Lịch sử sau khi app khởi động lại",
+  "Not retained: no storage is configured": "Không lưu: chưa cài nơi lưu trữ",
+  "Storage when requested": "Nơi lưu trữ lúc phân tích",
+
+  // The descriptive reference of the nine named cells.
+  "Descriptive reference": "Số tham khảo từ quá khứ (chỉ mô tả)",
+  "Historical-frequency reference · Descriptive estimate — not validated.":
+    "Số tham khảo theo tần suất quá khứ · Chỉ mô tả, chưa được kiểm chứng (not validated).",
+  "Historical-frequency reference — descriptive estimate, not validated.":
+    "Số tham khảo theo tần suất quá khứ: chỉ mô tả, chưa được kiểm chứng (not validated).",
+  "Symmetric by design — no directional signal.":
+    "Lên và xuống luôn bằng nhau theo cách tính: không có tín hiệu về hướng giá.",
+  "Outcomes overlap: each shares half its horizon with the next.":
+    "Các kết quả chồng lên nhau: mỗi kết quả dùng chung nửa kỳ hạn với kết quả kế tiếp.",
+  "Not a validated forecast and not a prediction interval. Not recorded for scoring.":
+    "Không phải dự báo đã được kiểm chứng và không phải khoảng dự đoán. Không được ghi lại để chấm điểm.",
+  "Extended horizon: not modelled.": "Kỳ hạn dài hơn: không tính.",
+  "Recent Analysis keeps this reference only in the app's current session memory; it may disappear after eviction or restart, and it is not recorded for forecast evaluation.":
+    "Mục Lịch sử chỉ giữ số tham khảo này trong bộ nhớ của phiên app đang chạy; nó có thể mất khi bộ nhớ đầy hoặc app khởi động lại, và không được ghi lại để đánh giá dự báo.",
+  "Saved as an analysis run. Available in Recent Analysis while retained in the app's current session memory; it may disappear after eviction or restart, and it is not recorded for forecast evaluation.":
+    "Đã lưu như một lần phân tích. Xem được trong mục Lịch sử khi còn trong bộ nhớ của phiên app đang chạy; nó có thể mất khi bộ nhớ đầy hoặc app khởi động lại, và không được ghi lại để đánh giá dự báo.",
+  "Available only for BTC/USDT, ETH/USDT and SOL/USDT on Binance at 15m, 1H and 4H.":
+    "Chỉ có cho BTC/USDT, ETH/USDT và SOL/USDT trên Binance ở khung 15m, 1H và 4H.",
+  "In band is the share of recent matured six-bar outcomes on this market whose close ended inside today's decision band; Up and Down split the rest equally. Symmetric by design — no directional signal. The outcomes overlap. A descriptive historical frequency: not a validated forecast, not a prediction interval, not expected return, and not a trade recommendation.":
+    "Gần như đứng yên là tỉ lệ các kết quả sáu cây nến gần đây, đã đủ kỳ hạn, của coin này có giá đóng nằm trong khoảng ± của hôm nay; lên và xuống chia đều phần còn lại. Luôn bằng nhau theo cách tính: không có tín hiệu về hướng giá. Các kết quả chồng lên nhau. Đây là tần suất trong quá khứ, chỉ mô tả: không phải dự báo đã được kiểm chứng, không phải khoảng dự đoán, không phải mức lời mong đợi và không phải khuyến nghị giao dịch.",
+  "These percentages are a descriptive historical frequency; they are not recorded for scoring and make no forecast-quality claim.":
+    "Các phần trăm này là tần suất trong quá khứ, chỉ mô tả; chúng không được ghi lại để chấm điểm và không khẳng định gì về chất lượng dự báo.",
+
+  // Headings of the detail.
+  "Decision view": "Kết luận của app",
+  "Saved analysis": "Lần phân tích đã lưu",
+  Decision: "Các bước kiểm tra",
+  "Detail Analysis": "Chi tiết",
+  "Detail Analysis is unavailable for this result.": "Không có phần chi tiết cho kết quả này.",
+  Overview: "Tổng quan",
+  Gates: "Bước kiểm tra bắt buộc",
+  "Market Data Quality": "Chất lượng dữ liệu thị trường",
+  "Provider State": "Tình trạng các sàn",
+  "Market Data v2 / Provider Observability": "Theo dõi dữ liệu từ các sàn",
+  "Quant Signals": "Số liệu tính toán",
+  "News Add-on": "Phần tin tức",
+  "News Authority / Macro & Micro Context": "Nguồn tin và bối cảnh",
+  "Debug / Raw JSON": "Dữ liệu gốc (JSON)",
+  "Download JSON": "Tải dữ liệu gốc (JSON)",
+  Symbol: "Coin",
+  Timeframe: "Khung giờ",
+  Horizon: "Kỳ hạn",
+  "Analysis mode": "Cách phân tích",
+  Mode: "Cách phân tích",
+  Score: "Điểm",
+  "As of (Vietnam)": "Lúc phân tích (giờ Việt Nam)",
+  "As of UTC": "Lúc phân tích (giờ quốc tế UTC)",
+  "Run ID": "Mã lần phân tích",
+  "Data source": "Nguồn dữ liệu",
+  Status: "Tình trạng",
+  State: "Tình trạng",
+  Reason: "Lý do",
+  Warnings: "Cảnh báo kỹ thuật",
+  Failures: "Lỗi của sàn",
+  "Single-provider live data; cross-provider confirmation unavailable.":
+    "Dữ liệu thật từ một sàn; không đối chiếu được với sàn khác.",
+  "Latest age seconds": "Tuổi của nến mới nhất (giây)",
+  "Active provider": "Sàn đang dùng",
+  "Cross-provider state": "Đối chiếu giữa các sàn",
+  "Fallback to single provider": "Chỉ còn dùng một sàn",
+  "Disagreement bps": "Độ lệch giá giữa các sàn (bps)",
+  "Symbol availability": "Coin có trên các sàn",
+  "Influence mode": "Mức ảnh hưởng",
+  Influence: "Ảnh hưởng",
+  "0.0 advisory display only": "0.0: chỉ để xem, không ảnh hưởng tới kết quả",
+  "Provider status": "Tình trạng nguồn tin",
+  "News disabled in METRICS_ONLY.": "Lần này không đọc tin tức.",
+  "News analysis disabled for this run.": "Lần phân tích này không đọc tin tức.",
+  METRICS_ONLY: "Không đọc tin tức",
+  NEWS_ADDON: "Có đọc tin tức",
+
+  // The checks, one by one.
+  "Actionability stack": "Từng bước kiểm tra",
+  "Actionability detail unavailable.": "Không có phần chi tiết của các bước kiểm tra.",
+  PASS: "ĐẠT",
+  BLOCK: "CHẶN",
+  WARN: "LƯU Ý",
+  INFO: "THÔNG TIN",
+  UNKNOWN: "CHƯA RÕ",
+  Check: "Bước kiểm tra",
+  "Data quality": "Chất lượng dữ liệu",
+  "Provider coherence": "Các sàn có khớp nhau không",
+  "Sufficient history": "Đủ dữ liệu quá khứ",
+  "Hard gates": "Các bước kiểm tra bắt buộc",
+  "Hard gates are clear.": "Không có bước kiểm tra bắt buộc nào đang chặn.",
+  "Tail risk": "Nguy cơ biến động cực mạnh",
+  "The existing gate result reports a tail-risk breach.":
+    "Kết quả kiểm tra cho thấy nguy cơ biến động cực mạnh vượt mức cho phép.",
+  "Liquidity and execution": "Thanh khoản và khớp lệnh",
+  "Directional edge": "Chênh lệch giữa lên và xuống",
+  "Directional edge is unavailable.": "Không có số chênh lệch giữa lên và xuống.",
+  "Multi-timeframe alignment": "Các khung giờ có cùng chiều không",
+  "Regime context": "Trạng thái thị trường",
+  "Entry quality": "Chất lượng điểm vào",
+  "Numeric entry quality is disabled in UI-D1.1.": "App không chấm điểm vào lệnh.",
+  "Calibration reliability": "Độ tin cậy của hiệu chuẩn",
+  "Calibration reliability: Not applicable to this descriptive reference.":
+    "Độ tin cậy của hiệu chuẩn: không áp dụng cho số tham khảo này.",
+
+  // How the percentages read.
+  "Probability interpretation": "Cách đọc các phần trăm",
+  "Informational only": "Chỉ để tham khảo",
+  UP_LEAN: "Nghiêng về lên",
+  DOWN_LEAN: "Nghiêng về xuống",
+  BALANCED: "Cân bằng",
+  "The heuristic probability leans upward, but it is context rather than an action.":
+    "Số ước chừng nghiêng về lên, nhưng đó chỉ là thông tin tham khảo, không phải việc cần làm.",
+  "The heuristic probability leans downward, but it is context rather than an action.":
+    "Số ước chừng nghiêng về xuống, nhưng đó chỉ là thông tin tham khảo, không phải việc cần làm.",
+  "The heuristic probability has no directional lean.":
+    "Số ước chừng không nghiêng về hướng nào.",
+  "Directional probability values are unavailable for interpretation.":
+    "Không có xác suất về hướng giá để diễn giải.",
+  "Reliability is not measured from sufficient resolved samples; treat probability as informational only.":
+    "Chưa đủ kết quả đã chấm điểm để đo độ tin cậy; chỉ xem các phần trăm như thông tin tham khảo.",
+  "Reliability is measured in the supplied payload; probability remains non-executable.":
+    "Độ tin cậy đã được đo; các phần trăm vẫn không phải căn cứ để đặt lệnh.",
+  Up: "Lên",
+  Down: "Xuống",
+  "In band": "Gần như đứng yên",
+  "Up + Down (outside the band)": "Lên + xuống (ngoài khoảng ±)",
+  "Directional balance": "Tỉ lệ lên trong phần lên + xuống",
+  "Advanced probability": "Xem các phần trăm",
+  "Advanced heuristic probability": "Xem các phần trăm ước chừng",
+  "Advanced (uncalibrated context)": "Xem thêm (số tham khảo chưa hiệu chuẩn)",
+  "Uncalibrated context. Treat these values as informational only.":
+    "Số tham khảo chưa hiệu chuẩn. Chỉ xem như thông tin tham khảo.",
+  "Timeframe role": "Vai trò của khung giờ",
+  Tactical: "Khung ngắn hạn",
+  "Raw probability secondary": "Các phần trăm chỉ là phần phụ",
+  Interpretation: "Cách đọc",
+  Setup: "Khung giờ",
+  "Model readiness": "Mức sẵn sàng của công thức",
+  Source: "Nguồn",
+  Gate: "Bước kiểm tra",
+  Heat: "Độ nóng",
+  "multi-bar horizon": "kỳ hạn nhiều cây nến",
+  TACTICAL_TIMING: "Xem thời điểm trong ngắn hạn",
+  TACTICAL_SWING_BRIDGE: "Nối ngắn hạn với vài ngày",
+  SETUP_QUALITY: "Xem điều kiện ở khung chính",
+  SWING_CONTEXT: "Bối cảnh vài ngày",
+  REGIME_CONTEXT: "Bối cảnh nhiều tuần",
+  MACRO_BACKDROP: "Bối cảnh nhiều tháng",
+  "tactical timing": "xem thời điểm trong ngắn hạn",
+  "tactical swing bridge": "nối ngắn hạn với vài ngày",
+  "setup quality": "xem điều kiện ở khung chính",
+  "swing context": "bối cảnh vài ngày",
+  "macro backdrop": "bối cảnh nhiều tháng",
+  "unspecified context": "bối cảnh chung",
+  "role unavailable": "không có vai trò",
+  "Backend timeframe role description unavailable.": "Không có mô tả vai trò của khung giờ này.",
+
+  // How good the formula is.
+  "Model Quality": "Chất lượng của công thức",
+  "Current status": "Tình trạng hiện tại",
+  "Calibration status": "Tình trạng hiệu chuẩn",
+  "Reliability status": "Tình trạng độ tin cậy",
+  "Reliability available": "Đã đo được độ tin cậy",
+  "Not measured yet": "Chưa đo",
+  "Model quality: not measured yet.": "Chất lượng của công thức: chưa đo.",
+  "Probabilities remain heuristic until enough resolved samples exist; they do not establish realized outcomes or profitability evidence.":
+    "Các phần trăm vẫn chỉ là số ước chừng cho tới khi có đủ kết quả đã chấm điểm; chúng không chứng minh kết quả thật hay việc có lãi.",
+  "Probabilities are heuristic until enough resolved samples exist.":
+    "Các phần trăm chỉ là số ước chừng cho tới khi có đủ kết quả đã chấm điểm.",
+  "Measured reliability is diagnostic and does not establish profitability.":
+    "Độ tin cậy đã đo chỉ để chẩn đoán, không chứng minh là có lãi.",
+  "Historical outcome-rate metric: Not established.":
+    "Tỉ lệ đúng trong quá khứ: chưa xác lập được.",
+  "This summary lists no calibration metric: measured calibration begins once the sample gate is met.":
+    "Phần này chưa có số đo hiệu chuẩn nào: chỉ bắt đầu đo khi đủ số kết quả tối thiểu.",
+  "Keep collecting samples; this is not reliability evidence and not profitability evidence.":
+    "Vẫn đang gom thêm kết quả; đây không phải bằng chứng về độ tin cậy và không phải bằng chứng là có lãi.",
+  "Live calibration diagnostics": "Số đo chất lượng đang theo dõi",
+  "Read-only diagnostic": "Chỉ để xem",
+  "Loading calibration diagnostics…": "Đang tải số đo chất lượng…",
+  "Calibration diagnostics unavailable.": "Không có số đo chất lượng.",
+  "Calibration diagnostics unavailable. Keep using heuristic status.":
+    "Không có số đo chất lượng. Vẫn xem công thức là ước chừng.",
+  "Calibration report unavailable. Keep using heuristic status only.":
+    "Không có báo cáo hiệu chuẩn. Vẫn chỉ xem công thức là ước chừng.",
+  "Per-timeframe calibration diagnostics": "Số đo chất lượng theo từng khung giờ",
+  "Early diagnostic only — not accuracy, not profitability evidence, not trade EV.":
+    "Chỉ là số đo sớm: không phải độ chính xác, không phải bằng chứng là có lãi, không phải mức lời mong đợi.",
+  "Early diagnostic only; not accuracy, not profitability evidence, and not trade EV.":
+    "Chỉ là số đo sớm: không phải độ chính xác, không phải bằng chứng là có lãi, không phải mức lời mong đợi.",
+  "Diagnostic only — not profitability evidence, not trade EV.":
+    "Chỉ để chẩn đoán: không phải bằng chứng là có lãi, không phải mức lời mong đợi.",
+  "No samples": "Chưa có kết quả nào",
+  "Insufficient sample": "Chưa đủ kết quả",
+  "Warming up": "Đang gom kết quả",
+  "Preliminary measured": "Đã đo sơ bộ",
+  Measured: "Đã đo",
+  "No resolved samples yet.": "Chưa có kết quả nào được chấm điểm.",
+  "Early diagnostic — too few resolved samples to establish reliability.":
+    "Số đo sớm: quá ít kết quả đã chấm điểm để xác lập độ tin cậy.",
+  "Early diagnostic — reliability not established.":
+    "Số đo sớm: chưa xác lập được độ tin cậy.",
+  "Preliminary diagnostic — reliability remains limited.":
+    "Số đo sơ bộ: độ tin cậy còn hạn chế.",
+  "Measured calibration diagnostic — not a guarantee.": "Đã đo hiệu chuẩn: không phải bảo đảm.",
+  "Calibration status unavailable.": "Không có tình trạng hiệu chuẩn.",
+  "Timeframe unavailable": "Không rõ khung giờ",
+  "Resolved sample count": "Số kết quả đã chấm điểm",
+  "Valid resolved samples": "Số kết quả hợp lệ",
+  "Sample gate": "Mức đủ kết quả",
+  "Brier score": "Điểm Brier",
+  "Log loss": "Log loss",
+  "Top-label hit rate": "Tỉ lệ nhãn cao nhất trùng kết quả",
+  "Top-label hit rate (diagnostic)": "Tỉ lệ nhãn cao nhất trùng kết quả (chỉ để chẩn đoán)",
+  Outcomes: "Kết quả",
+  "Version mix warning": "Có trộn nhiều phiên bản",
+  "Version context": "Các phiên bản",
+  "Model versions": "Phiên bản công thức",
+  "Methodology versions": "Phiên bản cách tính",
+  "How to read model quality": "Cách đọc phần chất lượng",
+  "Heuristic probability": "Phần trăm ước chừng",
+  "An early estimate produced before measured calibration is established.":
+    "Số ước lượng sớm, có trước khi đo được hiệu chuẩn.",
+  "Too few resolved outcomes are available for a stable quality assessment.":
+    "Có quá ít kết quả đã chấm điểm để đánh giá chất lượng một cách ổn định.",
+  "Measured calibration": "Hiệu chuẩn đã đo",
+  "A comparison between forecast probabilities and resolved outcomes after the sample gate is met.":
+    "So các phần trăm dự báo với kết quả đã chấm điểm, sau khi đủ số kết quả tối thiểu.",
+  "Average squared probability error; interpret only with a comparable resolved sample.":
+    "Sai số bình phương trung bình của các phần trăm; chỉ có nghĩa khi so trên cùng loại kết quả đã chấm điểm.",
+  "A probability error measure that weighs confidently wrong forecasts more heavily.":
+    "Thước đo sai số phạt nặng hơn các lần quá tự tin mà sai.",
+  "How often the highest-probability label matched the resolved outcome; it is not a complete quality measure.":
+    "Tỉ lệ số lần nhãn có phần trăm cao nhất trùng với kết quả; chưa phải thước đo đầy đủ về chất lượng.",
+  "Why correctness alone is incomplete": "Vì sao chỉ nhìn tỉ lệ đúng là chưa đủ",
+  "Probability quality also depends on calibration, sample size, outcome mix, and evaluation context.":
+    "Chất lượng còn tùy vào hiệu chuẩn, số kết quả, tỉ lệ các loại kết quả và cách đánh giá.",
+  "Why this is not profitability evidence": "Vì sao đây không phải bằng chứng là có lãi",
+  "Forecast diagnostics do not include execution costs, sizing, or realized returns.":
+    "Các số đo dự báo không tính chi phí mua bán, số tiền đặt hay lời lỗ thật.",
+  INSUFFICIENT_SAMPLE: "Chưa đủ kết quả",
+  INSUFFICIENT_EVIDENCE: "Chưa đủ bằng chứng",
+  NO_DEMONSTRATED_SKILL: "Chưa chứng minh được khả năng đoán",
+  SKILL_DEMONSTRATED: "Đã chứng minh được khả năng đoán",
+  MEASURED: "Đã đo",
+
+  // The page's own words.
+  Ready: "Đã đăng nhập",
+  Locked: "Chưa đăng nhập",
+  "Log out failed — you are still signed in.": "Đăng xuất không thành công, bạn vẫn đang đăng nhập.",
+  "Your session expired. Please sign in again.": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
+  "Re-analyze": "Phân tích lại",
+  "Re-analyzing...": "Đang phân tích…",
+  Refresh: "Tải lại",
+  "Refresh status": "Tải lại tình trạng",
+  "Refresh failed": "Tải lại không thành công",
+  "last refreshed: never": "Chưa làm mới lần nào",
+  Loading: "Đang tải",
+  "Awaiting backend analysis.": "Đang chờ kết quả phân tích.",
+  Error: "Lỗi",
+  "Analysis failed.": "Phân tích không thành công.",
+  "Request failed": "Yêu cầu không thành công",
+  "Response was not valid JSON.": "App trả lời sai định dạng. Hãy thử lại.",
+  "Tactical Horizon Matrix": "Các khung ngắn hạn",
+  "Backend timing and setup views.": "Cách app nhìn thời điểm và điều kiện trong ngắn hạn.",
+  "Regime Context": "Các khung dài hạn",
+  "Higher-horizon context, not an equal tactical forecast.":
+    "Bối cảnh dài hơn, không phải dự báo ngang hàng với khung ngắn.",
+  "Time unavailable": "Không rõ giờ",
+  "All symbols": "Tất cả coin",
+  "All timeframes": "Tất cả khung giờ",
+  "All modes": "Có và không đọc tin tức",
+  "Symbol unavailable": "Không rõ coin",
+  "Mode unavailable": "Không rõ cách phân tích",
+  "Full breakdown not available after restart.":
+    "Không còn phần chi tiết sau khi app khởi động lại.",
+  "Loading recent analyses…": "Đang tải lịch sử…",
+  "Recent analyses not loaded yet.": "Chưa tải lịch sử.",
+  "No recent analyses yet.": "Chưa có lần phân tích nào.",
+  "No recent analyses match the selected filters.":
+    "Không có lần phân tích nào khớp với bộ lọc.",
+  "History is not durable right now.": "Hiện lịch sử chỉ giữ tới khi app khởi động lại.",
+  "Watchlist persistence: OK": "Danh sách theo dõi đã được lưu.",
+  "No symbols yet.": "Chưa có coin nào.",
+  Remove: "Bỏ",
+  "No recent analysis found.": "Chưa có lần phân tích nào gần đây.",
+  "Open latest analysis": "Mở lần phân tích gần nhất",
+  "Watchlist unavailable": "Không tải được danh sách theo dõi",
+
+  // Errors: the page's own sentences.
+  "Access code not accepted. Check the code and try again.":
+    "Mã vào app không đúng. Hãy kiểm tra rồi thử lại.",
+  "Too many login attempts.": "Đăng nhập sai quá nhiều lần.",
+  "The access code was not accepted. Check the entry and try again.":
+    "Mã vào app không được chấp nhận. Hãy kiểm tra rồi thử lại.",
+  "Unable to reach the service. Check your connection and try again.":
+    "Không kết nối được với app. Hãy kiểm tra mạng rồi thử lại.",
+  "Login is temporarily unavailable. Try again shortly.":
+    "Tạm thời chưa đăng nhập được. Hãy thử lại sau ít phút.",
+  "Batch item could not be analyzed.": "Không phân tích được coin này.",
+  "Batch request was not accepted. Enter at least one symbol and try again.":
+    "Yêu cầu không được chấp nhận. Hãy nhập ít nhất một coin rồi thử lại.",
+  "Batch analysis is temporarily unavailable. Try again shortly.":
+    "Tạm thời chưa phân tích được. Hãy thử lại sau ít phút.",
+  "Enter at least one symbol to run batch analysis.": "Hãy nhập ít nhất một coin để phân tích.",
+  "Your session is not authorized. Sign in and try the watchlist change again.":
+    "Bạn chưa đăng nhập. Hãy đăng nhập rồi thử lại.",
+  "The watchlist change was not accepted. Check the entry and try again.":
+    "Thay đổi không được chấp nhận. Hãy kiểm tra tên coin rồi thử lại.",
+  "Too many watchlist changes were requested. Wait a moment and try again.":
+    "Bạn thay đổi quá nhanh. Hãy đợi một lát rồi thử lại.",
+  "The watchlist change could not be saved. Try again shortly.":
+    "Chưa lưu được thay đổi. Hãy thử lại sau ít phút.",
+
+  // Errors: the backend's sentences.
+  "Invalid access code.": "Mã vào app không đúng.",
+  "Too many attempts.": "Bạn thử quá nhiều lần.",
+  "Valid session is required.": "Bạn cần đăng nhập lại.",
+  "Session expired.": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
+  "Session revoked.": "Phiên đăng nhập đã bị đóng. Hãy đăng nhập lại.",
+  "Session signing key is not configured.": "App chưa được cài đủ để đăng nhập. Báo Claude.",
+  "Dev Mode is disabled.": "Phần kỹ thuật đang tắt.",
+  "Dev Mode re-auth is required.": "Cần nhập lại mã của phần kỹ thuật.",
+  "Invalid Dev Mode code.": "Mã của phần kỹ thuật không đúng.",
+  "Invalid or unsupported symbol.":
+    "Không nhận ra coin này. Hãy nhập tên coin như STRK hoặc STRK/USDT.",
+  "Unsupported spot USDT symbol.":
+    "Không có coin này trong danh sách giao dịch với USDT của Binance và OKX.",
+  "Unsupported asset class.": "App không hỗ trợ loại tài sản này.",
+  "CRYPTO_PERP requires explicit derivatives enablement.": "App không hỗ trợ hợp đồng tương lai.",
+  "Unsupported timeframe.": "App không hỗ trợ khung giờ này.",
+  "Watchlist limit is 20 symbols.": "Danh sách theo dõi tối đa 20 coin.",
+  "Run not found.": "Không tìm thấy lần phân tích này.",
+  "Batch item failed.": "Không phân tích được coin này.",
+  "Unexpected backend failure.":
+    "App gặp lỗi bất ngờ. Hãy thử lại; nếu vẫn lỗi thì báo Claude.",
+  "Cross-site request refused.": "App từ chối yêu cầu đến từ trang khác.",
+  "Request body is too large.": "Nội dung gửi quá dài.",
+  "Methodology version must be a non-empty string.": "Thiếu phiên bản cách tính.",
+  "Unsupported methodology version.": "App không hỗ trợ phiên bản cách tính này.",
+  "Unsupported derivatives methodology version.":
+    "App không hỗ trợ phiên bản cách tính này cho hợp đồng tương lai.",
+  "Deterministic cadence identity requires a validated fully closed candle.":
+    "Cần một cây nến đã đóng và đã kiểm tra.",
+  "OOS pair snapshot does not match the requested market and timeframe.":
+    "Dữ liệu đối chiếu không khớp với coin và khung giờ được yêu cầu.",
+  "No configured live public providers are available.":
+    "Không có sàn nào sẵn sàng trả dữ liệu. Hãy thử lại sau ít phút.",
+  "No live public provider produced valid data.":
+    "Không sàn nào trả dữ liệu dùng được cho coin và khung giờ này. Hãy thử lại sau ít phút; coin mới niêm yết có thể chưa đủ dữ liệu quá khứ.",
+  "Live public providers disagree beyond tolerance.":
+    "Các sàn báo giá lệch nhau quá mức cho phép.",
+  "Cross-provider confirmation required but unavailable.":
+    "Cần đối chiếu giữa hai sàn nhưng lúc này không đối chiếu được.",
+  "Cross-provider confirmation required but symbol is available on only one provider.":
+    "Cần đối chiếu giữa hai sàn nhưng coin này chỉ có trên một sàn.",
+};
+
+const VI_SOURCES = {
+  CROSS_PROVIDER: "Binance và OKX",
+  BINANCE_PUBLIC: "Binance",
+  OKX_PUBLIC: "OKX",
+  FIXTURE_DEMO: "Dữ liệu thử",
+};
+const VI_STORAGE = {
+  "Storage available": "đang hoạt động",
+  "Storage status unknown": "chưa rõ",
+  "No storage configured — analyses are kept only until the server restarts":
+    "chưa cài, các lần phân tích chỉ được giữ tới khi app khởi động lại",
+  "Storage unavailable when requested — this analysis may not be kept in Recent Analysis history":
+    "không hoạt động, lần phân tích này có thể không được giữ trong Lịch sử",
+};
+const VI_UNITS = { m: "phút", H: "giờ", D: "ngày", W: "tuần", M: "tháng" };
+const viSpan = (count, unit) => `${count} ${VI_UNITS[unit]}`;
+// The decimal mark as Vietnamese writes it. The digits stay.
+const viPercent = (text) => text.replace(".", ",");
+const viPart = (text) => vietnameseText(text) ?? text;
+const viList = (text) => text.split("; ").map(viPart).join("; ");
+const VI_EVIDENCE_GATE =
+  "Kiểm tra bằng chứng: chưa xác lập được khả năng đoán hướng giá cho công thức và khung giờ này.";
+const VI_REFERENCE_GATE =
+  "Kiểm tra bằng chứng: chưa kiểm chứng khả năng dự đoán của số tham khảo này.";
+const VI_NO_RISK_GATE =
+  " Không có cảnh báo rủi ro nào đang bật, nhưng điều đó không có nghĩa là an toàn.";
+
+// Texts that carry a value, or several texts in one. The first pattern that matches is used.
+const VI_PATTERNS = [
+  // 2026-12-29 01:00:00 (UTC+07), the page's own Vietnam time.
+  [
+    /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}:\d{2}) \(UTC\+07\)$/,
+    (m) => `${m[4]} ngày ${m[3]}/${m[2]}/${m[1]}`,
+  ],
+  [
+    /^(last refreshed|history reloaded|status refreshed) at (\d{2}:\d{2}:\d{2}) \(UTC\+07\)$/,
+    (m) =>
+      `${{ "last refreshed": "Làm mới", "history reloaded": "Đã tải lại lịch sử", "status refreshed": "Đã tải lại tình trạng" }[m[1]]} lúc ${m[2]} (giờ Việt Nam)`,
+  ],
+  [/^(\d+)([mHDWM]) setup$/, (m) => `khung ${m[1]}${m[2]} (${viSpan(m[1], m[2])})`],
+  [/^~(\d+)([mHDWM]) horizon$/, (m) => `khoảng ${viSpan(m[1], m[2])}`],
+  [
+    /^([A-Z0-9]+\/USDT) · (\d+)([mHDWM]) setup \/ ~(\d+)([mHDWM]) horizon$/,
+    (m) => `${m[1]} · khung ${viSpan(m[2], m[3])}, kỳ hạn khoảng ${viSpan(m[4], m[5])}`,
+  ],
+  [/^([A-Z0-9]+\/USDT) · cross-checked venues$/, (m) => `${m[1]} · đã đối chiếu các sàn`],
+  [/^-?\d+\.\d+%$/, (m) => viPercent(m[0])],
+  [
+    /^([\d.]+%) \(band ±([\d.]+%)\)$/,
+    (m) => `${viPercent(m[1])} (khoảng ±${viPercent(m[2])})`,
+  ],
+  [/^(\d+) items?$/, (m) => `${m[1]} mục`],
+
+  // The data line of the view: "OK: Live data. Latest candle 12s old."
+  [
+    /^(OK|DEMO|DEGRADED|UNAVAILABLE): (.+?)( Latest candle (\d+)s old\.)?$/,
+    (m) => {
+      const words = m[2].match(/[^.]+\./g) || [m[2]];
+      const said = words.map((part) => viPart(part.trim())).join(" ");
+      return m[4] === undefined ? said : `${said} Nến mới nhất đóng cách lúc phân tích ${m[4]} giây.`;
+    },
+  ],
+  [
+    /^(LIVE DATA|DEMO DATA|DATA UNAVAILABLE|DEGRADED DATA) - (\S+)$/,
+    (m) =>
+      `${{ "LIVE DATA": "DỮ LIỆU THẬT", "DEMO DATA": "DỮ LIỆU THỬ", "DATA UNAVAILABLE": "KHÔNG CÓ DỮ LIỆU", "DEGRADED DATA": "DỮ LIỆU YẾU" }[m[1]]} - ${m[2]}`,
+  ],
+  [/^Decision view: (.+)$/, (m) => `Kết luận của app: ${viPart(m[1])}`],
+  [
+    /^([A-Z0-9_]+) · (Live data|Not live data)$/,
+    (m) => `${VI_SOURCES[m[1]] ?? m[1]} · ${viPart(m[2])}`,
+  ],
+
+  // Evidence: "INSUFFICIENT_EVIDENCE · 0 resolved outcomes · INSUFFICIENT_SAMPLE"
+  [
+    /^([A-Z_]+) · (\d+) resolved outcomes?(?: · ([A-Z_]+))?$/,
+    (m) =>
+      [viPart(m[1]), `${m[2]} kết quả đã chấm điểm`, ...(m[3] ? [viPart(m[3])] : [])].join(" · "),
+  ],
+  [
+    /^The model has not been evaluated on this timeframe because fewer than (\d+) resolved outcomes are available\. Reported resolved outcomes: (\w+)\.$/,
+    (m) =>
+      `Công thức chưa được đánh giá ở khung giờ này vì có ít hơn ${m[1]} kết quả đã chấm điểm. Số kết quả đã báo: ${m[2] === "unavailable" ? "không có" : m[2]}.`,
+  ],
+  [
+    /^On (\d+|an unavailable number of) resolved outcomes, the observed directional accuracy did not clear the required evidence threshold — it was not strong enough to rule out chance\.(?: The accuracy observed on these outcomes was ([\d.]+%)\.)? The true directional accuracy is unknown: this is not a finding that it is at or below 50%\.$/,
+    (m) =>
+      `Trên ${/^\d/.test(m[1]) ? m[1] : "một số không rõ"} kết quả đã chấm điểm, tỉ lệ đoán đúng hướng chưa vượt mức bằng chứng yêu cầu: chưa đủ mạnh để loại trừ may rủi.${m[2] ? ` Tỉ lệ đúng thấy được trên các kết quả này là ${viPercent(m[2])}.` : ""} Chưa biết tỉ lệ đúng thật: đây không phải kết luận rằng nó bằng hoặc dưới 50%.`,
+  ],
+
+  // The gates' summary: each kind that is active, then the evidence gate.
+  [
+    /^((?:A risk gate is active: .+?\. ?)?(?:A system or data gate is active: .+?\. ?)?(?:The liquidity gate is active: this saved record does not hold a readable liquidity measurement\. ?)?)((?:The evidence gate is active too|Evidence gate): (?:directional skill is not established for this model and timeframe|predictive performance has not been validated for this reference)\.)?( No risk gate is active\.)?$/,
+    (m) => {
+      if (!m[1] && !m[2]) return null;
+      const said = [];
+      const risk = m[1].match(/A risk gate is active: (.+?)\.(?: |$)/);
+      const other = m[1].match(/A system or data gate is active: (.+?)\.(?: |$)/);
+      if (risk) said.push(`Cảnh báo rủi ro đang bật: ${viList(risk[1])}.`);
+      if (other) said.push(`Kiểm tra hệ thống hoặc dữ liệu đang chặn: ${viList(other[1])}.`);
+      if (m[1].includes("The liquidity gate is active")) {
+        said.push(
+          viPart(
+            "The liquidity gate is active: this saved record does not hold a readable liquidity measurement.",
+          ),
+        );
+      }
+      if (m[2]) said.push(m[2].includes("predictive") ? VI_REFERENCE_GATE : VI_EVIDENCE_GATE);
+      return said.join(" ") + (m[3] ? VI_NO_RISK_GATE : "");
+    },
+  ],
+  [
+    /^The risk gates? \((.+)\) (?:is a finding|are findings) about market conditions or execution\. (?:It is|They are) analysis only, not an instruction\.$/,
+    (m) =>
+      `Cảnh báo rủi ro (${viList(m[1])}) là nhận định về thị trường hoặc chi phí mua bán. Chỉ để phân tích, không phải lệnh.`,
+  ],
+  // One active gate: "headline: detail".
+  [
+    /^(Evidence gate|Safety shutdown is active|Protective mode is active|A required data provider is degraded|Required evidence is unavailable|Liquidity is not viable|Extreme-move risk is too high|Execution cost is too high|Liquidity could not be measured|Liquidity gate|Directional evidence under review): (.+)$/,
+    (m) => {
+      const detail = vietnameseText(m[2]);
+      return detail === null ? null : `${viPart(m[1])}: ${detail}`;
+    },
+  ],
+  // The gates a check names: "Execution cost is too high; Liquidity is not viable."
+  [
+    /^((?:Execution cost is too high|Liquidity is not viable|Liquidity could not be measured)(?:; (?:Execution cost is too high|Liquidity is not viable|Liquidity could not be measured))*)\.$/,
+    (m) => `${viList(m[1])}.`,
+  ],
+
+  [/^([A-Z_]+) \(not forced by a risk gate\)$/, (m) => `${m[1]} (không phải do cảnh báo rủi ro)`],
+
+  // The checks' sentences that carry a status.
+  [/^Data quality status is (\S+)\.$/, (m) => `Tình trạng dữ liệu: ${viPart(m[1])}.`],
+  [
+    /^Provider status is (\S+); cross-provider state is (\S+)\.$/,
+    (m) => `Tình trạng sàn: ${viPart(m[1])}; đối chiếu giữa các sàn: ${m[2]}.`,
+  ],
+  [/^History sufficiency is (\S+)\.$/, (m) => `Mức đủ dữ liệu quá khứ: ${m[1]}.`],
+  [/^Tail-risk status is (\S+)\.$/, (m) => `Kết quả đo biến động cực mạnh: ${viPart(m[1])}.`],
+  [
+    /^Liquidity is (\S+); execution realism is (\S+)\.$/,
+    (m) => `Thanh khoản: ${viPart(m[1])}; khớp lệnh: ${viPart(m[2])}.`,
+  ],
+  [
+    /^Directional edge is (-?[\d.]+…?) from existing probability values\.$/,
+    (m) => `Chênh lệch giữa lên và xuống là ${m[1]}, tính từ các phần trăm đã có.`,
+  ],
+  [/^Existing trend label is (\S+)\.$/, (m) => `Nhãn xu hướng đang có: ${m[1]}.`],
+  [/^Existing regime is (\S+)\.$/, (m) => `Trạng thái đang có: ${m[1]}.`],
+  [/^Reliability status is (\S+)\.$/, (m) => `Tình trạng độ tin cậy: ${viPart(m[1])}.`],
+  [/^Evidence: ([a-z0-9_.]+(?:, [a-zA-Z0-9_.]+)*)$/i, (m) => `Lấy từ: ${m[1]}`],
+  [
+    /^(\w+) is interpreted as ([a-z ]+); it does not change the underlying probability values\.$/,
+    (m) => `Khung ${m[1]} dùng để ${viPart(m[2])}; điều này không đổi các phần trăm.`,
+  ],
+  [
+    /^UP (\S+) \/ DOWN (\S+) \/ IN BAND (\S+)$/,
+    (m) => `Lên ${m[1]} / xuống ${m[2]} / gần như đứng yên ${m[3]}`,
+  ],
+
+  // The descriptive reference's counts.
+  [
+    /^In band: (\d+) of (\d+) matured six-bar outcomes over the last (\d+) days ended inside today's decision band\.$/,
+    (m) =>
+      `Gần như đứng yên: trong ${m[3]} ngày qua, ${m[1]} trên ${m[2]} kết quả sáu cây nến đã đủ kỳ hạn có giá nằm trong khoảng ± của hôm nay.`,
+  ],
+  [
+    /^Unavailable for this run \((\w+)\); the percentages shown are the heuristic's\.$/,
+    (m) => `Lần này không có (${m[1]}); các phần trăm đang hiện là của công thức ước chừng.`,
+  ],
+
+  // The page's own texts that carry a value.
+  [
+    /^Storage, last checked: (.+)$/,
+    (m) => `Nơi lưu trữ, lần kiểm tra gần nhất: ${VI_STORAGE[m[1]] ?? viPart(m[1])}`,
+  ],
+  [
+    /^(Re-analyze|Refresh|Refresh status) \((\d+)s\)$/,
+    (m) => `${viPart(m[1])} (chờ ${m[2]} giây)`,
+  ],
+  [
+    /^(\d+) recent (?:analysis|analyses)\.( History is not durable right now\.)?$/,
+    (m) =>
+      `${m[1]} lần phân tích gần đây.${m[2] ? ` ${viPart("History is not durable right now.")}` : ""}`,
+  ],
+  [
+    /^(No recent analyses yet\.|No recent analyses match the selected filters\.) History is not durable right now\.$/,
+    (m) => `${viPart(m[1])} ${viPart("History is not durable right now.")}`,
+  ],
+  [
+    /^Recent analyses could not be loaded: (.+)$/,
+    (m) => `Không tải được lịch sử: ${viPart(m[1])}`,
+  ],
+  [
+    /^Watchlist persistence: WRITE FAILED\. (.+)$/,
+    (m) => `Chưa lưu được danh sách theo dõi. ${viPart(m[1])}`,
+  ],
+  [
+    /^Watchlist persistence: \S+\. Browser fallback is active\.$/,
+    () => "Nơi lưu trữ của app không trả lời: danh sách theo dõi đang giữ tạm trong trình duyệt này.",
+  ],
+  [/^Last analyzed: (.+)$/, (m) => `Phân tích gần nhất: ${viPart(m[1])}`],
+  [/^Primary timeframe: (\S+)$/, (m) => `Khung giờ: ${m[1]}`],
+  [/^(\S+) Watchlist Symbol View$/, (m) => `${m[1]}: cả sáu khung giờ`],
+  [
+    /^(?:Item (\d+)|Batch item)(?: \((.+?)\))?: (.+?)(?: \(Code: ([A-Z0-9_]+)\))?$/,
+    (m) => {
+      const which = m[1] === undefined ? "Coin" : `Coin số ${m[1]}`;
+      return `${which}${m[2] ? ` (${m[2]})` : ""}: ${viPart(m[3])}${m[4] ? ` (Mã lỗi: ${m[4]})` : ""}`;
+    },
+  ],
+  [/^(.+\.) Try again in (\d+) seconds\.$/, (m) => `${viPart(m[1])} Hãy thử lại sau ${m[2]} giây.`],
+  [
+    /^(.+\.) Wait a moment, then try again\.$/,
+    (m) => `${viPart(m[1])} Hãy đợi một lát rồi thử lại.`,
+  ],
+];
+// VI-TABLE-END
+
+// The Vietnamese of a text, with the text's own outer whitespace, or null when the table has none.
+function vietnameseText(text) {
+  const written = String(text ?? "");
+  const known = written.trim();
+  if (!known) return null;
+  let shown = null;
+  if (Object.prototype.hasOwnProperty.call(VI_TEXTS, known)) {
+    shown = VI_TEXTS[known];
+  } else {
+    for (const [pattern, words] of VI_PATTERNS) {
+      const match = known.match(pattern);
+      if (match) {
+        shown = words(match);
+        break;
+      }
+    }
+  }
+  // A table entry that gives no words is no translation: the text stays, never a blank.
+  if (typeof shown !== "string" || !shown.trim()) return null;
+  const start = written.indexOf(known);
+  return written.slice(0, start) + shown + written.slice(start + known.length);
+}
+
+// What is never translated: Dev Mode, raw data, code, and what is marked as a name (a coin can be
+// called BLOCK or DATA). In a field a person types in, the content is theirs; its label is not.
+const VI_KEPT = "#devPanel, [data-keep-text], pre, script, style";
+const VI_TYPED = "textarea, input";
+const VI_ATTRIBUTES = ["aria-label", "title", "placeholder"];
+
+function showVietnameseAttributes(element) {
+  for (const name of VI_ATTRIBUTES) {
+    const written = element.getAttribute(name);
+    const shown = written === null ? null : vietnameseText(written);
+    if (shown !== null && shown !== written) element.setAttribute(name, shown);
+  }
+}
+
+// Every text and label under a node (the node itself included), shown in Vietnamese where the
+// table has it. Run again over the same node, it changes nothing.
+function showVietnamese(root) {
+  if (!root) return;
+  if (root.nodeType === 3) {
+    if (root.parentElement?.closest(`${VI_KEPT}, ${VI_TYPED}`)) return;
+    const shown = vietnameseText(root.data);
+    if (shown !== null && shown !== root.data) root.data = shown;
+    return;
+  }
+  if (root.nodeType === 1) {
+    if (root.closest(VI_KEPT)) return;
+    showVietnameseAttributes(root);
+  }
+  for (const child of [...root.childNodes]) showVietnamese(child);
+}
+
+// Whatever the page adds or rewrites is translated here, in one place. A mutation observer runs
+// before the browser paints, so the English is never seen.
+function watchVietnamese() {
+  if (typeof MutationObserver !== "function" || !document.body) return;
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === "characterData") {
+        showVietnamese(record.target);
+        continue;
+      }
+      for (const node of record.addedNodes) showVietnamese(node);
+      // A label set together with the text (a tooltip, for one) is not a change of its own here.
+      if (!record.target.closest(VI_KEPT)) showVietnameseAttributes(record.target);
+    }
+    // What was written just now is this function's own: it is not read again.
+    observer.takeRecords();
+  });
+  observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+}
+
 async function loadBuildFingerprint() {
   const markers = document.querySelectorAll("[data-build-fingerprint]");
   try {
@@ -270,7 +1121,10 @@ async function loadSystemStatus() {
 
 function showPanel(name) {
   for (const button of document.querySelectorAll(".tab")) {
-    button.classList.toggle("active", button.dataset.tab === name);
+    const open = button.dataset.tab === name;
+    button.classList.toggle("active", open);
+    if (open) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   }
   for (const panel of ["single", "batch", "watchlist", "recent", "dev"]) {
     document.querySelector(`#${panel}Panel`).classList.toggle("hidden", panel !== name);
@@ -864,12 +1718,16 @@ const CARD_RECEIPT_TEXT = {
     "CHƯA XÁC NHẬN ĐÃ LƯU. Kết quả này có thể mất khỏi lịch sử sau khi app khởi động lại.",
   NOT_RETAINED: "Không lưu: chưa cài nơi lưu trữ",
 };
+// The comparison table's narrow column says a served reference's SAVED in short; its card and its
+// detail keep the backend's whole sentence. PROVISIONAL wording, pending the owner's approval.
+const TABLE_REFERENCE_SAVED_TEXT = "Giữ tạm trong phiên app này, có thể mất khi app khởi động lại.";
 // surface -> place -> watch. A surface is the element whose cards are replaced together. A place
 // is where one card sits in it (a timeframe, a run, the panel): it shows one analysis at a time.
 const saveReceiptWatches = new Map();
 
 // The text of a receipt the backend gave for this run, or null when the answer is not one this
 // screen can show: no answer, another schema version, another run's receipt, an unknown state.
+// `language` is the cell's own: "en" (the detail), "vi" (a card), "vi-table" (the comparison table).
 function saveReceiptText(receipt, runId, payload = {}, language = "en") {
   if (
     !receipt ||
@@ -886,9 +1744,12 @@ function saveReceiptText(receipt, runId, payload = {}, language = "en") {
     typeof payload.reference_state.display?.history_line === "string" &&
     payload.reference_state.display.history_line.trim()
   ) {
-    return payload.reference_state.display.history_line;
+    return language === "vi-table"
+      ? TABLE_REFERENCE_SAVED_TEXT
+      : payload.reference_state.display.history_line;
   }
-  return (language === "vi" ? CARD_RECEIPT_TEXT : SAVE_RECEIPT_TEXT)[receipt.state];
+  const vietnamese = language === "vi" || language === "vi-table";
+  return (vietnamese ? CARD_RECEIPT_TEXT : SAVE_RECEIPT_TEXT)[receipt.state];
 }
 
 // The value cell of the Storage row among the decision-view rows rendered under a node, or null.
@@ -919,13 +1780,17 @@ function cancelAllSaveReceipts() {
   }
 }
 
-// The receipts of the analyses a surface now shows as cards: each card asks for its own.
+// The receipts of the analyses a surface now shows as cards: each card asks for its own, and the
+// comparison table's cell for the same run shows the same answer without asking again.
 function watchSaveReceipts(surface, payloads) {
   cancelSaveReceipts(surface);
   for (const card of surface.querySelectorAll(".timeframe-card")) {
     const payload = payloads.find((item) => item.run_id && item.run_id === card.dataset.runId);
     if (payload) {
-      watchSaveReceipt(surface, payload.run_id, payload, card);
+      const compared = [...surface.querySelectorAll("[data-compare-run]")].filter(
+        (cell) => cell.getAttribute("data-compare-run") === payload.run_id,
+      );
+      watchSaveReceipt(surface, payload.run_id, payload, card, compared);
     }
   }
 }
@@ -934,11 +1799,12 @@ function watchSaveReceipts(surface, payloads) {
 // Storage row. Bounded: one request, and while the backend says PENDING one further try per entry
 // of SAVE_RECEIPT_RETRY_DELAYS_MS. Each try schedules at most the next; nothing polls. Without a
 // Storage row nothing is asked: a run reopened from history has no decision view, so no such row.
-function watchSaveReceipt(surface, place, payload, container) {
+// `compared` are further cells that show this analysis's receipt, each in its own language.
+function watchSaveReceipt(surface, place, payload, container, compared = []) {
   // Whatever this place showed before is replaced: its watch ends.
   cancelSaveReceipts(surface, place);
-  const cell = payload.run_id ? storageValueCell(container) : null;
-  if (!cell) {
+  const storageCell = payload.run_id ? storageValueCell(container) : null;
+  if (!storageCell) {
     return;
   }
   const watch = { timer: null, stopped: false };
@@ -958,13 +1824,14 @@ function watchSaveReceipt(surface, place, payload, container) {
     if (watch.stopped) {
       return;
     }
-    const language = cell.getAttribute("data-save-receipt");
-    const text = saveReceiptText(receipt, payload.run_id, payload, language);
-    if (text !== null) {
+    const known = saveReceiptText(receipt, payload.run_id, payload) !== null;
+    for (const cell of known ? [storageCell, ...compared] : []) {
+      const language = cell.getAttribute("data-save-receipt");
+      const text = saveReceiptText(receipt, payload.run_id, payload, language);
       cell.textContent = text;
     }
     const delay = SAVE_RECEIPT_RETRY_DELAYS_MS[attempt];
-    if (text === null || receipt.state !== "PENDING" || delay === undefined) {
+    if (!known || receipt.state !== "PENDING" || delay === undefined) {
       saveReceiptWatches.get(surface).delete(place);
       return;
     }
@@ -1063,7 +1930,7 @@ function overviewCard(payload) {
 
 function loadingCard(timeframe) {
   const node = document.createElement("article");
-  node.className = "result-card timeframe-card loading-card";
+  node.className = "result-card timeframe-card loading-card note-frame";
   node.dataset.timeframeCard = timeframe;
   node.innerHTML = `
     <header><h2>${timeframe}</h2><span class="badge">Loading</span></header>
@@ -1075,7 +1942,7 @@ function loadingCard(timeframe) {
 
 function errorCard(timeframe, error) {
   const node = document.createElement("article");
-  node.className = "result-card timeframe-card error-card";
+  node.className = "result-card timeframe-card error-card note-frame";
   node.dataset.timeframeCard = timeframe;
   const header = document.createElement("header");
   const heading = document.createElement("h2");
@@ -1174,7 +2041,7 @@ function horizonCard(payload) {
   const heatBand = getScoreHeatBand(display.total_score);
   const servedReference = payload.decision_brief?.probability_type === "DESCRIPTIVE_REFERENCE_6BAR_INSIDE_BAND_FREQUENCY";
 
-  node.className = `result-card timeframe-card horizon-card ${
+  node.className = `result-card timeframe-card horizon-card note-frame ${
     role.tactical ? "tactical-horizon-card" : "regime-horizon-card"
   }`;
   node.dataset.timeframeCard = timeframe;
@@ -1208,10 +2075,12 @@ function horizonCard(payload) {
   const headingGroup = document.createElement("div");
   if (!screen) headingGroup.append(textBlock("p", displayRole(role.role), "matrix-role"));
   headingGroup.append(textBlock("h2", timeframe));
-  headingGroup.append(textBlock("p", payload.normalized_symbol || payload.symbol, "muted"));
+  const coinName = textBlock("p", payload.normalized_symbol || payload.symbol, "muted");
+  coinName.setAttribute("data-keep-text", "");
+  headingGroup.append(coinName);
   const detailButton = document.createElement("button");
   detailButton.type = "button";
-  detailButton.className = "detail-button";
+  detailButton.className = "detail-button ghost";
   detailButton.textContent = "Chi tiết";
   header.append(headingGroup, detailButton);
   node.append(header);
@@ -1395,7 +2264,7 @@ function batchFailureMessage(status, payload) {
 
 function renderBatchFailure(target, message) {
   const node = document.createElement("article");
-  node.className = "result-card error-card";
+  node.className = "result-card error-card note-frame";
   node.textContent = message;
   target.replaceChildren(node);
 }
@@ -1410,7 +2279,7 @@ function renderResults(target, payloads, errors = [], items) {
         if (payload) target.append(overviewCard(payload));
       } else if (item.status === "ERROR") {
         const node = document.createElement("article");
-        node.className = "result-card";
+        node.className = "result-card note-frame";
         node.textContent = batchErrorMessage(item);
         target.append(node);
       }
@@ -1422,10 +2291,121 @@ function renderResults(target, payloads, errors = [], items) {
   }
   for (const item of errors) {
     const node = document.createElement("article");
-    node.className = "result-card";
+    node.className = "result-card note-frame";
     node.textContent = batchErrorMessage(item);
     target.append(node);
   }
+}
+
+// The cells of a comparison row after the coin, in the order of the template's heads.
+const COMPARISON_CELLS = [
+  "compare-data",
+  "compare-loss",
+  "compare-check",
+  "compare-saved",
+  "compare-open",
+];
+
+// Several coins of one batch, one row each, in the order they were entered: never sorted, never
+// ranked, and no colour or sign that depends on a figure. The heads and the note are index.html's
+// (the template); what stands in a cell is the backend's, as the coin's card shows it. Null when
+// there is nothing to compare: fewer than two coins, or an answer without its items.
+function comparisonTable(items, payloads) {
+  const template = document.querySelector("#compareTemplate")?.content?.firstElementChild;
+  if (!Array.isArray(items) || items.length < 2 || !Array.isArray(payloads) || !template) {
+    return null;
+  }
+  const block = template.cloneNode(true);
+  const heads = [...block.querySelectorAll("th")].map((head) => head.textContent.trim());
+  // As for the cards: an analysis is shown under its own run id and no other.
+  const payloadsByRunId = new Map(payloads.map((payload) => [payload.run_id, payload]));
+  const body = block.querySelector("tbody");
+  let figures = 0;
+  for (const item of items) {
+    const payload =
+      item.status === "OK" && item.run_id ? payloadsByRunId.get(item.run_id) : undefined;
+    const row = payload ? comparisonRow(payload, heads) : comparisonRowWithout(item, heads);
+    if (row.querySelector(".loss-figure")) figures += 1;
+    body.append(row);
+  }
+  block.querySelector("caption").textContent = `${items.length} coin bạn vừa xem`;
+  // What the loss figure means is said when a figure is shown, and only then.
+  if (!figures) block.querySelector("[data-loss-note]").remove();
+  return block;
+}
+
+function comparisonCell(label, className, content = ["–"], tagName = "td") {
+  const cell = document.createElement(tagName);
+  cell.setAttribute("data-label", label);
+  if (className) cell.className = className;
+  cell.append(...content);
+  return cell;
+}
+
+function comparisonCoin(name, label) {
+  const cell = comparisonCell(label, "compare-coin", [backendText(name) || "–"], "th");
+  cell.setAttribute("scope", "row");
+  cell.setAttribute("data-keep-text", "");
+  return cell;
+}
+
+// An item without an analysis to show: the coin as it was entered, and what the batch said of it.
+function comparisonRowWithout(item, heads) {
+  const row = document.createElement("tr");
+  row.className = "compare-row";
+  row.append(comparisonCoin(item.symbol, heads[0]));
+  if (item.status === "ERROR") {
+    row.classList.add("compare-row-error");
+    const message = comparisonCell(heads[1], "", [batchErrorMessage(item)]);
+    message.setAttribute("colspan", String(heads.length - 1));
+    row.append(message);
+    return row;
+  }
+  row.append(...COMPARISON_CELLS.map((name, at) => comparisonCell(heads[at + 1], name)));
+  return row;
+}
+
+function comparisonRow(payload, heads) {
+  const screen = payload.first_screen && firstScreenOf(payload);
+  const row = document.createElement("tr");
+  row.className = "compare-row";
+  const open = textBlock("button", "Chi tiết", "detail-button ghost");
+  open.type = "button";
+  open.addEventListener("click", () => openDetail(payload));
+  let saved;
+  const contents = [["Xem Chi tiết."], undefined, undefined, undefined, [open]];
+  if (screen) {
+    const { data, no_trade: trade } = screen;
+    const checks = trade
+      ? [
+          textBlock("strong", trade.headline),
+          ...trade.reason_lines.map((line) => textBlock("p", line)),
+        ]
+      : gateFramingBlocks(gateViewOf(payload));
+    saved = cardStorageRow(payload);
+    contents[0] = [textBlock("strong", data.word), ` ${data.text}`];
+    contents[1] = comparisonLoss(payload);
+    contents[2] = checks.length ? checks : undefined;
+    contents[3] = [saved[1]];
+  }
+  const cells = COMPARISON_CELLS.map((name, at) =>
+    comparisonCell(heads[at + 1], name, contents[at]),
+  );
+  if (saved) {
+    // The card asks for this analysis's save receipt; its answer is written here as well.
+    cells[3].setAttribute("data-save-receipt", "vi-table");
+    cells[3].setAttribute("data-compare-run", payload.run_id);
+  }
+  row.append(comparisonCoin(payload.normalized_symbol || payload.symbol, heads[0]), ...cells);
+  return row;
+}
+
+function comparisonLoss(payload) {
+  const risk = payload.risk_line;
+  if (!risk) return payload.timeframes?.primary === "4H" ? ["–"] : ["Chỉ có ở khung 4 giờ (4H)."];
+  return risk.status === "AVAILABLE"
+    ? [textBlock("strong", risk.display.figure, "loss-figure")]
+    : [risk.display.line];
 }
 
 function replaceTimeframeCard(target, timeframe, node, groupKey) {
@@ -1578,7 +2558,8 @@ function recentEmptyMessage(totalCount, sourceNote) {
     : `No recent analyses match the selected filters.${sourceNote}`;
 }
 
-function setRecentFilterOptions(select, values, allLabel) {
+// `names`: the values are coin names, which are never translated.
+function setRecentFilterOptions(select, values, allLabel, names = false) {
   const selected = select.value;
   select.replaceChildren();
   const all = document.createElement("option");
@@ -1589,6 +2570,7 @@ function setRecentFilterOptions(select, values, allLabel) {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = value;
+    if (names) option.setAttribute("data-keep-text", "");
     select.append(option);
   }
   select.value = values.includes(selected) ? selected : "";
@@ -1599,6 +2581,7 @@ function populateRecentFilters(runs) {
     document.querySelector("#recentSymbolFilter"),
     uniqueRecentValues(runs, "symbol"),
     "All symbols",
+    true,
   );
   setRecentFilterOptions(
     document.querySelector("#recentTimeframeFilter"),
@@ -1639,6 +2622,7 @@ function renderRecentRuns(runs, source) {
     const time = document.createElement("time");
     row.className = "recent-row";
     symbol.textContent = run.symbol || "Symbol unavailable";
+    if (run.symbol) symbol.setAttribute("data-keep-text", "");
     mode.textContent = run.analysis_mode || "Mode unavailable";
     if (run.primary_timeframe != null) {
       timeframe.textContent = run.primary_timeframe;
@@ -1709,16 +2693,16 @@ function renderDetailUnavailable(payload) {
   const message = document.createElement("p");
   message.className = "muted";
   message.textContent = "Detail Analysis is unavailable for this result.";
-  detailPanel.replaceChildren(
-    section("Detail Analysis", [
-      keyValueTable([
-        ["Symbol", payload?.normalized_symbol],
-        ["Run ID", payload?.run_id],
-        ["Status", "Unavailable"],
-      ]),
-      message,
+  const unavailable = section("Detail Analysis", [
+    keyValueTable([
+      ["Symbol", payload?.normalized_symbol],
+      ["Run ID", payload?.run_id],
+      ["Status", "Unavailable"],
     ]),
-  );
+    message,
+  ]);
+  unavailable.classList.add("note-frame");
+  detailPanel.replaceChildren(unavailable);
   detailPanel.classList.remove("hidden");
   detailPanel.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -1816,7 +2800,7 @@ function downloadPayloadJson(payload) {
 function downloadJsonButton(payload) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "download-json-button";
+  button.className = "download-json-button ghost";
   button.textContent = "Download JSON";
   button.addEventListener("click", () => downloadPayloadJson(payload));
   return button;
@@ -2519,7 +3503,15 @@ function fillFirstCard(node, payload, screen, role, heatBand) {
 function firstDetailSections(payload, screen) {
   const symbol = payload.normalized_symbol || payload.symbol;
   const timeframe = payload.timeframes?.primary || payload.decision_view.time?.timeframe;
-  const top = section(`${symbol} · ${timeframe}`, [firstScreenBlock(payload, screen)]);
+  // What a served analysis's percentages are is said here too, not only inside the closed fold.
+  const reference =
+    payload.reference_state?.status === "SERVED"
+      ? renderReferenceDisplay(payload.reference_state.display)
+      : null;
+  const top = section(`${symbol} · ${timeframe}`, [
+    firstScreenBlock(payload, screen),
+    ...(reference ? [reference] : []),
+  ]);
   const old = screen.old_chances;
   if (!old) return [top];
   const chances = section(old.title, [
@@ -2563,6 +3555,21 @@ function renderRiskLine(riskLine, first = false) {
   loss.className = "first-loss";
   loss.append(textBlock("strong", display.title), ...lines);
   return loss;
+}
+
+// The detail panel opens on its plain sections (`lead`): the first screen, or a reopened run's own
+// block. Every other section goes behind one closed fold, the same sections in the same order. A
+// panel that has neither is left as it is: it never opens on a closed fold alone.
+function foldTechnicalSections(lead) {
+  if (!lead.length) return;
+  for (const item of lead) item.classList.add("note-frame");
+  const fold = document.createElement("details");
+  fold.className = "technical-details";
+  fold.append(
+    textBlock("summary", "Thông tin khác (kỹ thuật)"),
+    ...[...detailPanel.children].filter((item) => !lead.includes(item)),
+  );
+  detailPanel.append(fold);
 }
 
 function renderStructuredDetail(payload, detailView) {
@@ -2614,9 +3621,10 @@ function renderStructuredDetail(payload, detailView) {
   const checksSection = renderDecisionSynthesis(payload.decision_synthesis, payload);
   const screen = payload.first_screen && firstScreenOf(payload);
   const riskSection = !screen && payload.risk_line ? renderRiskLine(payload.risk_line) : null;
+  const firstSections = screen ? firstDetailSections(payload, screen) : [];
 
   detailPanel.replaceChildren(
-    ...(screen ? firstDetailSections(payload, screen) : []),
+    ...firstSections,
     ...(decisionSection ? [decisionSection] : []),
     ...(savedSection ? [savedSection] : []),
     ...(checksSection ? [checksSection] : []),
@@ -2744,6 +3752,7 @@ function renderStructuredDetail(payload, detailView) {
     ]),
     section("Debug / Raw JSON", [rawJson]),
   );
+  foldTechnicalSections(savedSection ? [savedSection] : firstSections);
   detailPanel.classList.remove("hidden");
   if (decisionSection) {
     // A live analysis is shown: its Storage row is among the decision view's rows. (A reopened
@@ -2760,6 +3769,7 @@ async function restoreSession() {
   loginPanel.classList.add("hidden");
   clearOperatorData();
   workspace.classList.remove("hidden");
+  decor.setMode("work");
   document.querySelector("#logoutButton").classList.remove("hidden");
   sessionStatus.textContent = "Ready";
   updateRefreshButton();
@@ -2779,6 +3789,7 @@ document.querySelector("#loginForm").addEventListener("submit", async (event) =>
     loginPanel.classList.add("hidden");
     clearOperatorData();
     workspace.classList.remove("hidden");
+    decor.setMode("work");
     document.querySelector("#logoutButton").classList.remove("hidden");
     sessionStatus.textContent = "Ready";
     updateRefreshButton();
@@ -2812,6 +3823,7 @@ function clearOperatorData() {
 function resetToLoggedOut() {
   loginPanel.classList.remove("hidden");
   workspace.classList.add("hidden");
+  decor.setMode("login");
   document.querySelector("#logoutButton").classList.add("hidden");
   sessionStatus.textContent = "Locked";
   loginStatus.textContent = "";
@@ -2822,7 +3834,7 @@ function resetToLoggedOut() {
   lastRefreshed.textContent = "last refreshed: never";
   updatePersistenceStatus("UNKNOWN");
   updateDevModeUx({ enabled: false, configured: false });
-  showPanel("single");
+  showPanel("batch");
   updateRefreshButton();
 }
 
@@ -2855,6 +3867,100 @@ document.querySelector("#singleForm").addEventListener("submit", async (event) =
   await runSingleAnalysis(new FormData(event.currentTarget));
 });
 
+// The coins the next batch analyses, as chips a person can take away or add to. A pasted Radar
+// message and the page's address only fill this list; nothing here asks for an analysis. It is
+// mirrored in the form's `symbols` field, one per line, which is all the form sends.
+const maxBatchCoins = 5;
+let batchCoins = [];
+
+// The coins written as STRK/USDT or STRK-USDT in a text, in upper case, in order, each once. A name
+// is 1 to 12 letters A-Z and digits, and never a piece of a longer word. (No look-behind in the
+// expression: an older phone would refuse the whole script for one.)
+function coinsFromRadarText(text) {
+  const pairs =
+    /(?:^|[^\p{L}\p{M}\p{N}_-])-*([A-Za-z0-9]{1,12})[/-][Uu][Ss][Dd][Tt](?![\p{L}\p{M}\p{N}_])/gu;
+  const found = [...String(text ?? "").matchAll(pairs)].map((pair) => pair[1].toUpperCase());
+  return [...new Set(found)];
+}
+
+// Coins given as bare names, in the page's address or in the add field: separated by commas, spaces
+// or +, with or without /USDT. Anything that is not a coin name is left out.
+function coinsFromNames(text) {
+  const names = String(text ?? "")
+    .split(/[\s,+]+/)
+    .map((name) => name.replace(/\/USDT$/i, ""))
+    .filter((name) => /^[A-Za-z0-9]{1,12}$/.test(name));
+  return [...new Set(names.map((name) => name.toUpperCase()))];
+}
+
+function coinsFromAddress(search) {
+  return coinsFromNames(new URLSearchParams(search || "").get("coins")).slice(0, maxBatchCoins);
+}
+
+function radarStatusText(text, coins) {
+  if (!String(text ?? "").trim()) return "";
+  if (!coins.length) return "Không thấy coin nào trong tin này. App tìm chữ dạng STRK/USDT.";
+  return coins.length > maxBatchCoins
+    ? `Tin có ${coins.length} coin. App chỉ lấy ${maxBatchCoins} coin đầu.`
+    : `App tìm thấy ${coins.length} coin (nhiều nhất ${maxBatchCoins}).`;
+}
+
+function coinChip(coin) {
+  const chip = document.createElement("li");
+  chip.className = "coin-chip";
+  chip.setAttribute("data-keep-text", "");
+  const remove = textBlock("button", "×", "coin-remove");
+  remove.type = "button";
+  remove.setAttribute("aria-label", `Bỏ ${coin}`);
+  remove.addEventListener("click", () => removeBatchCoin(coin));
+  chip.append(textBlock("span", coin), remove);
+  return chip;
+}
+
+function setBatchCoins(coins, note = "") {
+  batchCoins = coins.slice(0, maxBatchCoins);
+  const full = batchCoins.length === maxBatchCoins;
+  document.querySelector("#coinChips").replaceChildren(...batchCoins.map(coinChip));
+  document.querySelector("#coinInput").disabled = full;
+  document.querySelector("#coinAddButton").disabled = full;
+  document.querySelector("#coinNote").textContent = full ? `Đã đủ ${maxBatchCoins} coin.` : note;
+  document.querySelector("#batchSymbols").value = batchCoins.join("\n");
+  const submit = document.querySelector("#batchSubmit");
+  submit.disabled = !batchCoins.length;
+  submit.textContent = batchCoins.length ? `Phân tích ${batchCoins.length} coin` : "Phân tích";
+}
+
+function removeBatchCoin(coin) {
+  const at = batchCoins.indexOf(coin);
+  setBatchCoins(batchCoins.filter((name) => name !== coin));
+  // The button that was pressed is gone: a keyboard goes on from the next one, or from the list.
+  const chips = document.querySelector("#coinChips");
+  const left = chips.querySelectorAll(".coin-remove");
+  (left[Math.min(at, left.length - 1)] || chips).focus();
+}
+
+document.querySelector("#radarText").addEventListener("input", (event) => {
+  const text = event.currentTarget.value;
+  const coins = coinsFromRadarText(text);
+  document.querySelector("#radarStatus").textContent = radarStatusText(text, coins);
+  if (coins.length) setBatchCoins(coins);
+});
+
+// The add field is a form of its own, so Enter (a phone's Go key too) adds the coin and can never
+// send the batch.
+document.querySelector("#coinForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const field = document.querySelector("#coinInput");
+  if (!field.value.trim()) return;
+  const coins = coinsFromNames(field.value);
+  if (!coins.length) {
+    setBatchCoins(batchCoins, "Tên coin chỉ gồm chữ không dấu và số, ví dụ STRK.");
+    return;
+  }
+  field.value = "";
+  setBatchCoins([...new Set([...batchCoins, ...coins])]);
+});
+
 function batchRequestFromForm(form) {
   const symbols = String(form.get("symbols"))
     .split(/\s+/)
@@ -2868,6 +3974,23 @@ function batchRequestFromForm(form) {
   };
 }
 
+// On a phone a batch's progress and its answer stand below the paste box, out of sight: what is new
+// is brought up under the header. On a computer, where it stands beside the box, nothing moves as
+// long as it begins in the upper half of the window; begun lower, it would show too little.
+function bringIntoView(selector) {
+  const element = document.querySelector(selector);
+  if (typeof element.getBoundingClientRect !== "function") return;
+  const { top } = element.getBoundingClientRect();
+  const header = document.querySelector(".topbar").getBoundingClientRect();
+  const tabs = document.querySelector(".tabs").getBoundingClientRect();
+  // The tab bar stands at the bottom on a phone, and in the header on a computer.
+  const phone = tabs.top >= header.bottom;
+  const low = phone ? header.bottom + 60 : (header.bottom + window.innerHeight) / 2;
+  if (top >= header.bottom && top < low) return;
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  element.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+}
+
 async function runBatchAnalysis(batchRequest) {
   hideDetail();
   const target = document.querySelector("#batchResult");
@@ -2875,9 +3998,11 @@ async function runBatchAnalysis(batchRequest) {
   cancelSaveReceipts(target);
   if (!Array.isArray(batchRequest?.symbols) || batchRequest.symbols.length === 0) {
     renderBatchFailure(target, "Enter at least one symbol to run batch analysis.");
+    bringIntoView("#batchResult");
     return;
   }
   setLoading("#batchLoading", true);
+  bringIntoView("#batchLoading");
   setAnalysisActive(true);
   try {
     lastBatchRequest = batchRequest;
@@ -2891,6 +4016,8 @@ async function runBatchAnalysis(batchRequest) {
       body: JSON.stringify({ requests }),
     });
     renderResults(target, payload.results, payload.errors, payload.items);
+    const comparison = comparisonTable(payload.items, payload.results);
+    if (comparison) target.insertBefore(comparison, target.firstElementChild);
     watchSaveReceipts(target, payload.results);
     // Each result carries storage's status from when its own analysis began, in the order they
     // ran. The last one is the latest report, and the badge is storage's status when last asked.
@@ -2902,6 +4029,7 @@ async function runBatchAnalysis(batchRequest) {
   } finally {
     setAnalysisActive(false);
     setLoading("#batchLoading", false);
+    bringIntoView("#batchResult");
   }
 }
 
@@ -3010,7 +4138,7 @@ function appendWatchlistAnalysis(row, run) {
   if (run.detail_available === true) {
     const openLatest = document.createElement("button");
     openLatest.type = "button";
-    openLatest.className = "watchlist-open-latest";
+    openLatest.className = "watchlist-open-latest ghost";
     openLatest.textContent = "Open latest analysis";
     openLatest.addEventListener("click", () => openDetail(run));
     context.append(openLatest);
@@ -3041,10 +4169,11 @@ function renderWatchlist(symbols, status, runs = null) {
     symbolButton.type = "button";
     symbolButton.className = "watchlist-symbol";
     symbolButton.textContent = symbol;
+    symbolButton.setAttribute("data-keep-text", "");
     symbolButton.addEventListener("click", () => openWatchlistSymbol(symbol));
     const removeButton = document.createElement("button");
     removeButton.type = "button";
-    removeButton.className = "watchlist-remove";
+    removeButton.className = "watchlist-remove ghost";
     removeButton.textContent = "Remove";
     removeButton.addEventListener("click", () => removeWatchlistSymbol(symbol));
     row.append(symbolButton, removeButton);
@@ -3263,6 +4392,7 @@ async function loadDebugRuns() {
     for (const run of runs.runs) {
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "ghost";
       button.textContent = `Export ${run.run_id}`;
       button.addEventListener("click", async () => {
         await exportDebugRun(run, target);
@@ -3281,6 +4411,399 @@ async function loadDebugRuns() {
 document.querySelector("#devForm").addEventListener("submit", handleDevFormSubmit);
 document.querySelector("#loadRuns").addEventListener("click", loadDebugRuns);
 
+// DECOR-BEGIN
+// Trang trí: mưa mã, mưa tiền, đường chân trời bằng nến, núi vàng ở màn hình đăng nhập.
+// Không đọc dữ liệu của app và không bao giờ phản ứng với kết quả của coin nào.
+function createDecor(canvas) {
+  const ctx = canvas && canvas.getContext ? canvas.getContext("2d") : null;
+  const idle = { setMode() {}, setOn() {}, burst() {} };
+  if (!ctx) return idle;
+
+  const TAU = Math.PI * 2;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  let W = 0, H = 0, D = 1, mode = "login", on = true, raf = 0, last = 0;
+  let front = null, items = [], sparks = [], code = null, codeCols = [], codeClock = 0, skyline = null, hoard = null;
+
+  function sheet(w, h, draw) {
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w));
+    c.height = Math.max(1, Math.round(h));
+    draw(c.getContext("2d"), c.width, c.height);
+    return c;
+  }
+
+  function coinFace(marks) {
+    return sheet(256, 256, (g) => {
+      g.translate(128, 128);
+      const face = g.createRadialGradient(-46, -54, 8, 0, 0, 126);
+      face.addColorStop(0, "#fffbe6");
+      face.addColorStop(0.32, "#fbdc83");
+      face.addColorStop(0.72, "#dca437");
+      face.addColorStop(1, "#8e5f12");
+      g.fillStyle = "#65430a";
+      g.beginPath(); g.arc(0, 0, 126, 0, TAU); g.fill();
+      g.fillStyle = face;
+      g.beginPath(); g.arc(0, 0, 121, 0, TAU); g.fill();
+      g.fillStyle = "rgba(101,67,10,.55)";
+      for (let i = 0; i < 52; i += 1) {
+        g.beginPath();
+        g.arc(Math.cos((i / 52) * TAU) * 110, Math.sin((i / 52) * TAU) * 110, 3.1, 0, TAU);
+        g.fill();
+      }
+      g.lineWidth = 5; g.strokeStyle = "rgba(101,67,10,.85)";
+      g.beginPath(); g.arc(0, 0, 99, 0, TAU); g.stroke();
+      g.lineWidth = 2; g.strokeStyle = "rgba(255,251,230,.85)";
+      g.beginPath(); g.arc(-1.5, -1.5, 96, 0, TAU); g.stroke();
+      g.globalCompositeOperation = "destination-out";
+      g.fillRect(-27, -27, 54, 54);
+      g.globalCompositeOperation = "source-over";
+      g.lineWidth = 8; g.strokeStyle = "#8a5c12"; g.strokeRect(-30, -30, 60, 60);
+      g.lineWidth = 2; g.strokeStyle = "rgba(255,251,230,.9)"; g.strokeRect(-35, -35, 70, 70);
+      if (marks) {
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.font = "700 46px ui-serif, Georgia, 'Times New Roman', serif";
+        [["₿", 0, -65], ["Ξ", 66, 1], ["₮", 0, 68], ["₫", -66, 1]].forEach(([s, x, y]) => {
+          g.fillStyle = "rgba(255,251,230,.8)"; g.fillText(s, x - 1.5, y - 1.5);
+          g.fillStyle = "#5c3c08"; g.fillText(s, x, y);
+        });
+      } else {
+        [[-64, -14, 34], [64, -26, 40]].forEach(([x, y, h]) => {
+          g.strokeStyle = "#5c3c08"; g.lineWidth = 4;
+          g.beginPath(); g.moveTo(x, y - 12); g.lineTo(x, y + h + 12); g.stroke();
+          g.fillStyle = "#5c3c08"; g.fillRect(x - 9, y, 18, h);
+        });
+      }
+    });
+  }
+
+  const coinA = coinFace(true);
+  const coinB = coinFace(false);
+
+  const note = sheet(300, 136, (g, w, h) => {
+    const p = g.createLinearGradient(0, 0, w, h);
+    p.addColorStop(0, "#f0f8e4"); p.addColorStop(0.5, "#c0e2bd"); p.addColorStop(1, "#8cc19e");
+    g.fillStyle = p; g.fillRect(0, 0, w, h);
+    g.save(); g.translate(w / 2, h / 2);
+    g.strokeStyle = "rgba(20,84,62,.34)"; g.lineWidth = 1;
+    for (let i = 0; i < 26; i += 1) {
+      g.beginPath(); g.ellipse(0, 0, 92, 30, (i / 26) * Math.PI, 0, TAU); g.stroke();
+    }
+    g.restore();
+    g.fillStyle = p; g.fillRect(0, 0, w, 13); g.fillRect(0, h - 13, w, 13);
+    g.strokeStyle = "#1b5c45"; g.lineWidth = 4; g.strokeRect(8, 8, w - 16, h - 16);
+    g.lineWidth = 1.3; g.strokeRect(14, 14, w - 28, h - 28);
+    g.drawImage(coinA, w / 2 - 33, h / 2 - 33, 66, 66);
+    g.fillStyle = "#134a37"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = "700 34px ui-serif, Georgia, 'Times New Roman', serif";
+    g.fillText("68", 45, 42); g.fillText("68", w - 45, h - 41);
+    g.font = "700 20px ui-serif, Georgia, serif";
+    g.fillText("88", w - 40, 36); g.fillText("88", 40, h - 35);
+  });
+
+  const envelope = sheet(120, 172, (g, w, h) => {
+    const p = g.createLinearGradient(0, 0, w, h);
+    p.addColorStop(0, "#f2604b"); p.addColorStop(0.55, "#d32f20"); p.addColorStop(1, "#8f1711");
+    g.fillStyle = p; g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, 9); g.fill();
+    g.strokeStyle = "#f7cf6d"; g.lineWidth = 3;
+    g.beginPath(); g.roundRect(8, 8, w - 16, h - 16, 6); g.stroke();
+    g.beginPath(); g.moveTo(9, 40); g.quadraticCurveTo(w / 2, 82, w - 9, 40); g.stroke();
+    g.drawImage(coinA, w / 2 - 19, 42, 38, 38);
+    g.fillStyle = "#fbdc83"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = "700 32px ui-serif, Georgia, 'Times New Roman', serif"; g.fillText("LỘC", w / 2, 122);
+  });
+
+  const ingot = sheet(190, 112, (g) => {
+    const body = g.createLinearGradient(0, 20, 0, 108);
+    body.addColorStop(0, "#fff0b8"); body.addColorStop(0.4, "#f3c14f"); body.addColorStop(1, "#8a5a10");
+    g.fillStyle = "#6a450b"; g.beginPath(); g.ellipse(95, 44, 40, 28, 0, Math.PI, TAU); g.fill();
+    const dome = g.createRadialGradient(80, 26, 4, 95, 46, 46);
+    dome.addColorStop(0, "#fffbe6"); dome.addColorStop(0.5, "#f6cd62"); dome.addColorStop(1, "#b17a1d");
+    g.fillStyle = dome; g.beginPath(); g.ellipse(95, 46, 36, 26, 0, Math.PI, TAU); g.fill();
+    g.fillStyle = body; g.beginPath();
+    g.moveTo(4, 26); g.quadraticCurveTo(95, 74, 186, 26);
+    g.quadraticCurveTo(182, 74, 142, 104); g.lineTo(48, 104); g.quadraticCurveTo(8, 74, 4, 26);
+    g.fill();
+    g.strokeStyle = "rgba(255,251,230,.9)"; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(8, 29); g.quadraticCurveTo(95, 76, 182, 29); g.stroke();
+  });
+
+  const GLYPHS = "0101₿Ξ₮$₫%68888247";
+
+  function make(first) {
+    const p = Math.random();
+    const kind = p < 0.6 ? "coin" : p < 0.86 ? "note" : p < 0.95 ? "envelope" : "ingot";
+    const z = Math.pow(Math.random(), 1.5) * 0.9 + 0.42;
+    const small = W < 640 ? 0.72 : 1;
+    const base = kind === "coin" ? 25 : kind === "note" ? 40 : 34;
+    return {
+      kind, z, r: base * z * small, x: rnd(-20, W + 20), y: first ? rnd(-H * 0.2, H) : rnd(-160, -50),
+      vy: rnd(34, 62) * (0.5 + z * 0.8), a: rnd(0, TAU), va: rnd(0.9, 2.4) * (Math.random() < 0.5 ? -1 : 1),
+      t: rnd(-0.6, 0.6), vt: rnd(-0.35, 0.35), ph: rnd(0, TAU), sway: rnd(8, 30), back: Math.random() < 0.5,
+    };
+  }
+
+  function wanted() {
+    if (!on) return 0;
+    const area = Math.min(1.5, (W * H) / 1100000);
+    return Math.round((mode === "login" ? 46 : 24) * Math.max(0.42, area));
+  }
+
+  function drawCoin(g, r, a, back) {
+    const c = Math.cos(a), w = Math.max(0.05, Math.abs(c)), s = Math.sin(a);
+    const th = r * 0.17 * Math.abs(s) * (s * c < 0 ? -1 : 1);
+    g.fillStyle = "#7c520f";
+    g.beginPath(); g.ellipse(th, 0, r * w, r, 0, 0, TAU); g.fill();
+    g.fillStyle = "#a87420";
+    g.fillRect(Math.min(0, th), -r * 0.995, Math.abs(th), r * 1.99);
+    g.drawImage(c > 0 === back ? coinB : coinA, -r * w, -r, 2 * r * w, 2 * r);
+    if (w < 0.92) {
+      g.fillStyle = `rgba(48,30,2,${(0.46 * (1 - w)).toFixed(3)})`;
+      g.beginPath(); g.ellipse(0, 0, r * w, r, 0, 0, TAU); g.fill();
+    }
+  }
+
+  function drawNote(g, r, a, ph) {
+    const w = r * 2.7, h = r * 1.22, N = 30, turn = Math.cos(a * 0.55);
+    const sy = Math.sign(turn || 1) * Math.max(0.12, Math.abs(turn));
+    for (let i = 0; i < N; i += 1) {
+      const u = i / N, bend = Math.sin(ph + u * 3.6), slope = Math.cos(ph + u * 3.6);
+      const x = -w / 2 + u * w, y = bend * h * 0.2;
+      g.drawImage(note, (i * 300) / N, 0, 300 / N, 136, x, y - (h / 2) * sy, w / N + 0.8, h * sy || 1);
+      g.fillStyle = slope > 0 ? `rgba(255,255,255,${(slope * 0.16).toFixed(3)})` : `rgba(4,34,24,${(-slope * 0.38).toFixed(3)})`;
+      g.fillRect(x, y - (h / 2) * Math.abs(sy), w / N + 0.7, h * Math.abs(sy));
+    }
+  }
+
+  function drawItem(g, o) {
+    g.save();
+    g.translate(o.x + Math.sin(o.ph) * o.sway, o.y);
+    g.globalAlpha = Math.min(1, 0.3 + o.z * 0.62) * (mode === "login" ? 1 : 0.86);
+    if (o.kind === "coin") { g.rotate(o.t); drawCoin(g, o.r, o.a, o.back); }
+    else if (o.kind === "note") { g.rotate(o.t * 0.8 + Math.sin(o.ph) * 0.22); drawNote(g, o.r, o.a, o.ph * 1.7); }
+    else {
+      const pic = o.kind === "envelope" ? envelope : ingot;
+      const k = (o.r * 2) / Math.max(pic.width, pic.height), turn = o.kind === "envelope" ? Math.max(0.16, Math.abs(Math.cos(o.a * 0.6))) : 1;
+      g.rotate(o.t + Math.sin(o.ph) * 0.18);
+      g.drawImage(pic, (-pic.width * k * turn) / 2, (-pic.height * k) / 2, pic.width * k * turn, pic.height * k);
+    }
+    g.restore();
+  }
+
+  function buildSkyline() {
+    let seed = 20261;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const h = Math.min(420, H * 0.5);
+    return sheet(W * D, h * D, (g) => {
+      g.scale(D, D);
+      const glow = g.createRadialGradient(W / 2, h * 1.12, 10, W / 2, h * 1.12, Math.max(W * 0.62, 420));
+      glow.addColorStop(0, "rgba(245,190,80,.34)"); glow.addColorStop(1, "rgba(245,190,80,0)");
+      g.fillStyle = glow; g.fillRect(0, 0, W, h);
+      const step = W < 640 ? 13 : 18;
+      let level = 0.42;
+      for (let x = 4; x < W; x += step) {
+        const open = level;
+        level = Math.min(0.78, Math.max(0.2, level + (rand() - 0.5) * 0.26));
+        const top = h * (1 - Math.max(open, level)), bottom = h * (1 - Math.min(open, level)) + 5;
+        const gold = rand() < 0.5;
+        g.strokeStyle = gold ? "rgba(250,208,112,.6)" : "rgba(70,224,164,.5)";
+        g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(x + step * 0.3, top - rand() * 30); g.lineTo(x + step * 0.3, bottom + rand() * 26); g.stroke();
+        g.fillStyle = gold ? "rgba(244,196,92,.72)" : "rgba(35,150,108,.72)";
+        g.fillRect(x, top, step * 0.6, bottom - top);
+        const wall = g.createLinearGradient(0, bottom, 0, h);
+        wall.addColorStop(0, gold ? "rgba(244,196,92,.2)" : "rgba(53,230,164,.15)"); wall.addColorStop(1, "rgba(3,20,15,0)");
+        g.fillStyle = wall; g.fillRect(x, bottom, step * 0.6, h - bottom);
+      }
+      const fade = g.createLinearGradient(0, 0, 0, h);
+      fade.addColorStop(0, "rgba(0,0,0,0)"); fade.addColorStop(0.5, "rgba(0,0,0,1)");
+      g.globalCompositeOperation = "destination-in"; g.fillStyle = fade; g.fillRect(0, 0, W, h);
+    });
+  }
+
+  function buildHoard() {
+    const wide = W < 640 ? W * 0.5 : Math.min(470, W * 0.36), high = W < 640 ? 118 : 215;
+    return sheet(W * D, (high + 60) * D, (g) => {
+      g.scale(D, D);
+      [0, 1].forEach((side) => {
+        const pile = [];
+        const count = W < 640 ? 90 : 210;
+        for (let i = 0; i < count; i += 1) {
+          const u = Math.pow(Math.random(), 1.35);
+          const roof = high * Math.pow(1 - u, 1.45);
+          pile.push({ x: u * wide * 1.08, y: high + 52 - Math.random() * roof, r: rnd(13, 23) * (W < 640 ? 0.8 : 1) });
+        }
+        pile.sort((p, q) => p.y - q.y).forEach((p, i) => {
+          g.save();
+          g.translate(side ? W - p.x + 8 : p.x - 8, p.y);
+          if (i % 37 === 20) { g.rotate(rnd(-0.3, 0.3)); g.drawImage(ingot, -34, -24, 68, 40); }
+          else { g.rotate(Math.PI / 2 + rnd(-0.45, 0.45)); drawCoin(g, p.r, rnd(0.55, 1.18), i % 3 === 0); }
+          g.restore();
+        });
+      });
+    });
+  }
+
+  function stepCode() {
+    const g = code.getContext("2d");
+    g.globalCompositeOperation = "destination-out";
+    g.fillStyle = "rgba(0,0,0,.1)"; g.fillRect(0, 0, code.width, code.height);
+    g.globalCompositeOperation = "source-over";
+    g.font = "600 13px ui-monospace, Menlo, Consolas, monospace"; g.textAlign = "center";
+    codeCols.forEach((c) => {
+      const ch = GLYPHS[(Math.random() * GLYPHS.length) | 0];
+      g.fillStyle = c.gold ? "rgba(250,214,130,.95)" : "rgba(70,236,172,.85)";
+      g.fillText(ch, c.x, c.y);
+      c.y += 17;
+      if (c.y > code.height + 40) { c.y = rnd(-240, 0); c.gold = Math.random() < 0.16; }
+    });
+  }
+
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    D = Math.min(window.devicePixelRatio || 1, W < 640 ? 2 : 1.6);
+    canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
+    sparks = [];
+    code = sheet(W, H, () => {});
+    codeCols = [];
+    for (let x = 11; x < W; x += W < 640 ? 26 : 32) codeCols.push({ x, y: rnd(-H, H), gold: Math.random() < 0.16 });
+    for (let i = 0; i < 26; i += 1) stepCode();
+    skyline = buildSkyline(); hoard = buildHoard();
+    items = Array.from({ length: wanted() }, () => make(true));
+    paint();
+  }
+
+  function paint() {
+    ctx.setTransform(D, 0, 0, D, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalAlpha = mode === "login" ? 0.42 : 0.24;
+    ctx.drawImage(code, 0, 0);
+    ctx.globalAlpha = mode === "login" ? 0.95 : 0.6;
+    ctx.drawImage(skyline, 0, H - skyline.height / D, W, skyline.height / D);
+    ctx.globalAlpha = 1;
+    const far = items.filter((o) => o.z < 0.8), near = items.filter((o) => o.z >= 0.8);
+    far.forEach((o) => drawItem(ctx, o));
+    if (on && (mode === "login" || W >= 1180)) {
+      ctx.globalAlpha = mode === "login" ? 1 : 0.72;
+      ctx.drawImage(hoard, 0, H - hoard.height / D + 6, W, hoard.height / D);
+      ctx.globalAlpha = 1;
+    }
+    near.forEach((o) => drawItem(ctx, o));
+    paintFront();
+  }
+
+  // Tiền tung khi bấm đồng xu: một lớp riêng ở phía trước, chỉ tồn tại trong lúc tung.
+  function paintFront() {
+    if (!sparks.length) { if (front) { front.remove(); front = null; } return; }
+    if (!front) {
+      front = document.createElement("canvas");
+      front.className = "decor-front";
+      front.setAttribute("aria-hidden", "true");
+      front.width = canvas.width; front.height = canvas.height;
+      document.body.append(front);
+    }
+    const g = front.getContext("2d");
+    g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
+    sparks.forEach((o) => drawItem(g, o));
+  }
+
+  function step(dt) {
+    codeClock += dt;
+    if (codeClock > 0.11) { codeClock = 0; stepCode(); }
+    const want = wanted();
+    while (items.length < want) items.push(make(false));
+    items.forEach((o) => {
+      o.y += o.vy * dt; o.a += o.va * dt; o.t += o.vt * dt; o.ph += dt * 1.15;
+      if (o.y > H + 90) Object.assign(o, make(false));
+    });
+    if (items.length > want) items.length = want;
+    sparks = sparks.filter((o) => {
+      o.vy += 820 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.a += o.va * dt; o.t += o.vt * dt;
+      return o.y < H + 60;
+    });
+  }
+
+  function frame(t) {
+    raf = window.requestAnimationFrame(frame);
+    if (t - last < 32) return;
+    const dt = Math.min(0.06, (t - last) / 1000 || 0.033);
+    last = t; step(dt); paint();
+  }
+
+  function run() {
+    window.cancelAnimationFrame(raf); raf = 0;
+    if (document.hidden) return;
+    if (calm.matches || (!on && !sparks.length)) { if (items.length !== wanted()) items = Array.from({ length: wanted() }, () => make(true)); paint(); return; }
+    raf = window.requestAnimationFrame(frame);
+  }
+
+  let timer = 0;
+  window.addEventListener("resize", () => { window.clearTimeout(timer); timer = window.setTimeout(() => { resize(); run(); }, 160); });
+  document.addEventListener("visibilitychange", run);
+  calm.addEventListener?.("change", run);
+  resize(); run();
+
+  return {
+    setMode(next) { mode = next === "login" ? "login" : "work"; if (items.length > wanted()) items.length = wanted(); paint(); run(); },
+    setOn(next) { on = Boolean(next); run(); },
+    burst(x, y) {
+      if (calm.matches || !on) return;
+      if (sparks.length > 90) return;
+      for (let i = 0; i < 34; i += 1) {
+        const o = make(true);
+        const up = rnd(-0.95, 0.95);
+        sparks.push(Object.assign(o, { kind: i % 5 === 0 ? "ingot" : "coin", x, y, sway: 0, r: rnd(11, 21), z: 1.1, vx: up * 420, vy: rnd(-620, -260), va: rnd(4, 9), vt: rnd(-2, 2) }));
+      }
+      run();
+    },
+  };
+}
+// DECOR-END
+
+// The decoration stands behind the panels and knows nothing of the app: it is told whether the
+// sign-in is open, whether it may rain, and where the header's coin was tapped. Nothing that shows
+// an analysis, a receipt, an error or a figure may call it. A browser that cannot draw it gets the
+// page without it.
+let decor = { setMode() {}, setOn() {}, burst() {} };
+try {
+  decor = createDecor(document.querySelector("#decor"));
+} catch {
+  // Only the picture is missing.
+}
+
+const moneyRainKey = "ucpe_money_rain";
+
+function setMoneyRain(on) {
+  document.querySelector("#rainSwitch").setAttribute("aria-pressed", String(on));
+  decor.setOn(on);
+}
+
+function moneyRainWanted() {
+  try {
+    return localStorage.getItem(moneyRainKey) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+document.querySelector("#rainSwitch").addEventListener("click", () => {
+  const on = document.querySelector("#rainSwitch").getAttribute("aria-pressed") !== "true";
+  setMoneyRain(on);
+  try {
+    localStorage.setItem(moneyRainKey, on ? "on" : "off");
+  } catch {
+    // The choice then lasts until the page is closed.
+  }
+});
+
+document.querySelector("#brand").addEventListener("click", () => {
+  const coin = document.querySelector("#brand .mark").getBoundingClientRect();
+  decor.burst(coin.left + coin.width / 2, coin.top + coin.height / 2);
+});
+
+setMoneyRain(moneyRainWanted());
+watchVietnamese();
+setBatchCoins(coinsFromAddress(globalThis.location?.search));
 renderTimeframePlaceholders(singleResult);
 void loadBuildFingerprint();
 updatePersistenceStatus("UNKNOWN");

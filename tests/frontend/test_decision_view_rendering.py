@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app_source import app_code
 
 from crypto_probability_engine.api.analysis_service import METHODOLOGY_VERSION
 from crypto_probability_engine.detail import decision_view
@@ -404,7 +405,7 @@ def test_the_gate_framing_is_the_backends_sentence_for_what_the_view_allows(
     """Review finding D3: app.js worded the gate framing of each state itself. The view words it
     now (detail/gate_kinds.py), for every state, and app.js has no such sentence left."""
 
-    source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
+    source = app_code()
     assert "function gateFramingNote" not in source
     for sentence in ("\"The gates' disposition", "no reason to act or to avoid acting"):
         assert sentence not in source, sentence

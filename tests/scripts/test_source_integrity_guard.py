@@ -22,8 +22,13 @@ DRIFT_SHA = "d" * 40
 # again once the deploy lands and ops/hf_runtime_baseline.json is re-pinned.
 # UCPE-PROD-FIRSTSCREEN-20261228-A deployed main's own tree, so nothing stands in it:
 # app.js, index.html, styles.css, response.schema.json, analysis_service.py, build_info.py cleared
-# with that release.
-CURRENT_DELTA_PATHS: list[str] = []
+# with that release. Now standing in it: app.js, index.html, styles.css (the page in Vietnamese
+# and its new look, not deployed yet).
+CURRENT_DELTA_PATHS: list[str] = [
+    "frontend/app.js",
+    "frontend/index.html",
+    "frontend/styles.css",
+]
 
 # The deployed frontend comes from the pinned HF commit, not this working tree, so the
 # fake Space must not read frontend/ from the checkout.

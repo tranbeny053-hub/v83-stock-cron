@@ -71,6 +71,8 @@ const tabs = tabNames.map((tab) => ({{
       if (cls === "active" && on) activeTab = tab;
     }},
   }},
+  setAttribute() {{}},
+  removeAttribute() {{}},
 }}));
 const document = {{
   querySelectorAll(selector) {{

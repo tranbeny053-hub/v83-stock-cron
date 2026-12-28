@@ -10,6 +10,7 @@ from tests.api.test_lean_reference_wiring import _analyze, _setup
 
 SUMMARY = "Thông tin khác (giờ, chi phí, bằng chứng)"
 SAVE = "Lưu kết quả:"
+TECHNICAL_FOLD = "Thông tin khác (kỹ thuật)"
 MARKUP = "<em>literal</em> & <img src=x onerror=alert(1)>"
 CHANCES = ["In band (inside the decision band)", "Up (above the band)", "Down (below the band)"]
 
@@ -204,19 +205,32 @@ def test_heuristic_figures_are_absent_even_inside_closed_details(rendered):
 
 
 @pytest.mark.parametrize("name", ["heuristic", "reference", "unavailable", "no_loss"])
-def test_live_detail_prefix_once_then_the_english_view(rendered, name):
+def test_live_detail_prefix_once_then_the_fold_with_the_english_view(rendered, name):
     samples, results = rendered
     payload = samples[name]
     detail = results[name]["detail"]
     expected = [f"{payload['normalized_symbol']} · {payload['timeframes']['primary']}"]
     expected.extend(_opening(payload))
+    reference = []
+    if name == "reference":
+        # A served reference says what its percentages are outside the fold too, once each place.
+        display = payload["reference_state"]["display"]
+        reference = [value for key, value in display.items() if key != "history_line"]
+        assert reference[0] == "Descriptive reference" and len(reference) == 7
+        expected.extend(reference)
     if old := payload["first_screen"]["old_chances"]:
         expected.append(old["title"])
         expected.extend(item for row in old["rows"] for item in row)
         expected.extend([old["headline"], *old["lines"], old["source_line"], old["disclaimer"]])
     else:
         assert "Con số cũ, chỉ để tham khảo" not in detail
-    assert detail[: detail.index("Decision view")] == expected
+    fold = detail.index(TECHNICAL_FOLD)
+    assert detail[:fold] == expected
+    assert detail[fold + 1] == "Decision view" and detail.count(TECHNICAL_FOLD) == 1
+    if reference:
+        inside = detail[fold:]
+        at = inside.index(reference[0])
+        assert inside[at : at + len(reference)] == reference, "the view's own section is unchanged"
     if "risk_line" in payload:
         assert detail.count(payload["risk_line"]["display"]["title"]) == 1
     assert results[name]["receipt"] == "en"

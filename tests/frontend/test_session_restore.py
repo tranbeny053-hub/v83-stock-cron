@@ -69,6 +69,7 @@ function clearOperatorData() {{
   sequence.push("operator data cleared");
 }}
 function updateRefreshButton() {{}}
+const decor = {{ setMode(mode) {{ sequence.push(`decor: ${{mode}}`); }} }};
 {restore_session}
 function snapshot(result, initialGeneration) {{
   return {{
@@ -126,7 +127,7 @@ def test_restore_session_success() -> None:
         "clearOperatorData": 1,
         "loadSystemStatus": 1,
         "generationDelta": 1,
-        "sequence": ["operator data cleared", "workspace shown"],
+        "sequence": ["operator data cleared", "workspace shown", "decor: work"],
     }
 
 

@@ -37,6 +37,7 @@ from typing import Any
 
 import pytest
 import test_accepted_state_rendering as harness
+from app_source import app_code
 
 from crypto_probability_engine.api import analysis_service, calibration_endpoint
 from crypto_probability_engine.api.schemas import CalibrationResponse
@@ -360,7 +361,7 @@ def test_the_new_lines_state_no_measurement_status_and_hold_under_any_claim() ->
     assert not harness._is_heuristic_reading(S1)
     assert S1 in harness.STATE_INDEPENDENT_UI_TEXTS
     assert S1_BEFORE not in harness.STATE_INDEPENDENT_UI_TEXTS
-    source = (harness.ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
+    source = app_code()
     for before in (S1_BEFORE, S2_BEFORE):
         assert before not in source, before
     assert source.count(f'"{S1}"') == 1 and source.count(f'"{S2}"') == 1

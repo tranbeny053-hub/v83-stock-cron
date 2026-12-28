@@ -93,6 +93,7 @@ def _rendered_detail_overviews() -> list[list[list[object]]]:
             "vietnamTimeParts",
             "formatVietnamTime",
             "renderRiskLine",
+            "foldTechnicalSections",
             "renderStructuredDetail",
         )
     )
