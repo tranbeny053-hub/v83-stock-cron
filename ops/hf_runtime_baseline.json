@@ -1,26 +1,26 @@
 {
   "critical_source_digests": {
     "Dockerfile": "79343d238cf3a29c91bb1cef8cb70088a23c18e7cbc2f17f903c1133e85698cb",
-    "frontend/app.js": "8aa17cd788c0f3b23398036de0ba257f971d7c9b4f7ab4d2e375c2d0698f88cf",
-    "frontend/index.html": "924691fd4f9da1d6c6da2f619b1ba7a7d521ae80a09ab934d204424b42074301",
-    "frontend/styles.css": "7ab4cff721508e9e93186e58c82cb100f8497a8e72a4da2e80a8a0388ce47414",
+    "frontend/app.js": "87c88ecc729bd5053fc765cbb429511ef444d7b7d0cddf5f758ec638b45346da",
+    "frontend/index.html": "028f9a874b215006de1e0e264a75489a57222e2f314981eda48189c354f13976",
+    "frontend/styles.css": "d56ae4b78e0b61a86e85d2d3d9a0574865e690940baa7cd022b392de049e4c80",
     "schemas/build_info.schema.json": "70224ea192ffcc4d646d0cc3ee78c28a2c35faa6596fae13302f7db353864f81",
-    "schemas/response.schema.json": "bc004b11d7931acfd631e765e354cc537be00ba990aacc3fa7e1a90a36497075",
-    "src/crypto_probability_engine/api/analysis_service.py": "258e19fd415fd0d43449845ac34ee2617cddc4be81b36599faf4b58de00602b7",
+    "schemas/response.schema.json": "3f2b19d40b63a1b7ec2928976c5044272ba984943c6248fbd43b3ba3c555a688",
+    "src/crypto_probability_engine/api/analysis_service.py": "912e862d18c7bd796f9b40d54ec075870553853f550ad23c898f03e714870524",
     "src/crypto_probability_engine/api/app.py": "c1d29bc0d0a23fb1aab4c45f49a0ff5b7d9d6000c876a612bd5f218c0918e3ee",
-    "src/crypto_probability_engine/config/build_info.py": "a3c821d778a20947c241e1c19fd441d55f3fde178e03fcbefb570e1e8b08ecd1",
+    "src/crypto_probability_engine/config/build_info.py": "2818ed73443b8a024c7196cec46f8d35dfe57c1133ad6c00575f108b01b9ef6e",
     "src/crypto_probability_engine/derivatives_intel/runtime.py": "dc4652995b52b0ac008bede51a73ab0f77f516147069f82908dd1dd20a0315c0",
     "src/crypto_probability_engine/quant_v2/contract.py": "db77b2f1472d07c0830fc442d780cad4df861c4868041a6a150eb2dfaf1d4973"
   },
   "environment": "HF_PRODUCTION",
-  "fingerprint": "UCPE LIVE BUILD · PROD-MONTHFIX-20261228-A",
+  "fingerprint": "UCPE LIVE BUILD · PROD-FIRSTSCREEN-20261228-A",
   "frontend_asset_tokens": {
-    "app_js": "lossline-20261227-a",
-    "styles_css": "lossline-20261227-a"
+    "app_js": "firstscreen-20261228-a",
+    "styles_css": "firstscreen-20261228-a"
   },
-  "hf_main_sha": "bdd5a9625ec71cd5dc47b3b2fda4c988760ff383",
-  "release_id": "UCPE-PROD-MONTHFIX-20261228-A",
-  "release_label": "PROD-MONTHFIX release of main",
+  "hf_main_sha": "2eea158a526486ea003c3fff1b6a1067738fba05",
+  "release_id": "UCPE-PROD-FIRSTSCREEN-20261228-A",
+  "release_label": "PROD-FIRSTSCREEN release of main",
   "schema_version": "hf-runtime-baseline.v1",
-  "source_milestone": "prod-monthfix"
+  "source_milestone": "prod-firstscreen"
 }
