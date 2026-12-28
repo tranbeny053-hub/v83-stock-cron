@@ -635,14 +635,14 @@ function decisionEvidenceText(evidence = {}) {
     || "Unavailable";
 }
 
-function decisionViewRows(payload, view) {
+function decisionViewRows(payload, view, part = "all") {
   const display = payload.frontend_display || {};
   const data = view.data || {};
   const time = view.time || {};
   const range = view.range || {};
   const cost = view.cost || {};
   const notAssessed = range.assessed === false;
-  return [
+  const context = [
     [
       "Asset · venue",
       `${payload.normalized_symbol} · ${VENUE_LABELS[data.venue] || data.venue || "n/a"}`,
@@ -655,14 +655,16 @@ function decisionViewRows(payload, view) {
     ["Horizon end (Vietnam)", time.horizon_end_utc ? formatVietnamTime(time.horizon_end_utc) : "n/a"],
     ["Horizon end (UTC)", time.horizon_end_utc || "n/a"],
     ["Data", decisionDataText(data)],
-    [
-      // §14.2 item 4: storage, because whether this analysis was saved is known only after the
-      // response (its persistence receipt), never in it.
-      "Storage",
-      persistenceStatusText(
-        payload.debug?.persistence_status || payload.detail_view?.debug_lite?.persistence_status,
-      ),
-    ],
+  ];
+  const STORAGE_ROW_LABEL = "Storage";
+  const storage = [
+    STORAGE_ROW_LABEL,
+    persistenceStatusText(
+      payload.debug?.persistence_status || payload.detail_view?.debug_lite?.persistence_status,
+    ),
+  ];
+  storage.receipt = "en";
+  const chances = part === "other" ? [] : [
     [
       "In band (inside the decision band)",
       notAssessed
@@ -671,6 +673,9 @@ function decisionViewRows(payload, view) {
     ],
     ["Up (above the band)", notAssessed ? "Not assessed" : formatFractionPct(range.up_frac)],
     ["Down (below the band)", notAssessed ? "Not assessed" : formatFractionPct(range.down_frac)],
+  ];
+  if (part === "reference") return chances;
+  const evidence = [
     [
       "Evidence level",
       view.accepted_claim
@@ -682,6 +687,9 @@ function decisionViewRows(payload, view) {
     ["Evidence", decisionEvidenceText(view.evidence)],
     [dispositionLabel(view), display.disposition],
   ];
+  return part === "other"
+    ? [...context, ...evidence]
+    : [...context, storage, ...chances, ...evidence];
 }
 
 // What the backend says about a cost it could not estimate in full (the view's `cost.caveat`, a
@@ -849,15 +857,20 @@ const SAVE_RECEIPT_TEXT = {
 };
 // While the backend says PENDING: one further try after each of these delays, and no more.
 const SAVE_RECEIPT_RETRY_DELAYS_MS = [1000, 2000, 4000];
-// The label decisionViewRows gives the row that states storage.
-const STORAGE_ROW_LABEL = "Storage";
+const CARD_RECEIPT_TEXT = {
+  SAVED: "Đã lưu",
+  PENDING: "Đang lưu, chưa xác nhận",
+  FAILED:
+    "CHƯA XÁC NHẬN ĐÃ LƯU. Kết quả này có thể mất khỏi lịch sử sau khi app khởi động lại.",
+  NOT_RETAINED: "Không lưu: chưa cài nơi lưu trữ",
+};
 // surface -> place -> watch. A surface is the element whose cards are replaced together. A place
 // is where one card sits in it (a timeframe, a run, the panel): it shows one analysis at a time.
 const saveReceiptWatches = new Map();
 
 // The text of a receipt the backend gave for this run, or null when the answer is not one this
 // screen can show: no answer, another schema version, another run's receipt, an unknown state.
-function saveReceiptText(receipt, runId, payload = {}) {
+function saveReceiptText(receipt, runId, payload = {}, language = "en") {
   if (
     !receipt ||
     receipt.schema_version !== SAVE_RECEIPT_SCHEMA_VERSION ||
@@ -875,19 +888,12 @@ function saveReceiptText(receipt, runId, payload = {}) {
   ) {
     return payload.reference_state.display.history_line;
   }
-  return SAVE_RECEIPT_TEXT[receipt.state];
+  return (language === "vi" ? CARD_RECEIPT_TEXT : SAVE_RECEIPT_TEXT)[receipt.state];
 }
 
 // The value cell of the Storage row among the decision-view rows rendered under a node, or null.
 function storageValueCell(container) {
-  for (const list of container.querySelectorAll("dl")) {
-    const labels = [...list.querySelectorAll("dt")];
-    const index = labels.findIndex((label) => label.textContent === STORAGE_ROW_LABEL);
-    if (index >= 0) {
-      return list.querySelectorAll("dd")[index] || null;
-    }
-  }
-  return null;
+  return container.querySelector("[data-save-receipt]");
 }
 
 // Stops the receipt watches of what is being replaced, one place of a surface or all of it: no
@@ -952,7 +958,8 @@ function watchSaveReceipt(surface, place, payload, container) {
     if (watch.stopped) {
       return;
     }
-    const text = saveReceiptText(receipt, payload.run_id, payload);
+    const language = cell.getAttribute("data-save-receipt");
+    const text = saveReceiptText(receipt, payload.run_id, payload, language);
     if (text !== null) {
       cell.textContent = text;
     }
@@ -974,19 +981,24 @@ function overviewCard(payload) {
   const heatBand = getScoreHeatBand(display.total_score);
   const servedReference = payload.decision_brief?.probability_type === "DESCRIPTIVE_REFERENCE_6BAR_INSIDE_BAND_FREQUENCY";
   node.classList.add("timeframe-card");
-  if (!servedReference) node.classList.add(heatBand.className);
+  const screen = payload.first_screen && firstScreenOf(payload);
+  if (!screen && !servedReference) node.classList.add(heatBand.className);
   node.dataset.timeframeCard = timeframe;
   if (payload.run_id) {
     // Whose card this is, so its save receipt reaches its own Storage row.
     node.dataset.runId = payload.run_id;
   }
-  if (!servedReference) {
+  if (!screen && !servedReference) {
     node.style.setProperty("--heat-main", heatBand.mainColor);
     node.style.setProperty("--heat-border", heatBand.mainColor);
   }
   node.querySelector("h2").textContent = `${payload.normalized_symbol} · ${
     display.horizon_approx_label || timeframe
   }`;
+  if (screen) {
+    node.replaceChildren(node.querySelector("header"));
+    return fillFirstCard(node, payload, screen, timeframeRoleFor(payload, timeframe), heatBand);
+  }
   const demoBanner = document.createElement("p");
   demoBanner.className = "demo-banner";
   demoBanner.textContent = view ? decisionDataBanner(view.data) : dataBannerText(display);
@@ -1166,12 +1178,13 @@ function horizonCard(payload) {
     role.tactical ? "tactical-horizon-card" : "regime-horizon-card"
   }`;
   node.dataset.timeframeCard = timeframe;
-  if (!servedReference) {
+  const screen = payload.first_screen && firstScreenOf(payload);
+  if (!servedReference && !screen) {
     node.style.setProperty("--heat-main", heatBand.mainColor);
     node.style.setProperty("--heat-border", heatBand.mainColor);
   }
 
-  if (blocking) {
+  if (blocking && !screen) {
     const blockBanner = document.createElement("div");
     // The banner restates the gate result: its style is the gate view's kind, not a fixed red.
     const alert = gateAlertClass(gateViewOf(payload));
@@ -1193,15 +1206,16 @@ function horizonCard(payload) {
 
   const header = document.createElement("header");
   const headingGroup = document.createElement("div");
-  headingGroup.append(textBlock("p", displayRole(role.role), "matrix-role"));
+  if (!screen) headingGroup.append(textBlock("p", displayRole(role.role), "matrix-role"));
   headingGroup.append(textBlock("h2", timeframe));
   headingGroup.append(textBlock("p", payload.normalized_symbol || payload.symbol, "muted"));
   const detailButton = document.createElement("button");
   detailButton.type = "button";
   detailButton.className = "detail-button";
-  detailButton.textContent = "Detail";
+  detailButton.textContent = "Chi tiết";
   header.append(headingGroup, detailButton);
   node.append(header);
+  if (screen) return fillFirstCard(node, payload, screen, role, heatBand);
 
   const view = decisionViewOf(payload);
   if (view) {
@@ -1302,10 +1316,12 @@ function horizonGroups() {
 }
 
 function appendDefinitionRows(dl, values) {
-  for (const [label, value] of values) {
+  for (const row of values) {
+    const [label, value] = row;
     const dt = document.createElement("dt");
     const dd = document.createElement("dd");
     dt.textContent = label;
+    if (row.receipt) dd.setAttribute("data-save-receipt", row.receipt);
     // A list of objects (a news provider's status, for one) is shown whole, as the detail tables
     // show one: its JSON, every field the backend gives. As text it would read "[object Object]".
     if (Array.isArray(value) && value.some((item) => item && typeof item === "object")) {
@@ -2392,7 +2408,131 @@ function renderReferenceDisplay(display) {
   return block;
 }
 
-function renderRiskLine(riskLine) {
+function firstScreenOf(payload) {
+  const screen = payload.first_screen;
+  const view = decisionViewOf(payload);
+  if (!view || screen?.schema !== "first-screen.v1") return null;
+  const { data, no_trade: trade, old_chances: chances } = screen;
+  const strings = (items) => Array.isArray(items) && items.every((item) => backendText(item));
+  if (
+    !data || !strings([data.label, data.word, data.text]) ||
+    !["ok", "warn", "bad"].includes(data.tone)
+  ) return null;
+  if (trade !== null && (
+    !trade || !strings([trade.headline, trade.framing]) ||
+    !strings(trade.reason_lines) || !trade.reason_lines.length
+  )) return null;
+  if (chances !== null && (
+    !chances ||
+    !strings([chances.title, chances.headline, chances.source_line, chances.disclaimer]) ||
+    !strings(chances.lines) || chances.lines.length !== 2 ||
+    !Array.isArray(chances.rows) || chances.rows.length !== 3 ||
+    !chances.rows.every((row) => strings(row) && row.length === 2)
+  )) return null;
+  const risk = payload.risk_line;
+  if (risk != null) {
+    const display = risk.display;
+    if (
+      risk.schema !== "risk-line.v1" || !["AVAILABLE", "UNAVAILABLE"].includes(risk.status) ||
+      !display || !strings([display.title, display.line])
+    ) return null;
+    if (risk.status === "AVAILABLE" &&
+        !strings([display.figure, display.caveat_line, display.honesty_line])) return null;
+    if (risk.status === "UNAVAILABLE" && display.figure !== undefined) return null;
+  }
+  return screen;
+}
+
+function firstScreenBlock(payload, screen) {
+  const block = document.createElement("div");
+  block.className = "first-screen";
+  block.lang = "vi";
+  const { data, no_trade: trade } = screen;
+  const quality = textBlock("p", data.label + " ", "first-data");
+  quality.append(textBlock("strong", data.word, "tone-" + data.tone), " " + data.text);
+  block.append(quality);
+  if (payload.risk_line) block.append(renderRiskLine(payload.risk_line, true));
+  if (trade) {
+    const reasons = document.createElement("div");
+    reasons.className = "first-no-trade";
+    reasons.append(
+      textBlock("strong", trade.headline),
+      ...trade.reason_lines.map((line) => textBlock("p", line)),
+      textBlock("p", trade.framing, "muted"),
+    );
+    block.append(reasons);
+  } else {
+    block.append(...gateFramingBlocks(gateViewOf(payload)));
+  }
+  return block;
+}
+
+function cardStorageRow(payload) {
+  const status = payload.debug?.persistence_status ||
+    payload.detail_view?.debug_lite?.persistence_status;
+  let value = persistenceStatusText(status);
+  if (status === "OK") value = CARD_RECEIPT_TEXT.PENDING;
+  if (status === "UNAVAILABLE") value = CARD_RECEIPT_TEXT.FAILED;
+  if (status === "STATELESS") value = CARD_RECEIPT_TEXT.NOT_RETAINED;
+  const row = ["Lưu kết quả:", value];
+  row.receipt = "vi";
+  return row;
+}
+
+function fillFirstCard(node, payload, screen, role, heatBand) {
+  node.classList.add("first-card");
+  const view = decisionViewOf(payload);
+  const block = firstScreenBlock(payload, screen);
+  const served = payload.reference_state?.status === "SERVED";
+  if (served) {
+    const label = payload.decision_brief?.uncalibrated_banner;
+    if (backendText(label)) block.append(textBlock("p", label, "model-readiness"));
+    block.append(keyValueTable(decisionViewRows(payload, view, "reference")));
+  }
+  block.append(keyValueTable([cardStorageRow(payload)]));
+  const more = document.createElement("details");
+  const rows = decisionViewRows(payload, view, "other");
+  if (!served && !notAssessedByView(payload)) rows.push(["Signal heat (not risk)", heatBand.level]);
+  const news = payload.analysis_mode === "METRICS_ONLY"
+    ? "News disabled in METRICS_ONLY."
+    : payload.news_addon_state?.status;
+  more.append(
+    textBlock("summary", "Thông tin khác (giờ, chi phí, bằng chứng)"),
+    keyValueTable(rows),
+    textBlock("p", displayRole(role.role), "matrix-role"),
+    textBlock("p", role.plainEnglish, "matrix-role-description"),
+    textBlock("p", view.headline, "decision-headline"),
+    textBlock("p", dataBannerFor(payload), "demo-banner"),
+    textBlock("p", news, "news-note"),
+  );
+  block.append(more);
+  node.append(block);
+  node.querySelector(".detail-button").addEventListener("click", () => openDetail(payload));
+  node.addEventListener("click", (event) => {
+    if (!event.target.closest("button, details")) openDetail(payload);
+  });
+  return node;
+}
+
+function firstDetailSections(payload, screen) {
+  const symbol = payload.normalized_symbol || payload.symbol;
+  const timeframe = payload.timeframes?.primary || payload.decision_view.time?.timeframe;
+  const top = section(`${symbol} · ${timeframe}`, [firstScreenBlock(payload, screen)]);
+  const old = screen.old_chances;
+  if (!old) return [top];
+  const chances = section(old.title, [
+    keyValueTable(old.rows),
+    textBlock("strong", old.headline),
+    ...old.lines.map((line) => textBlock("p", line)),
+    textBlock("p", old.source_line, "muted"),
+    textBlock("p", old.disclaimer, "muted"),
+  ]);
+  chances.lang = "vi";
+  chances.classList.add("old-chances");
+  return [top, chances];
+}
+
+function renderRiskLine(riskLine, first = false) {
   if (
     !riskLine ||
     typeof riskLine !== "object" ||
@@ -2405,11 +2545,19 @@ function renderRiskLine(riskLine) {
     typeof display.line !== "string" || !display.line.trim()
   ) return null;
 
-  const lines = [textBlock("p", display.line)];
+  const lines = [];
+  if (first && riskLine.status === "AVAILABLE") {
+    lines.push(textBlock("strong", display.figure, "loss-figure"));
+  }
+  lines.push(textBlock("p", display.line));
   for (const text of [display.caveat_line, display.honesty_line]) {
     if (typeof text === "string" && text.trim()) lines.push(textBlock("p", text, "muted"));
   }
-  return section(display.title, lines);
+  if (!first) return section(display.title, lines);
+  const loss = document.createElement("div");
+  loss.className = "first-loss";
+  loss.append(textBlock("strong", display.title), ...lines);
+  return loss;
 }
 
 function renderStructuredDetail(payload, detailView) {
@@ -2459,9 +2607,11 @@ function renderStructuredDetail(payload, detailView) {
   // A reopened run leads with its own block instead.
   const savedSection = saved ? renderSavedRun(backendResponse, saved) : null;
   const checksSection = renderDecisionSynthesis(payload.decision_synthesis, payload);
-  const riskSection = payload.risk_line ? renderRiskLine(payload.risk_line) : null;
+  const screen = payload.first_screen && firstScreenOf(payload);
+  const riskSection = !screen && payload.risk_line ? renderRiskLine(payload.risk_line) : null;
 
   detailPanel.replaceChildren(
+    ...(screen ? firstDetailSections(payload, screen) : []),
     ...(decisionSection ? [decisionSection] : []),
     ...(savedSection ? [savedSection] : []),
     ...(checksSection ? [checksSection] : []),

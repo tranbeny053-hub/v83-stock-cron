@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC
+from datetime import UTC, timedelta, timezone
 from math import isfinite
 
 from crypto_probability_engine.quant.probability_distributional import (
@@ -17,8 +17,8 @@ REFUSED_BASES = frozenset(
     "CBBTC TBTC STETH WSTETH CBETH RETH".split()
 )
 ORDINARY_B_COINS = frozenset({"ARB", "BB", "BNB", "CKB", "DGB", "SHIB", "TRB", "YB"})
-_MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-_TITLE = "24-hour loss line (estimate)"
+_VIETNAM = timezone(timedelta(hours=7))
+_TITLE = "Mức lỗ 24 giờ (ước tính)"
 _COMMON = {
     "schema": "risk-line.v1",
     "timeframe": "4H",
@@ -27,17 +27,16 @@ _COMMON = {
     "validated": False,
 }
 _UNAVAILABLE_LINES = {
-    "EPISTEMIC_NOT_ALLOW": "No number: there is not enough reliable data for this coin right now.",
-    "NOT_LIVE_DATA": "No number: this analysis does not use live prices.",
+    "EPISTEMIC_NOT_ALLOW": "Không có số: lúc này chưa đủ dữ liệu tin cậy cho coin này.",
+    "NOT_LIVE_DATA": "Không có số: lần phân tích này không dùng giá thật.",
     "VENUE_NOT_BINANCE": (
-        "No number: this line works only with Binance prices, and Binance did not supply them "
-        "this time."
+        "Không có số: mức này chỉ tính được từ giá Binance, và lần này Binance không cung cấp giá."
     ),
     "PEGGED_COIN": (
-        "No number: this coin follows, or appears to follow, another price. Its calm past would "
-        "hide the real risk."
+        "Không có số: coin này bám, hoặc có vẻ bám, theo giá của một thứ khác. "
+        "Quá khứ êm ả của nó sẽ che mất rủi ro thật."
     ),
-    "IMPLAUSIBLE_SCALE": "No number: the recent price moves do not give a usable estimate.",
+    "IMPLAUSIBLE_SCALE": "Không có số: biến động giá gần đây không cho ra ước tính dùng được.",
 }
 
 
@@ -91,7 +90,9 @@ def build_risk_line(
         return unavailable_risk_line("IMPLAUSIBLE_SCALE")
 
     anchor = snapshot.candles[-1].close_time_utc.astimezone(UTC)
-    when = f"{anchor.day} {_MONTHS[anchor.month - 1]} {anchor:%H:%M}"
+    local = anchor.astimezone(_VIETNAM)
+    when = f"{local:%H:%M} ngày {local.day}/{local.month}"
+    figure = loss_pct_1dp.replace(".", ",") + "%"
     return {
         **_COMMON,
         "status": "AVAILABLE",
@@ -101,17 +102,19 @@ def build_risk_line(
         "loss_pct_1dp": loss_pct_1dp,
         "display": {
             "title": _TITLE,
+            "figure": figure,
             "line": (
-                f"From the last closed 4H price ({when} UTC), an estimated 1 day in 20 ends "
-                f"more than {loss_pct_1dp}% lower 24 hours later."
+                f"Ước tính cứ 20 ngày thì khoảng 1 ngày, giá sau 24 giờ giảm hơn {figure} "
+                f"so với giá đóng nến 4H gần nhất ({when}, giờ Việt Nam)."
             ),
             "caveat_line": (
-                "The price can fall below this during the day and recover. On the worst days "
-                "the loss can be several times larger. Less reliable for recently listed coins. "
-                "Fees not included."
+                "Vào ngày xấu nhất, mức lỗ có thể lớn gấp nhiều lần. Trong ngày, giá có thể "
+                "xuống dưới mức này rồi lên lại. Kém tin cậy hơn với coin mới niêm yết. "
+                "Chưa gồm phí."
             ),
             "honesty_line": (
-                "Not a forecast of the direction. Not a maximum loss. Not validated by UCPE."
+                "Không phải mức lỗ tối đa. Không phải điểm cắt lỗ. Không phải bảo đảm. "
+                "Không cho biết giá sẽ lên hay xuống. Not validated by UCPE (UCPE chưa kiểm chứng)."
             ),
         },
     }

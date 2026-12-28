@@ -198,6 +198,52 @@
         }
       }
     },
+    "first_screen": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["schema", "data", "no_trade", "old_chances"],
+      "properties": {
+        "schema": { "const": "first-screen.v1" },
+        "data": {
+          "type": "object", "additionalProperties": false,
+          "required": ["label", "word", "tone", "text"],
+          "properties": {
+            "label": { "type": "string" },
+            "word": { "type": "string" },
+            "tone": { "enum": ["ok", "warn", "bad"] },
+            "text": { "type": "string" }
+          }
+        },
+        "no_trade": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["headline", "reason_lines", "framing"],
+          "properties": {
+            "headline": { "type": "string" },
+            "reason_lines": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "framing": { "type": "string" }
+          }
+        },
+        "old_chances": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["title", "rows", "headline", "lines", "source_line", "disclaimer"],
+          "properties": {
+            "title": { "type": "string" },
+            "rows": {
+              "type": "array", "minItems": 3, "maxItems": 3,
+              "items": {
+                "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string" }
+              }
+            },
+            "headline": { "type": "string" },
+            "lines": {
+              "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string" }
+            },
+            "source_line": { "type": "string" },
+            "disclaimer": { "type": "string" }
+          }
+        }
+      }
+    },
     "risk_line": {
       "oneOf": [
         { "type": "null" },
@@ -236,6 +282,7 @@
               "properties": {
                 "title": { "type": "string" },
                 "line": { "type": "string" },
+                "figure": { "type": "string", "pattern": "^[0-9]+,[0-9]%$" },
                 "caveat_line": { "type": "string" },
                 "honesty_line": { "type": "string" }
               }
@@ -248,7 +295,7 @@
               "anchor_close_utc": { "type": "string" },
               "loss_frac": { "type": "number" },
               "loss_pct_1dp": { "type": "string" },
-              "display": { "required": ["caveat_line", "honesty_line"] }
+              "display": { "required": ["figure", "caveat_line", "honesty_line"] }
             }
           },
           "else": {
@@ -257,7 +304,9 @@
               "anchor_close_utc": { "type": "null" },
               "loss_frac": { "type": "null" },
               "loss_pct_1dp": { "type": "null" },
-              "display": { "properties": { "caveat_line": false, "honesty_line": false } }
+              "display": {
+                "properties": { "figure": false, "caveat_line": false, "honesty_line": false }
+              }
             }
           }
         }

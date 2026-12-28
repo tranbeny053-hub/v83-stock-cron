@@ -134,6 +134,8 @@ def test_analyze_request_defaults_accepts_explicit_origin_and_preserves_identity
     assert "risk_line" not in scheduled_payload
     assert "risk_line" in default_payload
     default_payload.pop("risk_line")
+    assert "first_screen" not in scheduled_payload
+    assert default_payload.pop("first_screen")["schema"] == "first-screen.v1"
     assert default_payload == scheduled_payload
     assert default_payload["analysis_hash"] == scheduled_payload["analysis_hash"]
     assert default_row["prediction_id"] == scheduled_row["prediction_id"]

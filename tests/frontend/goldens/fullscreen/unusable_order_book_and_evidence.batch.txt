@@ -1,10 +1,15 @@
 BTC/USDT · 1H setup / ~6H horizon
-Detail
-LIVE DATA - OKX_PUBLIC
-No accepted forecast
-No forecast-quality claim has been accepted for this model and timeframe. The percentages are uncalibrated reference context: not a forecast, not a market signal, and not a reason to act or to avoid acting.
-A system or data gate is active: Liquidity could not be measured. The evidence gate is active too: directional skill is not established for this model and timeframe.
-The gates' disposition, not a market call: a gate outcome is not a forecast to act on.
+Chi tiết
+Dữ liệu:
+TỐT.
+Chỉ có giá OKX.
+KHÔNG GIAO DỊCH (NO_TRADE)
+Lý do: không đo được thanh khoản vì dữ liệu sổ lệnh thiếu hoặc không dùng được. Đây là thiếu dữ liệu, không phải nhận định về thị trường.
+Lý do: chưa có bằng chứng app đoán đúng hướng giá ở khung này.
+Đây là kết quả của bước kiểm tra, không phải nhận định về thị trường.
+Lưu kết quả:
+Không lưu: chưa cài nơi lưu trữ
+Thông tin khác (giờ, chi phí, bằng chứng)
 Asset · venue
 BTC/USDT · okx
 Reference close (Vietnam)
@@ -17,14 +22,6 @@ Horizon end (UTC)
 2026-06-06T18:00:00Z
 Data
 OK: Live data. Latest candle 0s old.
-Storage
-No storage configured — analyses are kept only until the server restarts
-In band (inside the decision band)
-20.04% (band ±0.20%)
-Up (above the band)
-41.47%
-Down (below the band)
-38.49%
 Evidence level
 Model readiness: Heuristic (uncalibrated) — not validated.
 Round-trip cost
@@ -37,4 +34,8 @@ Gate disposition (not a market call)
 NO_TRADE
 Signal heat (not risk)
 Warm
+tactical swing bridge
+1H is interpreted as tactical swing bridge; it does not change the underlying probability values.
+No accepted forecast
+LIVE DATA - OKX_PUBLIC
 News disabled in METRICS_ONLY.

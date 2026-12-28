@@ -1,3 +1,21 @@
+BTC/USDT · 1H
+Dữ liệu:
+TỐT.
+Chỉ có giá OKX.
+A system or data gate is active: Safety shutdown is active. The evidence gate is active too: directional skill is not established for this model and timeframe.
+The gates' disposition, not a market call: a gate outcome is not a forecast to act on.
+Con số cũ, chỉ để tham khảo
+Lên
+39%
+Xuống
+39%
+Gần như đứng yên (trong khoảng ±0,41%)
+22%
+Trên dữ liệu đã đo, công thức này đoán hướng không tốt hơn tung đồng xu
+Hướng mà công thức nghiêng về chỉ đúng 47,9% (1H), 47,2% (4H) và 49,3% (1D).
+Khi giá đi rõ ràng, công thức tự cho là đúng 60-64%; thực tế chỉ đúng 46-48%.
+Đo trên hợp đồng futures USDT của Binance, 2021-2024. Đó không phải giá spot mà app này đọc, nên chỉ là số tham khảo gần nhất đang có. Khung 15m, 1W và 1M chưa được đo.
+Không phải dự báo, không phải tín hiệu thị trường, không phải lý do để mua, bán hay đứng ngoài.
 Decision view
 No accepted forecast
 No forecast-quality claim has been accepted for this model and timeframe. The percentages are uncalibrated reference context: not a forecast, not a market signal, and not a reason to act or to avoid acting.

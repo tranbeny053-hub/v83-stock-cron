@@ -81,11 +81,12 @@ def _not_assessed(payload: dict) -> dict:
 
 @pytest.fixture(scope="module")
 def cases() -> dict[str, dict]:
-    evidence = harness._analysis("1H")
+    # Exercise the English gate renderer for responses predating first-screen.v1.
+    evidence = harness._without(harness._analysis("1H"), "first_screen")
     return {
         "evidence": evidence,
-        "risk": _with_a_tail_risk_breach(),
-        "kill": _with_the_kill_switch(),
+        "risk": harness._without(_with_a_tail_risk_breach(), "first_screen"),
+        "kill": harness._without(_with_the_kill_switch(), "first_screen"),
         "not_assessed": _not_assessed(evidence),
     }
 

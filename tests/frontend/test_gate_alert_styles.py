@@ -124,9 +124,12 @@ def styled(
     return json.loads(done.stdout)
 
 
-@pytest.fixture(scope="module")
-def cases() -> dict[str, dict]:
-    return goldens.build_cases()
+@pytest.fixture(scope="module", params=["legacy", "current"])
+def cases(request) -> dict[str, dict]:
+    payloads = goldens.build_cases()
+    if request.param == "legacy":
+        return {name: harness._without(p, "first_screen") for name, p in payloads.items()}
+    return payloads
 
 
 @pytest.fixture(scope="module")
@@ -159,7 +162,9 @@ def test_every_scenario_of_the_generator_has_its_class_here(cases: dict, reopene
 
 
 @pytest.mark.parametrize("name", list(EXPECTED))
-def test_the_alert_class_of_every_surface_is_the_backends_kind(drawn: dict, name: str) -> None:
+def test_the_alert_class_of_every_surface_is_the_backends_kind(
+    cases: dict, drawn: dict, name: str
+) -> None:
     """Owner ruling X2, pinned per scenario and surface. Every element that restates the gate
     result carries exactly one alert class, and it is the scenario's: the Single card's banner
     and its BLOCK pill, the gate summary and its framing on every surface, and on the detail
@@ -167,26 +172,33 @@ def test_the_alert_class_of_every_surface_is_the_backends_kind(drawn: dict, name
     that passes, warns or informs keeps its own style and carries no alert class."""
 
     expected = EXPECTED[name]
+    screen = cases[name].get("first_screen")
+    translated = screen and screen["no_trade"]
     surfaces = drawn[name]
     assert set(surfaces) == {"single", "batch", "detail"} | (
         {"history"} if name in goldens.HISTORY else set()
     )
     for surface, elements in surfaces.items():
         carrying = [element for element in elements if element["alert"]]
-        assert carrying, f"{name}/{surface}: the gate summary is on every screen"
+        if translated and surface in ("single", "batch"):
+            assert not carrying, (name, surface)
+            continue
+        assert carrying, (name, surface)
         for element in carrying:
             assert element["alert"] == [expected], (name, surface, element)
         roles = [element["role"] for element in carrying]
         # The summary and its framing are one group: both, once, with the same class.
-        assert roles.count("decision-gates") == 1, (name, surface)
-        assert roles.count("decision-gate-framing") == 1, (name, surface)
-        at = roles.index("decision-gates")
-        assert roles[at + 1] == "decision-gate-framing", "directly under it"
+        pairs = 2 if screen and not translated and surface == "detail" else 1
+        assert roles.count("decision-gates") == pairs, (name, surface)
+        assert roles.count("decision-gate-framing") == pairs, (name, surface)
+        for at, role in enumerate(roles):
+            if role == "decision-gates":
+                assert roles[at + 1] == "decision-gate-framing", "directly under it"
     blocked = name != "permission_SYNTHETIC"
     banner = [e for e in surfaces["single"] if e["role"] == "matrix-block-banner"]
-    assert len(banner) == (1 if blocked else 0), name
+    assert len(banner) == (1 if blocked and not screen else 0), name
     pills = [e for e in surfaces["single"] if e["role"] == "decision-badge decision-badge-block"]
-    assert [pill["alert"] for pill in pills] == ([[expected]] if blocked else [])
+    assert [pill["alert"] for pill in pills] == ([[expected]] if blocked and not screen else [])
     assert all(pill["text"] == "BLOCK" for pill in pills), "the word on the pill is what it was"
     # The detail panel's stack: every check that blocks, and only those.
     rows = [e for e in surfaces["detail"] if e["role"].startswith("actionability-row ")]
@@ -201,10 +213,8 @@ def test_the_alert_class_of_every_surface_is_the_backends_kind(drawn: dict, name
         assert (badge["text"] == "BLOCK") is blocks, badge
     assert any(row["alert"] for row in rows) is blocked, name
     # The cards of the batch screen have no banner and no pill: the summary alone.
-    assert {e["role"] for e in surfaces["batch"] if e["alert"]} == {
-        "decision-gates",
-        "decision-gate-framing",
-    }
+    roles = set() if translated else {"decision-gates", "decision-gate-framing"}
+    assert {e["role"] for e in surfaces["batch"] if e["alert"]} == roles
 
 
 def test_a_screen_with_nothing_to_read_is_neutral_and_never_the_risk_style(
@@ -247,7 +257,8 @@ def test_a_screen_with_nothing_to_read_is_neutral_and_never_the_risk_style(
             alerts = {tuple(element["alert"]) for element in elements if element["alert"]}
             assert alerts <= {(NEUTRAL,)}, (name, surface, alerts)
         banner = [e for e in drawn[name]["single"] if e["role"] == "matrix-block-banner"]
-        assert [e["alert"] for e in banner] == [[NEUTRAL]], f"{name}: the banner, neutral"
+        has_banner = name == "no_view" or "first_screen" not in base
+        assert [e["alert"] for e in banner] == ([[NEUTRAL]] if has_banner else []), name
         blocking = [
             e for e in drawn[name]["detail"] if e["role"] == "actionability-row actionability-block"
         ]
@@ -340,11 +351,15 @@ def test_a_risk_gate_beside_a_system_gate_is_drawn_in_the_risk_style(reopened: d
     }
     for payload in both.values():
         assert payload["decision_view"]["gates"]["kinds"] == ["EVIDENCE", "RISK", "SYSTEM_OR_DATA"]
+    for name, payload in list(both.items()):
+        both[name + "_legacy"] = harness._without(payload, "first_screen")
     drawn = styled(both, {})
     for name, surfaces in drawn.items():
         for surface, elements in surfaces.items():
             alerts = {tuple(element["alert"]) for element in elements if element["alert"]}
-            assert alerts == {(RISK,)}, (name, surface, alerts)
+            trade = both[name].get("first_screen", {}).get("no_trade")
+            expected = set() if trade and surface != "detail" else {(RISK,)}
+            assert alerts == expected, (name, surface, alerts)
 
 
 def _rules(css: str) -> dict[str, str]:
@@ -452,7 +467,7 @@ def test_the_decision_views_lines_have_a_layout_of_their_own() -> None:
         assert forbidden not in added, forbidden
     assert not re.search(r"(?<![-\w])order:", added), "no line is reordered"
     # Every line of the view is given its class by app.js, on the cards and on the panel.
-    assert js.count('"decision-headline"') == 3 and js.count('"decision-detail"') >= 3
+    assert js.count('"decision-headline"') == 4 and js.count('"decision-detail"') >= 3
     assert "`decision-gates ${alert}`" in js and "`decision-gate-framing ${alert}`" in js
     assert 'list.classList.add("decision-gate-list");' in js
     assert 'textBlock("p", view.detail, "decision-detail"),' in js

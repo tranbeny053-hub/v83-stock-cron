@@ -27,6 +27,7 @@ from crypto_probability_engine.api.schemas import (
     AnalysisResponse,
     AssetClass,
     ErrorCode,
+    FirstScreen,
     RiskLine,
 )
 from crypto_probability_engine.calibration.skill import (
@@ -60,6 +61,7 @@ from crypto_probability_engine.detail.decision_brief import (
 )
 from crypto_probability_engine.detail.decision_synthesis import build_decision_synthesis
 from crypto_probability_engine.detail.decision_view import build_decision_view
+from crypto_probability_engine.detail.first_screen import build_first_screen
 from crypto_probability_engine.detail.frontend_display import build_frontend_display
 from crypto_probability_engine.detail.risk_line import build_risk_line, unavailable_risk_line
 from crypto_probability_engine.gates.composite import apply_skill_gate
@@ -711,6 +713,20 @@ def _analyze(
             response["risk_line"] = RiskLine.model_validate(block)
         except Exception:
             response["risk_line"] = unavailable_risk_line("IMPLAUSIBLE_SCALE")
+    if user_spot_request and "decision_view" in response:
+        try:
+            screen = build_first_screen(
+                decision_view=response["decision_view"],
+                snapshot_provider=snapshot.provider,
+                providers=provider_state.get("providers") or {},
+                action=frontend_display["disposition"],
+                probability_type=decision_brief["probability_type"],
+            )
+            if screen is not None:
+                response["first_screen"] = FirstScreen.model_validate(screen)
+        except Exception:
+            # This optional presentation must never prevent delivery of the analysis.
+            response.pop("first_screen", None)
     validated = AnalysisResponse.model_validate(response).model_dump(mode="json")
     if "decision_view" not in response:
         # No view, no key: the automation analysis and OOS arms carry no decision_view at all.
@@ -721,6 +737,8 @@ def _analyze(
         validated.pop("reference_state", None)
     if "risk_line" not in response:
         validated.pop("risk_line", None)
+    if "first_screen" not in response:
+        validated.pop("first_screen", None)
     derivatives_block = validated["derivatives_intelligence"]
     derivatives_snapshot_required = derivatives_block["block_status"] in {
         "ACTIVE",

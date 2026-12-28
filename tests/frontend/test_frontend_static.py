@@ -713,13 +713,13 @@ def test_wave4a_honesty_copy_and_download_json_are_visible() -> None:
     html = " ".join(read_frontend("index.html").split())
     js = read_frontend("app.js")
     css = read_frontend("styles.css")
-    assert "Most markets use a momentum-based heuristic" in html
-    assert "validated forecasts" in html
+    assert 'id="heuristicBanner" lang="vi"' in html
     assert (
-        "on BTC, ETH and SOL (Binance, 15m/1H/4H) they may instead be a descriptive historical"
-        in html
+        "⚠️ Đây không phải dự báo đã được kiểm chứng, không phải lời khuyên tài chính và "
+        "không hứa có lãi. Số lên/xuống cũ nằm trong phần Chi tiết." in html
     )
-    assert "Open Detail for the full breakdown." in html
+    assert html.count(">Chi tiết</button>") == 1
+    assert 'detailButton.textContent = "Chi tiết";' in js
     assert "Download JSON" in js
     assert "downloadPayloadJson" in js
     assert "application/json" in js
@@ -732,7 +732,7 @@ def test_wave4a_honesty_copy_and_download_json_are_visible() -> None:
 def test_wave4a2_cards_show_probabilities_without_repeated_note() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
-    assert html.count("Up/Down/In band refer to a close ~6 bars after a bar") == 1
+    assert html.count("Số lên/xuống cũ nằm trong phần Chi tiết.") == 1
     assert "probability-explainer compact" not in js
     assert "qualitativeCardLean" not in js
     assert "uncalibrated" + " — see Detail" not in js
@@ -772,7 +772,7 @@ def test_served_reference_matrix_card_shows_label_after_headline_without_heat() 
     assert "node.append(headline);" in card
     assert card.index("node.append(headline);") < card.index("node.append(referenceLabel);")
     assert "node.classList.add(heatBand.className)" not in card
-    assert "if (!servedReference)" in card
+    assert "if (!servedReference && !screen)" in card
     assert 'node.style.setProperty("--heat-main", heatBand.mainColor)' in card
 
 
@@ -1240,7 +1240,7 @@ def test_ux1_in_band_is_the_terminal_band_outcome_never_a_timeout() -> None:
     assert '"Timeout"' not in js and "/ TIMEOUT " not in js
     assert js.count('["In band", ') == 3
     assert "/ IN BAND ${formatCalibrationCount(distribution.TIMEOUT)}" in js
-    assert "inside the decision band" in html and "Timeout" not in html
+    assert "In band (inside the decision band)" in js and "Timeout" not in html
     assert "decision band" in PROBABILITY_EXPLANATION
     assert "not a clock timeout" in PROBABILITY_EXPLANATION
     assert "no decisive directional resolution" not in PROBABILITY_EXPLANATION

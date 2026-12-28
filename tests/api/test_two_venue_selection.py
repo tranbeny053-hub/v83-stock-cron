@@ -140,11 +140,16 @@ def test_two_venue_selection(monkeypatch, frozen_market, oversized, prices_down)
     if prices_down:
         assert payload["reference_state"]["reason"] == "VENUE_NOT_BINANCE"
         assert quality["data_source"] == "OKX_PUBLIC"
+        assert payload["first_screen"]["data"]["text"] == (
+            "Sàn chính không dùng được; giá lấy từ OKX."
+        )
         assert payload["risk_line"]["reason"] == "VENUE_NOT_BINANCE"
         assert payload["decision_view"]["data"]["reason"] == "PRIMARY_VENUE_ABSENT"
     else:
         assert payload["reference_state"]["status"] == "SERVED"
         assert quality["data_source"] == "CROSS_PROVIDER"
+        assert payload["decision_view"]["data"]["venue"] == "cross_provider"
+        assert payload["first_screen"]["data"]["text"] == "Giá Binance, đã đối chiếu OKX."
         assert payload["risk_line"]["status"] == "AVAILABLE"
 
 
@@ -159,6 +164,10 @@ def test_two_venue_conflict(monkeypatch, frozen_market):
     assert quality["data_source"] == "BINANCE_PUBLIC"
     data = payload["decision_view"]["data"]
     assert data["state"] == "DEGRADED"
+    assert data["venue"] == "binance"
+    assert payload["first_screen"]["data"]["text"] == (
+        "Hai sàn báo giá lệch nhau quá mức cho phép; app dùng giá của Binance."
+    )
     assert data["reason"] == "CROSS_PROVIDER_CONFLICT"
     assert payload["risk_line"]["status"] == "AVAILABLE"
     assert payload["risk_line"] == baseline["risk_line"]

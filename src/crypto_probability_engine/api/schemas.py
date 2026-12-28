@@ -776,6 +776,7 @@ class RiskLineDisplay(BaseModel):
 
 
 class AvailableRiskLineDisplay(RiskLineDisplay):
+    figure: str = Field(pattern=r"^[0-9]+,[0-9]%$")
     caveat_line: str
     honesty_line: str
 
@@ -835,6 +836,45 @@ class RiskLine(BaseModel):
         return self
 
 
+class FirstScreenData(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    label: str
+    word: str
+    tone: Literal["ok", "warn", "bad"]
+    text: str
+
+
+class NoTradeDisplay(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    headline: str
+    reason_lines: list[str] = Field(min_length=1)
+    framing: str
+
+
+class OldChancesDisplay(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    title: str
+    rows: list[Annotated[list[str], Field(min_length=2, max_length=2)]] = Field(
+        min_length=3, max_length=3
+    )
+    headline: str
+    lines: list[str] = Field(min_length=2, max_length=2)
+    source_line: str
+    disclaimer: str
+
+
+class FirstScreen(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, serialize_by_alias=True)
+
+    schema_name: Literal["first-screen.v1"] = Field(alias="schema")
+    data: FirstScreenData
+    no_trade: NoTradeDisplay | None
+    old_chances: OldChancesDisplay | None
+
+
 class AnalysisResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -884,6 +924,7 @@ class AnalysisResponse(BaseModel):
     skill_evidence: SkillEvidenceResponse | None = None
     reference_state: LeanReferenceState | None = None
     risk_line: RiskLine | None = None
+    first_screen: FirstScreen | None = None
     debug: JsonObject
     analysis_hash: str
 

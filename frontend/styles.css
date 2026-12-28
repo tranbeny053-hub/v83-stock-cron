@@ -659,8 +659,9 @@ input:disabled {
 }
 
 .detail-button {
-  width: 84px;
-  min-width: 84px;
+  width: max-content;
+  flex: none;
+  white-space: nowrap;
 }
 
 dl {
@@ -1654,4 +1655,59 @@ pre {
 .decision-gates.gate-alert-safety,
 .decision-gate-framing.gate-alert-safety {
   border-left: 3px dashed var(--safety);
+}
+
+.timeframe-card.first-card,
+.timeframe-card.first-card:hover {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-color: var(--line);
+  background: var(--panel);
+  box-shadow: none;
+}
+
+.first-screen,
+.old-chances {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.first-screen p,
+.first-screen details,
+.old-chances p { margin: 0.5rem 0; }
+
+.old-chances strong { display: block; margin-top: 0.9rem; }
+
+.first-screen .tone-ok { color: var(--green); }
+.first-screen .tone-warn { color: var(--warning); }
+.first-screen .tone-bad { color: var(--danger); }
+
+.first-loss,
+.first-no-trade {
+  margin: 1rem 0;
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--gold);
+}
+
+.first-no-trade { border-left-color: var(--safety); }
+
+.loss-figure {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: bold;
+}
+
+.first-screen .muted,
+.old-chances .muted,
+.first-screen summary {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.first-screen summary { cursor: pointer; }
+
+@media (max-width: 480px) {
+  .first-screen dd,
+  .old-chances dd { text-align: left; }
 }
