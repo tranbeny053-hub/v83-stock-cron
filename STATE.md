@@ -1,86 +1,102 @@
 # STATE
 
-Updated: 2026-12-28 (**THE BINANCE-LISTING FIX IS IN PRODUCTION: D e7fb9d8a /
-UCPE-PROD-VENUEFIX-20261227-A, DEPLOYED 2026-12-28T04:02:30Z BY ONE FAST-FORWARD FROM 46025e70;
-SETTLE=PASS. THAT DEPLOY IS CONSUMED: NEVER RERUN IT. FROM THAT DEPLOY ON, COINS LISTED ON BOTH
-EXCHANGES ARE PRICED FROM BINANCE, CHECKED AGAINST OKX, NOT FROM OKX ALONE. THE LOSS LINE AND THE
-LEAN REFERENCE ARE NOT YET OBSERVED IN PRODUCTION. THE ROLLBACK TARGET IS 46025e70; A ROLLBACK NEEDS
-THE OWNER. NEVER RERUN THE DEPLOY OF 46025e70, b22b6fdf OR 49ab0855, THE APPLY (44133908695),
+Updated: 2026-12-28 (**THE MONTHLY (1M) FIX IS IN PRODUCTION: D bdd5a962 /
+UCPE-PROD-MONTHFIX-20261228-A, DEPLOYED 2026-12-28T06:42:31Z BY ONE FAST-FORWARD FROM e7fb9d8a;
+SETTLE=PASS. THAT DEPLOY IS CONSUMED: NEVER RERUN IT. THE LOSS LINE, THE LEAN REFERENCE AND A 1M
+RESULT ARE NOT YET OBSERVED IN PRODUCTION. THE ROLLBACK TARGET IS e7fb9d8a; A ROLLBACK NEEDS THE
+OWNER. NEVER RERUN THE DEPLOY OF e7fb9d8a, 46025e70, b22b6fdf OR 49ab0855, THE APPLY (44133908695),
 PREFLIGHT RUNS 43916685548, 44012717250, 44039032076 OR 44113873249, THE EXP-04 VALIDATION, THE
 EXP-05 STAGE-0 MAP OR EXP-03. NO FORECAST-QUALITY CLAIM, INTERVAL CLAIM OR DIRECTIONAL PERMISSION IS
 REACHABLE.**
-- The owner (verbatim below): 2026-12-27, the local fix, review and package; 2026-12-28 (ICT), the
-  T3 and T4 for this release, with the acceptance of the BTC/ETH fallback rows (item 4).
-- **THE DEFECT** (.work/risk_line_20261225/FINDING_VENUE_DROP_20261227.md). The two previous release
-  records say the loss line and the Lean reference were in production. The code was, but for coins
-  listed on both exchanges neither could show: one look at a SOL 4H analysis
-  (run_4627906d07664bce8a7ba8d987308e7c, 2026-12-26T18:10:45Z, run on the owner's word) read
-  OKX_PUBLIC / OKX_ONLY and VENUE_NOT_BINANCE for both. Cause: Binance's full exchangeInfo
-  (18,273,202 bytes unpacked, measured by another session) is over the 10 MiB cap, and the app took
-  an unread list for "not listed". It was not maintenance, as the previous record's "exchangeInfo
-  timeout" item assumed; that item is closed. EXP-03 rehearsed with Binance only and could not meet
-  it. That run is stored as USER_REQUESTED but was a look: any later evidence count must name it.
-- **THE FIX.** public_market.py asks for the filtered list; symbol_universe.py rules a venue out
-  only when every list was read (else TO_VERIFY); http_client.py says "too large" for an answer over
-  the cap. Gates, H2, NO_TRADE, the loss line's formula, schemas, database and frontend are
-  unchanged.
-- **THE RELEASE** (.work/venue_fix_20261227/PACKAGE_VENUE_FIX.md, sha256 c65cefde…; result in
-  .work/venue_fix_20261227/DEPLOY_RESULT_VENUE_FIX.md). Binance's terms were read again: version
+- The owner (verbatim below), both on 2026-12-28 (ICT): the local fix, tests, review and package;
+  then the T3 and T4 for this release.
+- **THE DEFECT.** The app counted every month as 30 days. Since 27e81e2 (merged 2026-09-13, #90; the
+  author date 2026-08-27 is not the merge) bars must meet exactly, so real monthly bars were refused
+  ("Candles must be exactly adjacent.") and 1M answered PROVIDER_DEGRADED for every coin with 24
+  months of history. The old tests used 30-day months and could not see it.
+- **THE FIX.** New normalizers/bar_time.py: a monthly bar closes on the first of the next month,
+  00:00 UTC; a monthly horizon ends that many calendar months later. The two candle mappers,
+  decision_view and _prediction_row use it. TIMEFRAME_SECONDS (pinned) is untouched: 30 days still
+  sets the freshness window (x 1.5) and the tail scaling. The adjacency check, every other
+  timeframe, gates, H2, NO_TRADE, the loss line, schemas, database and frontend are unchanged. The
+  old 30-day month stays in targets/contract_v1.py, oos/pair_context.py and the MOCK fixtures, which
+  1M production rows do not reach.
+- **THE RELEASE** (.work/month_fix_20261228/PACKAGE_MONTH_FIX.md, sha256 ae25040d…; result in
+  .work/month_fix_20261228/DEPLOY_RESULT_MONTH_FIX.md). Binance's terms were read again: version
   1.0, last updated 4 December 2026, the same file. The live check before the merge, once
-  (2026-12-28T03:44:34Z, two_venue_check.py 1ddd6875…, result 0aef07b7…): VENUE_CHECK=PASS with the
-  app's own code at the exact head; both lists read (541 and 503 USDT pairs), SOL, AVAX, XRP and
-  PAXG priced from both venues (PAXG 1W from Binance alone; 1M failed on all four, see below), a
-  loss line on the first three, PEGGED_COIN on PAXG, the reference served on SOL, NO_TRADE on every
-  4H, 151 requests, all 200, no new coin name; nothing saved. #382 → D e7fb9d8a (head 4c5b5517; tree
-  ed88abe5, as predicted; 5 commits, 13 files). The guard on D: run 52220212175, GUARD_VERIFY=PASS
-  (HEALTHY x3, the 1-path delta build_info.py). Preflight PASS (04:02:01Z; digest 21b9a6e8…). The
-  deploy: DEPLOY=PASS 2026-12-28T04:02:30Z, 46025e7..e7fb9d8 -> main, no force. Settle: SETTLE=PASS
-  04:03:03Z (RUNNING at D, healthcheck 200, build-info UCPE-PROD-VENUEFIX-20261227-A, and the served
-  page files byte-identical to D). The public page, signed out, shows PROD-VENUEFIX-20261227-A and
-  the access-code form; no sign-in and no analysis.
-- **THE RE-PIN** (#383 → R 4fa56e42): scripts/release.py repin, exactly three files. The guard on R:
-  run 52222810696, GUARD_VERIFY=PASS with an empty delta. No scheduled guard ran between the deploy
-  (04:02:30Z) and the re-pin's merge (04:15:35Z), so no PIN_DRIFT was reported.
-- **WHAT CHANGES IN THE DATA, from 2026-12-28T04:02:30Z on.** (1) For coins on both venues, new rows
-  carry CROSS_PROVIDER with reference_venue BINANCE_PUBLIC instead of OKX_PUBLIC. The accuracy
-  counts do not separate venues, so they pool both; any later analysis must split at this instant.
-  Old rows are not relabelled. (2) BTC, ETH and SOL on 15m, 1H and 4H add no prediction, feature or
-  derivatives row while the reference is served: history decision A, effective only now. (3) BTC and
-  ETH rows there that are not served the reference are priced on Binance and later scored on
-  Binance's bars inside F3's range. The owner accepted that by name (item 4 below). No study may use
-  them; F3 otherwise stays KEEP UNSPENT. (4) Radar's evidence for these coins reads CROSS_PROVIDER /
-  COHERENT and comes from Binance's prices; its format and its heuristic method do not change. No
-  notice to Radar was authorized or sent.
-- **"DONE" IS NOT CLAIMED.** The line and the reference in production are NOT_OBSERVED until the
-  owner's next ordinary 4H analysis shows them; no trial analysis was run. Whether the app's server
-  reaches Binance's prices as the Mac does is not known; if not, OKX serves as before. In a Binance
-  outage an analysis can wait up to about 20 s longer.
-- **FOUND, NOT FIXED: the 1M timeframe always fails** with calendar months, on this release and on
-  46025e70 alike (reproduced offline on both): interval_delta counts a month as 30 days, so
-  validate_candles refuses the bars as not adjacent. Nothing is authorized for it.
+  (2026-12-28T06:26:20Z, month_check.py 6693f8f0…, result 070846eb…): MONTH_CHECK=PASS with the
+  app's own code at the exact head; all six timeframes answered on SOL, AVAX, XRP and PAXG; 1M from
+  both venues in agreement on the first three and from Binance alone on PAXG (OKX:
+  INSUFFICIENT_DATA); 1M reference close 2026-12-01, horizon end 2027-06-01; NO_TRADE everywhere;
+  541 and 503 USDT pairs, 158 requests, all 200, no new coin name; nothing saved. #385 → D bdd5a962
+  (head 2e876d97; tree f0686098, as predicted; 4 commits, 11 files). The guard on D: run
+  52240646285, GUARD_VERIFY=PASS (HEALTHY x3, the 2-path delta analysis_service.py and
+  build_info.py). Preflight PASS (06:42:14Z; digest 5f167200…). The deploy: DEPLOY=PASS
+  2026-12-28T06:42:31Z, e7fb9d8..bdd5a96 -> main, no force. Settle: SETTLE=PASS 06:43:05Z (RUNNING
+  at D, healthcheck 200, build-info UCPE-PROD-MONTHFIX-20261228-A, and the served page files
+  byte-identical to D). The public page, signed out, shows PROD-MONTHFIX-20261228-A and the
+  access-code form; no sign-in and no analysis.
+- **THE RE-PIN** (#386 → R ac2abb1e): scripts/release.py repin, exactly three files. The guard on R:
+  run 52243286871, GUARD_VERIFY=PASS with an empty delta. No scheduled guard ran between the deploy
+  (06:42:31Z) and the re-pin's merge (06:54:33Z), so no PIN_DRIFT was reported.
+- **WHAT CHANGES IN THE DATA, from 2026-12-28T06:42:31Z on.** 1M analyses save a prediction row and
+  a feature snapshot again, with a calendar horizon end. They are never scored: tc-v1 (I9) and the
+  resolver's EXACT_TIMEFRAMES leave 1M out, so 1M adds nothing to the accuracy counts. Old 1M rows
+  are not relabelled; their horizon end was counted in 30-day months. Radar does not ask for 1M.
+- **STILL IN FORCE from the previous release, 2026-12-28T04:02:30Z on** (full text: STATE.md at
+  22c0248c). (1) Coins on both venues are priced from Binance, checked against OKX; the accuracy
+  counts pool venues, so any later analysis must split at that instant. (2) BTC, ETH and SOL on 15m,
+  1H and 4H add no prediction, feature or derivatives row while the reference is served. (3) BTC and
+  ETH rows there that are not served the reference are priced and scored on Binance's bars inside
+  F3's range, accepted by the owner by name; no study may use them, and F3 otherwise stays KEEP
+  UNSPENT. (4) The stored run run_4627906d07664bce8a7ba8d987308e7c was a look, not a use: any
+  evidence count must name it.
+- **"DONE" IS NOT CLAIMED.** A 1M result in production is NOT_OBSERVED until one of the owner's
+  ordinary analyses shows it; so are the loss line and the Lean reference. No trial analysis was
+  run. In Detail, "Sufficient history" always reads WARN on 1M (the app reads at most 28 months; the
+  check asks for 60): an existing rule.
 - **THE ONE CHECK OUTSIDE UCPE** of the loss line stays locked
   (.work/risk_line_20261225/LIVE_CHECK_RULE_d1.md, 5c9fab0b…, never edited): one look not before
   2027-04-25T00:00Z. **P6** stays as confirmed on 2026-12-25 (terms version 1.0).
-- **THE REVIEW** (.work/venue_fix_20261227/REVIEW_VF1_RECORD.md): VF-1, VF-1b and VF-1c by the
-  independent session local_6aa4983c (claude-opus-5-5, xhigh). No fault found in the code; two more
-  tests and the package's wording were asked for and done; the last change was applied word for
-  word. The re-pin is deterministic tool output. This record: no independent review (T0); the master
-  checked every value against its raw source.
+- **THE REVIEW** (.work/month_fix_20261228/REVIEW_MF1_RECORD.md) by the separate read-only session
+  local_6aa4983c: MF-1 on f063ca5 (claude-opus-5-5) and the delta check MF-1b on 2e876d97
+  (claude-opus-5-6, max). No fault found in the code; corrected dates and wording and a stricter
+  live check were asked for and done. The re-pin is deterministic tool output. This record: no
+  independent review (T0); the master checked every value against its raw source.
+- **RULE SLIP, DISCLOSED TO THE OWNER.** The review session and, once, the master ran name searches
+  over scripts/ and tests/ that read protected-named files and only hid them from the output; the
+  session counts at least 36 since 2026-10-31. Nothing from inside such a file was printed. From now
+  on those names are excluded before the search.
 - **THE NG4 PILOT** ended on 2026-12-07T00:00Z. The one EXP-09 read (an owner one-shot) and the
   disable have not been done. The prediction-writer token expires on 2027-01-24 (computed, not
   read).
-- Process: Codex delegations 2 (tasks 1110 and 1111); GPT sidecar consultations 0; paid API $0. The
-  master is claude-opus-5-6.
+- Process: Codex delegations 1 (task 1112); GPT sidecar consultations 0; paid API $0. The master is
+  claude-opus-5-6.
 - Nothing else changed: no migration, no production database read or write, no credential handling,
-  no Space setting or secret change by the master, no protected look, no rerun.
+  no Space setting or secret change by the master, no protected look, no rerun, no message to Radar.
 - CARRIED OVER, still open: the EXP-09 read and the pilot disable
   (.work/ng4_window_20261123/OWNER_CARD_PILOT_CLOSE_20261225.md; the disable restarts the Space);
-  the next token renewal, by 2027-01-21; the loss line's outside check; maintenance items: the 1M
-  timeframe, a "too large" class in two diagnostic scripts, and durable reference history
-  (optional); cleanup candidates; and every other item the previous record carries that this record
-  does not close.
-- This record is the batch's last publish. Before it: #383.)
-**Production is D e7fb9d8a / UCPE-PROD-VENUEFIX-20261227-A (R 4fa56e42); rollback target 46025e70.**
+  the next token renewal, by 2027-01-21; the loss line's outside check; maintenance items: a "too
+  large" class in two diagnostic scripts, calendar months in the MOCK fixtures, and durable
+  reference history (all optional); cleanup candidates; and every other item the previous record
+  carries that this record does not close. The previous record's "1M always fails" item is closed.
+- This record is the batch's last publish. Before it: #386.)
+**Production is D bdd5a962 / UCPE-PROD-MONTHFIX-20261228-A (R ac2abb1e); rollback target e7fb9d8a.**
+- Before it: production was D e7fb9d8a / UCPE-PROD-VENUEFIX-20261227-A (R 4fa56e42).
+- **The owner (2026-12-28, ICT), verbatim — the T3 and T4 for the monthly (1M) fix**
+  (from .work/p7/redesign/handoff/owner_t3_t4_month_fix_20261228.txt, sha256 ef0b031d…):
+```text
+OWNER T3 AND T4 AUTHORIZE — THE MONTHLY (1M) FIX, exactly as in .work/month_fix_20261228/PACKAGE_MONTH_FIX.md (sha256 ae25040d83a5867009825557ebcdeae1475fd65ffdeacf7fb3592d02435d9e10):
+1. Read the Binance terms version again, then run the real check of step 2 once on this Mac. HOLD on any failure.
+2. T3: push and merge head 2e876d9785dcf2453b61742120e83ae6586833ce (tree f068609845c087bf4b837a2065276caeb7e32b11) with its checks green, then the re-pin PR and the STATE.md PR, and one source-guard run after each code merge.
+3. T4: one preflight and one deploy of that merge as UCPE-PROD-MONTHFIX-20261228-A, one-shot, never rerun, then the settle checks.
+Stop and report on any drift or failure. No rollback, no database, secret or setting change, no trial analysis on the app, no message to Radar.
+```
+- **The owner (2026-12-28, ICT), verbatim — the local fix, review and package**
+  (from .work/p7/redesign/handoff/owner_fix_1m_20261228.txt, sha256 35b9a71a…):
+```text
+Đồng ý sửa lỗi khung 1M trên máy: tính đúng độ dài từng tháng, viết test, nhờ duyệt độc lập và soạn gói phát hành. Chưa gộp code, chưa đưa lên app.
+```
 - Before it: production was D 46025e70 / UCPE-PROD-LOSSLINE-20261227-A (R c4ddd708).
 - **The owner (2026-12-28, ICT), verbatim — the T3 and T4 for the Binance-listing fix**
   (from .work/p7/redesign/handoff/owner_t3_t4_venue_fix_20261228.txt, sha256 19289e56…):
@@ -4411,7 +4427,12 @@ file governs.
 
 ## Recovery block — read this first on resume
 ```
-LOOP_STATE=THE BINANCE-LISTING FIX IS IN PRODUCTION: D e7fb9d8a / UCPE-PROD-VENUEFIX-20261227-A
+LOOP_STATE=THE MONTHLY (1M) FIX IS IN PRODUCTION: D bdd5a962 / UCPE-PROD-MONTHFIX-20261228-A
+  (deployed 2026-12-28T06:42:31Z, consumed; SETTLE=PASS; re-pinned R ac2abb1e; both guard runs
+  PASS). The loss line, the reference and a 1M result are not yet observed in production. The
+  rollback target is e7fb9d8a and needs the owner. Main is ac2abb1e before this record. No build
+  lane is open. This replaces the previous head below wherever they differ.
+  Before it: THE BINANCE-LISTING FIX IS IN PRODUCTION: D e7fb9d8a / UCPE-PROD-VENUEFIX-20261227-A
   (deployed 2026-12-28T04:02:30Z, consumed; SETTLE=PASS; re-pinned R 4fa56e42; both guard runs
   PASS). The loss line and the reference are not yet observed in production. The rollback target is
   46025e70 and needs the owner. Main is 4fa56e42 before this record. No build lane is open. This
@@ -7548,7 +7569,9 @@ LOOP_STATE=THE BINANCE-LISTING FIX IS IN PRODUCTION: D e7fb9d8a / UCPE-PROD-VENU
   - The owner-authorized batch T3 is CONSUMED and VERIFIED: B #107, C #108, D #109, A #110 (BATCH_T3).
   - The owner-authorized 0010 T4 is CONSUMED and VERIFIED: run 35190794876 (BATCH_0010).
   - Since then there has been no other dispatch, database access or deploy.
-CURRENT_MILESTONE=THE BINANCE-LISTING FIX: RELEASED (2026-12-28T04:02:30Z). No next milestone is
+CURRENT_MILESTONE=THE MONTHLY (1M) FIX: RELEASED (2026-12-28T06:42:31Z). No next milestone is
+  authorized.
+  Before it: THE BINANCE-LISTING FIX: RELEASED (2026-12-28T04:02:30Z). No next milestone is
   authorized.
   Before it: THE 24-HOUR LOSS LINE: RELEASED (2026-12-26T16:47:39Z). No next milestone is
   authorized.
@@ -8159,7 +8182,10 @@ CURRENT_MILESTONE=THE BINANCE-LISTING FIX: RELEASED (2026-12-28T04:02:30Z). No n
   - a freeze, wiring, a new T0, any database action and any HF deploy;
   - any further F1/F2 read, and any implementation of the D-1 rulings without its own authorization
     (OWNER_BOUNDARY 5).
-CURRENT_BRANCH=chore/state-venuefix-20261228 (this record, on main 4fa56e42). This batch's other
+CURRENT_BRANCH=chore/state-monthfix-20261228 (this record, on main ac2abb1e). This batch's other
+  branches: fix/calendar-month-bars (#385) and chore/repin-monthfix-20261228 (#386). Merged branches
+  and local worktrees are cleanup candidates; no cleanup was authorized.
+  Before it: chore/state-venuefix-20261228 (this record, on main 4fa56e42). This batch's other
   branches: fix/binance-listing-unread (#382) and chore/repin-venuefix-20261228 (#383). Merged
   branches and local worktrees are cleanup candidates; no cleanup was authorized.
   Before it: chore/state-lossline-20261227 (this record, on main c4ddd708). This batch's other
@@ -8588,7 +8614,10 @@ CURRENT_BRANCH=chore/state-venuefix-20261228 (this record, on main 4fa56e42). Th
   - prep/v2-integration-prep;
   - prep/v2-history-serving;
   - chore/state-post-106.
-LAST_GREEN_SHA=4fa56e42 (main, #383, the last merge before this record): push CI 52222803612 and
+LAST_GREEN_SHA=ac2abb1e (main, #386, the last merge before this record): push CI 52243281252 and
+  Reproducible build 52243281216, both success at ac2abb1e; PR #386's 4 checks all green at its head
+  d6a7aa1a; MERGE_VERIFY PASS (parents bdd5a962 and d6a7aa1a, tree 92d3aa59).
+  Before it: 4fa56e42 (main, #383, the last merge before this record): push CI 52222803612 and
   Reproducible build 52222803610, both success at 4fa56e42; PR #383's 4 checks all green at its head
   0a20677d; MERGE_VERIFY PASS (parents e7fb9d8a and 0a20677d, tree 096bc693).
   Before it: c4ddd708 (main, #380, the last merge before this record): push CI 51979074551 and
@@ -9079,7 +9108,9 @@ LAST_GREEN_SHA=4fa56e42 (main, #383, the last merge before this record): push CI
   - Exact-main CI run 35195392429 green.
   Before it: e22ce337 (PR #110), whose exact-main CI run 35189507625 was green. Its tree 2e1667b4 is the
   owner-authorized, locally gated composition.
-LAST_VERIFY=PASS 2026-12-28 (this record), scanners 3/3: 9711 at its exact head; the release head
+LAST_VERIFY=PASS 2026-12-28 (this record), scanners 3/3: 9737 at its exact head; the release head
+  9737 (2e876d97); the re-pin head 9737 (d6a7aa1a, the exact clean head).
+  Before it: PASS 2026-12-28 (this record), scanners 3/3: 9711 at its exact head; the release head
   9711 (4c5b5517); the re-pin head 9711 (0a20677d, the exact clean head).
   Before it: PASS 2026-12-27 (this record), scanners 3/3: 9695 at its exact head; the release head
   9695 (0c295f9f); the re-pin head 9695 (c1615c82, the exact clean head).
@@ -9514,7 +9545,8 @@ LAST_VERIFY=PASS 2026-12-28 (this record), scanners 3/3: 9711 at its exact head;
   - Per lane: B 2393, C 2264, D 2282, against 2230 for main alone. 2230 + 163 + 34 + 18 = 2445.
   - Independent post-merge re-check: .work/817/t3-batch/verify_batch.sh returned BATCH_VERIFIED, 46 checks
     (verify_batch.output).
-CODEX_PENDING=NONE. Codex in this batch: 2 (tasks 1110 and 1111). No API key, no paid fallback, $0.
+CODEX_PENDING=NONE. Codex in this batch: 1 (task 1112). No API key, no paid fallback, $0.
+  Before it: NONE. Codex in this batch: 2 (tasks 1110 and 1111). No API key, no paid fallback, $0.
   Before it: NONE. Codex in this batch: 0 (the build's 5 runs of 4 tasks were counted in the
   previous record). No API key, no paid fallback, $0.
   Before it: NONE. Codex in this batch: 0 for the release; 5 runs of 4 tasks (1106 to 1109) for the
@@ -9781,6 +9813,9 @@ GPT_REQUEST_ID=NONE
 GPT_THREAD_URL=NONE
 GPT_REQUEST_STATE=NONE
 OWNER_BOUNDARY=THE OWNER'S NEXT DECISIONS (2026-12-28, after this record): the one EXP-09 read, with
+  expected_sha set to main's head at that time; the pilot disable (it restarts the Space); the token
+  renewal by 2027-01-21; whether to tell Radar. A rollback to e7fb9d8a is the owner's decision only.
+  Before it: THE OWNER'S NEXT DECISIONS (2026-12-28, after this record): the one EXP-09 read, with
   expected_sha set to main's head at that time; the pilot disable (it restarts the Space); the token
   renewal by 2027-01-21; whether to repair the 1M timeframe; whether to tell Radar. A rollback to
   46025e70 is the owner's decision only.
@@ -11381,6 +11416,15 @@ OWNER_BOUNDARY=THE OWNER'S NEXT DECISIONS (2026-12-28, after this record): the o
   - T3: delete merged branches: release/prod-safe-3 and the four batch branches.
   - The OPEN_ITEMS decisions.
 NEXT_ACTION=Claude: after this record merges, verify its CI/build and fast-forward local main; then
+  wait for the owner. When the owner reports an ordinary analysis, record whether the loss line (4H)
+  and a 1M result showed. **Never rerun the deploy of bdd5a962, e7fb9d8a, 46025e70, b22b6fdf or
+  49ab0855, the apply (run 44133908695), EXP-03, the EXP-05 stage-0 map (manifest b59f0479…) or the
+  EXP-04 validation (manifest cc81488d…); never dispatch .github/workflows/apply-migration-0019.yml
+  again; never rerun preflight runs 43916685548, 44012717250, 44039032076 or 44113873249; never
+  dispatch the EXP-09 route without the owner's one-shot authorization; never run the credential
+  helper; never edit the locked loss-line rule.** No push without a T3; no dispatch, production read
+  or write, grant, credential, live market request, real data, T4 or deploy without the owner.
+  Before it: Claude: after this record merges, verify its CI/build and fast-forward local main; then
   wait for the owner. When the owner reports an ordinary 4H analysis, record whether the loss line
   showed. **Never rerun the deploy of e7fb9d8a, 46025e70, b22b6fdf or 49ab0855, the apply (run
   44133908695), EXP-03, the EXP-05 stage-0 map (manifest b59f0479…) or the EXP-04 validation
