@@ -73,7 +73,7 @@ const tabsToRepeat = new Set(["single", "batch"]);
 let analysisActive = true;
 let refreshReadyAt = 123;
 const calls = {{
-  hideDetail: 0, placeholders: 0, panels: [], refresh: 0, persistence: [], dev: [],
+  hideDetail: 0, placeholders: 0, panels: [], refresh: 0, submits: [], persistence: [], dev: [],
   allReceiptWatchesStopped: 0, decor: [],
 }};
 function hideDetail() {{ calls.hideDetail += 1; }}
@@ -84,6 +84,7 @@ function renderTimeframePlaceholders(target) {{
 }}
 function showPanel(name) {{ calls.panels.push(name); }}
 function updateRefreshButton() {{ calls.refresh += 1; }}
+function updateSubmitButtons() {{ calls.submits.push(analysisActive); }}
 function updatePersistenceStatus(status) {{ calls.persistence.push(status); }}
 function updateDevModeUx(status) {{ calls.dev.push(status); }}
 {clear_function}

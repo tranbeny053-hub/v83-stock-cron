@@ -3892,6 +3892,8 @@ function resetToLoggedOut() {
   updateDevModeUx({ enabled: false, configured: false });
   showPanel("batch");
   updateRefreshButton();
+  // An analysis that still runs belongs to the session that ended: the next one may start its own.
+  updateSubmitButtons();
 }
 
 function handleSessionExpired(generation) {

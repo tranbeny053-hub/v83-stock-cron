@@ -639,6 +639,37 @@ def test_a_second_press_while_an_analysis_runs_starts_nothing(
     }
 
 
+@pytest.mark.parametrize("ending", ["sign-out", "expired"])
+def test_the_next_sign_in_is_not_kept_waiting_by_the_last_ones_analysis(ending: str) -> None:
+    """Signed out, or the session expired, while an analysis still runs: its answer may take
+    minutes on a dead connection, and the next session's buttons do not wait for it."""
+
+    result = run_page(
+        _RUNS
+        + """
+  void presses.batch();
+  await settle();
+  const out = { running: buttons() };
+  if (ending === "expired") handleSessionExpired(sessionGeneration);
+  else await fire($("#logoutButton"), "click");
+  out.after = buttons();
+  await fire($("#loginForm"), "submit");
+  out.signedInAgain = buttons();
+  void presses.batch();
+  await settle();
+  out.sent = sent();
+  await letGo(reply);
+  return out;
+""",
+        ending=ending,
+        reply=ANSWERED,
+    )
+    free = [[False, "Phân tích 2 coin"], False]
+    assert result["running"] == [[True, "Phân tích 2 coin"], True]
+    assert result["after"] == result["signedInAgain"] == free
+    assert result["sent"] == 2
+
+
 # ---- what a person reads when the service is not reached, or refuses
 
 UNREACHED = "Không kết nối được với app. Hãy kiểm tra mạng rồi thử lại."
