@@ -386,3 +386,15 @@ def test_a_refusal_never_carries_key_material(key_folder: Path, tmp_path: Path, 
     assert "are not the same key" in printed.err
     for jwk in (_jwk(key_folder), _jwk(other)):
         assert jwk["d"] not in printed.err + printed.out
+
+
+def test_mint_prints_the_expiry_rounded_down_for_github(key_folder, monkeypatch, capsys):
+    issued = 1_800_000_059
+    monkeypatch.setattr(signing.time, "time", lambda: issued)
+    assert signing.main(["mint", "--dir", str(key_folder)], clipboard=lambda _: None) == 0
+    assert capsys.readouterr().out.splitlines()[2:5] == [
+        "expires: 2027-02-14 08:00 UTC",
+        "expiry variable: 2027-02-14T08:00Z",
+        "gh variable set UCPE_WRITER_TOKEN_EXPIRES_UTC "
+        "--repo tranbeny053-hub/v83-stock-cron --body 2027-02-14T08:00Z",
+    ]

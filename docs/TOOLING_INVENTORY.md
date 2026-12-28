@@ -15,6 +15,8 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | --- | --- | --- | --- | --- |
 | `scripts/a4_card04_companion_rehearsal/` | REHEARSAL | a4-card04-companion-rehearsal.yml | scratch PG | Scratch PostgreSQL 17.6 build, probe roles and rehearsal invoked by .github/workflows/a4-card04-companion-rehearsal.yml; a local run uses the same scripts. |
 | `scripts/a4_ledger_audit_rehearsal/` | REHEARSAL | a4-ledger-audit-rehearsal.yml | scratch PG | Scratch probe role and rehearsal invoked by .github/workflows/a4-ledger-audit-rehearsal.yml. |
+| `scripts/alarm_setup.py` | ACTIVE_OWNER_TOOL | owner-local | local | Owner CLI creates or updates six Healthchecks alerts via the project API. |
+| `scripts/app_check.py` | ACTIVE_JOB | daily-check.yml | HF Space | Checks the recorded release against public market data in memory. |
 | `scripts/apply_migration_0008.py` | HISTORICAL_CONSUMED | none (production apply consumed; scratch rehearse only where supported) | production DB | STATE.md: '0008 was applied once, 2026-09-16 (run 35164080476).' (never rerun). |
 | `scripts/apply_migration_0010.py` | HISTORICAL_CONSUMED | none (production apply consumed; scratch rehearse only where supported) | production DB | STATE.md: 'The owner-authorized 0010 T4 is CONSUMED and VERIFIED: run 35190794876 (BATCH_0010).' (never rerun). |
 | `scripts/apply_migration_0011.py` | HISTORICAL_CONSUMED | none (production apply consumed; scratch rehearse only where supported) | production DB | STATE.md: 'APPLY-MIGRATION-0011-ONCE is CONSUMED and PASSED: run 36583531813 on main b11a8e53, committed.' (never rerun). |
@@ -79,6 +81,7 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | `scripts/release.py` | ACTIVE_RELEASE | owner-local | HF Space | docs/runbooks/RELEASE.md and docs/runbooks/ROLLBACK.md invoke the guarded release chain. |
 | `scripts/reproducible_build.sh` | ACTIVE_GATE | reproducible-build.yml | CI only | Invoked by .github/workflows/reproducible-build.yml for two clean builds and fixture smoke. |
 | `scripts/restore_proof/` | REHEARSAL | restore-proof-rehearsal.yml | scratch PG | DP-D structure-first restore proof: export gate, catalog fingerprint, private socket-only scratch clusters; prove.py checks the owner's export (docs/runbooks/RESTORE_PROOF_EXPORT.md) and rehearse.py is invoked by .github/workflows/restore-proof-rehearsal.yml; a local run uses the same scripts. |
+| `scripts/report_alarm.py` | ACTIVE_JOB | daily-check.yml, resolve-outcomes.yml | CI only | Posts status codes to Healthchecks. |
 | `scripts/resolve_outcomes.py` | ACTIVE_JOB | resolve-outcomes.yml | production DB | Invoked by .github/workflows/resolve-outcomes.yml. |
 | `scripts/resolver_credential.py` | ACTIVE_OWNER_TOOL | owner-local | local | docs/runbooks/RESOLVER_CUTOVER.md documents or exercises this opt-in owner CLI. |
 | `scripts/source_integrity_guard.py` | ACTIVE_JOB | source-integrity-guard.yml | HF Space | Invoked by .github/workflows/source-integrity-guard.yml. |
@@ -115,6 +118,7 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | `.github/workflows/derivatives-cadence-readiness-diagnostic.yml` | ACTIVE_JOB | workflow_dispatch | external read-only | .github/workflows/derivatives-cadence-readiness-diagnostic.yml defines the repeatable manual diagnostic/collection job. |
 | `.github/workflows/derivatives-evidence-cadence.yml` | ACTIVE_JOB | workflow_dispatch | production DB | .github/workflows/derivatives-evidence-cadence.yml defines the repeatable manual diagnostic/collection job. |
 | `.github/workflows/derivatives-registry-diagnostic.yml` | ACTIVE_JOB | workflow_dispatch | external read-only | .github/workflows/derivatives-registry-diagnostic.yml defines the repeatable manual diagnostic/collection job. |
+| `.github/workflows/daily-check.yml` | ACTIVE_JOB | schedule, workflow_dispatch | HF Space | Checks the release four times daily and reports alarms. |
 | `.github/workflows/keepalive.yml` | ACTIVE_JOB | schedule, workflow_dispatch | HF Space | .github/workflows/keepalive.yml defines the repeatable scheduled job. |
 | `.github/workflows/migration-0014-rehearsal.yml` | ACTIVE_GATE | pull_request | scratch PG | .github/workflows/migration-0014-rehearsal.yml runs its checks on pull_request. |
 | `.github/workflows/migration-0015-rehearsal.yml` | ACTIVE_GATE | pull_request | scratch PG | .github/workflows/migration-0015-rehearsal.yml runs its checks on pull_request. |
@@ -149,6 +153,7 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | `ops/a4_ledger_audit/a4_ledger_audit.py` | ACTIVE_OWNER_TOOL | owner-local, one UOR qualification episode only | production DB | The read-only runner of ucpe.a4_ledger_audit.v1, documented by ops/a4_ledger_audit/CARD.md; never run against production yet. |
 | `ops/a4_ledger_audit/a4_ledger_audit.sql` | ACTIVE_PIN | a4_ledger_audit.py | local | The sealed SELECT, pinned by sha256 in ops/a4_ledger_audit/a4_ledger_audit.py. |
 | `ops/a4_ledger_audit/build_manifest.py` | ACTIVE_OWNER_TOOL | owner-local | local | Regenerates ops/a4_ledger_audit/MANIFEST.json, checked by tests/automation/test_a4_ledger_audit.py. |
+| `ops/known_listing_digests.json` | ACTIVE_PIN | daily-check.yml | local | Read by scripts/app_check.py to identify new listings. |
 | `ops/hf_runtime_baseline.json` | ACTIVE_PIN | source-integrity-guard.yml | local | Read by scripts/source_integrity_guard.py. |
 | `ops/oos_candidate_freeze.json` | ACTIVE_PIN | tests only; collector freeze guard | local | Read by tests/oos/test_freeze_guard.py. |
 | `ops/quant_ng/REFERENCE_SPEC_v1.json` | ACTIVE_PIN | tests only | local | The NGA reference spec v1 (R4's generation-2 gating reference; PROPOSAL, unwired): its sha256 is REFERENCE_SPEC_V1_SHA256 in src/crypto_probability_engine/quant_ng/reference.py, checked by tests/quant_ng/test_reference.py. |

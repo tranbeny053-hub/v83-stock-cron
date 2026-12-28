@@ -63,6 +63,9 @@ Names used below:
    - It builds one deterministic commit touching exactly three files: the baseline, the guard test and
      `ops/release/releases.json`.
    - Then `./verify.sh`, push, PR, CI and an exact-head merge (T3). The merge is `R`.
+   - Until `R` is merged, a scheduled Daily App Check (01:23, 07:23, 13:23 and 19:23 UTC, often started
+     late) reports `RELEASE_NOT_RECORDED` and the owner gets "UCPE: kết quả SAI". Pick a time between
+     two runs, or tell the owner first; the next check after `R` turns the alarm green again.
 7. **Guard on R.** Dispatch once, then:
    ```bash
    python scripts/release.py guard-verify <run_id> --expect-head R --expect-pin D \
