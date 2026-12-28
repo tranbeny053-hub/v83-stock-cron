@@ -8,19 +8,19 @@
     "schemas/response.schema.json": "bc004b11d7931acfd631e765e354cc537be00ba990aacc3fa7e1a90a36497075",
     "src/crypto_probability_engine/api/analysis_service.py": "a0deeac562d9928e756e8d3f3682e3dfe4e6785346f1bae12720addc7d8850d6",
     "src/crypto_probability_engine/api/app.py": "c1d29bc0d0a23fb1aab4c45f49a0ff5b7d9d6000c876a612bd5f218c0918e3ee",
-    "src/crypto_probability_engine/config/build_info.py": "33303b5ae2b353c777622fe8696e5c69ea2a4da3a2569de6f877eead41786908",
+    "src/crypto_probability_engine/config/build_info.py": "56bd56e5f2e10f146b9bee34bd8fd5658b0e1dcd23329be0183398f7e5b8c187",
     "src/crypto_probability_engine/derivatives_intel/runtime.py": "dc4652995b52b0ac008bede51a73ab0f77f516147069f82908dd1dd20a0315c0",
     "src/crypto_probability_engine/quant_v2/contract.py": "db77b2f1472d07c0830fc442d780cad4df861c4868041a6a150eb2dfaf1d4973"
   },
   "environment": "HF_PRODUCTION",
-  "fingerprint": "UCPE LIVE BUILD · PROD-LOSSLINE-20261227-A",
+  "fingerprint": "UCPE LIVE BUILD · PROD-VENUEFIX-20261227-A",
   "frontend_asset_tokens": {
     "app_js": "lossline-20261227-a",
     "styles_css": "lossline-20261227-a"
   },
-  "hf_main_sha": "46025e70e9f493084c2c471d0b7d51a9513ecb57",
-  "release_id": "UCPE-PROD-LOSSLINE-20261227-A",
-  "release_label": "PROD-LOSSLINE release of main",
+  "hf_main_sha": "e7fb9d8aa6d6bcb832ac851a4e55648ed026d8a4",
+  "release_id": "UCPE-PROD-VENUEFIX-20261227-A",
+  "release_label": "PROD-VENUEFIX release of main",
   "schema_version": "hf-runtime-baseline.v1",
-  "source_milestone": "prod-lossline"
+  "source_milestone": "prod-venuefix"
 }

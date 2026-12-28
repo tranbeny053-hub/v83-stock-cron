@@ -211,6 +211,12 @@
       "deployed_over": "b22b6fdfdf5c7d3c7b6009a41d8e739da842f995",
       "h2_hold": true,
       "release_id": "UCPE-PROD-LOSSLINE-20261227-A"
+    },
+    {
+      "commit": "e7fb9d8aa6d6bcb832ac851a4e55648ed026d8a4",
+      "deployed_over": "46025e70e9f493084c2c471d0b7d51a9513ecb57",
+      "h2_hold": true,
+      "release_id": "UCPE-PROD-VENUEFIX-20261227-A"
     }
   ],
   "schema_version": "ucpe-release-registry.v1"
