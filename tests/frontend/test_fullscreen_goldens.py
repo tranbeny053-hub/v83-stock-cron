@@ -489,10 +489,10 @@ def test_app_js_is_told_the_time_and_locale_text_cannot_reach_a_golden(cases: di
 
 def test_the_storage_rows_are_what_storage_said_at_request_time(raw: dict, built: dict) -> None:
     """No save receipt is answered in a golden. The three storage scenarios differ from each
-    other in the storage rows only, and a panel whose requests have settled reads as the cards
-    do, which are read the moment they are made: the row was never replaced."""
+    other in the storage rows only. Both cards use Vietnamese and Detail retains English."""
 
     said: dict[str, set[str]] = {status: set() for status in goldens.STORAGE_STATUSES}
+    cards = {status: set() for status in goldens.STORAGE_STATUSES}
     for surface, rows in (("single", 1), ("batch", 1), ("detail", 2)):
         screens = [raw[f"storage_{status}"][surface] for status in goldens.STORAGE_STATUSES]
         assert len({len(screen) for screen in screens}) == 1, surface
@@ -503,8 +503,11 @@ def test_the_storage_rows_are_what_storage_said_at_request_time(raw: dict, built
         ]
         assert len(differing) == rows, f"{surface}: only the storage rows differ"
         for status, screen in zip(goldens.STORAGE_STATUSES, screens, strict=True):
-            said[status] |= {screen[index] for index in differing}
-    # One text per status, the same on every surface, and no two statuses read alike.
+            wording = said if surface == "detail" else cards
+            wording[status] |= {screen[index] for index in differing}
+    # One text per status in each language, and no two statuses read alike.
+    assert all(len(texts) == 1 for texts in cards.values()), cards
+    assert len(set().union(*cards.values())) == len(goldens.STORAGE_STATUSES)
     assert all(len(texts) == 1 for texts in said.values()), said
     assert len(set().union(*said.values())) == len(goldens.STORAGE_STATUSES)
     # The analysis function's own default is STATELESS: the first scenario is that analysis.

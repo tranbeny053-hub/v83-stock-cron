@@ -24,19 +24,18 @@ from crypto_probability_engine.quant.probability_distributional import (
 from tests.fixtures.market_data import make_candles, make_downtrend_snapshot, make_snapshot
 
 ROOT = Path(__file__).resolve().parents[2]
-TITLE = "24-hour loss line (estimate)"
+TITLE = "Mức lỗ 24 giờ (ước tính)"
 LINES = {
-    "EPISTEMIC_NOT_ALLOW": "No number: there is not enough reliable data for this coin right now.",
-    "NOT_LIVE_DATA": "No number: this analysis does not use live prices.",
+    "EPISTEMIC_NOT_ALLOW": "Không có số: lúc này chưa đủ dữ liệu tin cậy cho coin này.",
+    "NOT_LIVE_DATA": "Không có số: lần phân tích này không dùng giá thật.",
     "VENUE_NOT_BINANCE": (
-        "No number: this line works only with Binance prices, and Binance did not supply them "
-        "this time."
+        "Không có số: mức này chỉ tính được từ giá Binance, và lần này Binance không cung cấp giá."
     ),
     "PEGGED_COIN": (
-        "No number: this coin follows, or appears to follow, another price. Its calm past would "
-        "hide the real risk."
+        "Không có số: coin này bám, hoặc có vẻ bám, theo giá của một thứ khác. "
+        "Quá khứ êm ả của nó sẽ che mất rủi ro thật."
     ),
-    "IMPLAUSIBLE_SCALE": "No number: the recent price moves do not give a usable estimate.",
+    "IMPLAUSIBLE_SCALE": "Không có số: biến động giá gần đây không cho ra ước tính dùng được.",
 }
 
 
@@ -64,6 +63,20 @@ def test_frozen_quantile_and_no_copied_coefficient():
                 assert b"1.6029198244" not in path.read_bytes(), path
 
 
+@pytest.mark.parametrize(
+    "factory,loss,percent",
+    [
+        (make_snapshot, 0.003520719243272474, "0.4"),
+        (make_downtrend_snapshot, 0.004943282671301345, "0.5"),
+    ],
+)
+def test_numeric_fields_match_634a3a48(factory, loss, percent):
+    block = build(factory(provider="binance"))
+    assert block["loss_frac"] == pytest.approx(loss, rel=1e-12, abs=0)
+    assert block["loss_pct_1dp"] == percent
+    assert block["display"]["figure"] == percent.replace(".", ",") + "%"
+
+
 def test_independent_ewma_of_simple_returns():
     snapshot = make_downtrend_snapshot(provider="binance")
     closes = [c.close for c in snapshot.candles]
@@ -79,7 +92,7 @@ def test_independent_ewma_of_simple_returns():
 
 @pytest.mark.parametrize(
     ("hour", "when"),
-    [(8, "5 Jan 08:00"), (0, "5 Jan 00:00")],
+    [(8, "15:00 ngày 5/1"), (0, "07:00 ngày 5/1"), (20, "03:00 ngày 6/1")],
 )
 def test_available_display_uses_last_close_even_across_midnight(hour, when):
     anchor = datetime(2026, 1, 5, hour, tzinfo=UTC)
@@ -88,18 +101,20 @@ def test_available_display_uses_last_close_even_across_midnight(hour, when):
     assert block["anchor_close_utc"] == f"2026-01-05T{hour:02d}:00:00Z"
     assert block["display"] == {
         "title": TITLE,
+        "figure": "0,4%",
         "line": (
-            f"From the last closed 4H price ({when} UTC), an estimated 1 day in 20 ends more "
-            "than 0.4% lower 24 hours later."
+            "Ước tính cứ 20 ngày thì khoảng 1 ngày, giá sau 24 giờ giảm hơn 0,4% "
+            f"so với giá đóng nến 4H gần nhất ({when}, giờ Việt Nam)."
         ),
         "caveat_line": (
-            "The price can fall below this during the day and recover. On the worst days the "
-            "loss can be several times larger. Less reliable for recently listed coins. "
-            "Fees not included."
+            "Vào ngày xấu nhất, mức lỗ có thể lớn gấp nhiều lần. Trong ngày, giá có thể "
+            "xuống dưới mức này rồi lên lại. Kém tin cậy hơn với coin mới niêm yết. Chưa gồm phí."
         ),
         "honesty_line": (
-            "Not a forecast of the direction. Not a maximum loss. Not validated by UCPE."
+            "Không phải mức lỗ tối đa. Không phải điểm cắt lỗ. Không phải bảo đảm. "
+            "Không cho biết giá sẽ lên hay xuống."
         ),
+        "validation_line": "Not validated by UCPE (UCPE chưa kiểm chứng).",
     }
 
 
@@ -208,10 +223,21 @@ def test_both_validators_agree_on_the_wire_contract():
         ({**available, "extra": 0}, False),
         ({k: v for k, v in available.items() if k != "reason"}, False),
         ({**available, "display": short}, False),
+        ({**available, "display": {k: v for k, v in display.items() if k != "figure"}}, False),
+        ({**available, "display": {**display, "figure": "0.4%"}}, False),
+        ({**unavailable, "display": {**short, "figure": "0,4%"}}, False),
         ({**available, "display": {**display, "price": 10}}, False),
         ({**available, "display": {**display, "line": 1}}, False),
         ({**unavailable, "display": {**short, "caveat_line": "extra"}}, False),
         ({**unavailable, "display": {**short, "honesty_line": "extra"}}, False),
+        ({**unavailable, "display": {**short, "validation_line": "extra"}}, False),
+        (
+            {
+                **available,
+                "display": {k: v for k, v in display.items() if k != "validation_line"},
+            },
+            False,
+        ),
         ({**unavailable, "price": 10}, False),
         ({**unavailable, "reason": None}, False),
         ({**unavailable, "reason": "UNKNOWN"}, False),

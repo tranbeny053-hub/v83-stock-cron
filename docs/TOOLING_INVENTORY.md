@@ -3,6 +3,7 @@ ACTIVE_GATE: verification checks and push/PR workflows; ACTIVE_RELEASE: release 
 ACTIVE_JOB: scheduled or repeatable dispatch jobs; ACTIVE_OWNER_TOOL: local helpers and repeatable owner procedures.
 ACTIVE_PIN: gate/test pins, locks and baselines; REHEARSAL: scratch-PostgreSQL support without production effect.
 HISTORICAL_CONSUMED: completed one-shot actions, NEVER rerun; STATE.md governs.
+Since the January 2027 bundle STATE.md is short; a record not found there is in `git show 634a3a48:STATE.md`.
 HISTORICAL_REFERENCE: reproduction/audit material outside current loops; UNVERIFIED: class not established.
 Touches records the strongest supported target, including guarded modes; a pin itself is local.
 Consumed production routes retain offline helpers and scratch rehearsal modes without authorizing a production rerun.
@@ -15,6 +16,8 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | --- | --- | --- | --- | --- |
 | `scripts/a4_card04_companion_rehearsal/` | REHEARSAL | a4-card04-companion-rehearsal.yml | scratch PG | Scratch PostgreSQL 17.6 build, probe roles and rehearsal invoked by .github/workflows/a4-card04-companion-rehearsal.yml; a local run uses the same scripts. |
 | `scripts/a4_ledger_audit_rehearsal/` | REHEARSAL | a4-ledger-audit-rehearsal.yml | scratch PG | Scratch probe role and rehearsal invoked by .github/workflows/a4-ledger-audit-rehearsal.yml. |
+| `scripts/alarm_setup.py` | ACTIVE_OWNER_TOOL | owner-local | local | Owner CLI: creates or updates five Healthchecks alerts, then runs one drill with a sixth, temporary one. |
+| `scripts/app_check.py` | ACTIVE_JOB | daily-check.yml | HF Space | Checks the recorded release against public market data in memory. |
 | `scripts/apply_migration_0008.py` | HISTORICAL_CONSUMED | none (production apply consumed; scratch rehearse only where supported) | production DB | STATE.md: '0008 was applied once, 2026-09-16 (run 35164080476).' (never rerun). |
 | `scripts/apply_migration_0010.py` | HISTORICAL_CONSUMED | none (production apply consumed; scratch rehearse only where supported) | production DB | STATE.md: 'The owner-authorized 0010 T4 is CONSUMED and VERIFIED: run 35190794876 (BATCH_0010).' (never rerun). |
 | `scripts/apply_migration_0011.py` | HISTORICAL_CONSUMED | none (production apply consumed; scratch rehearse only where supported) | production DB | STATE.md: 'APPLY-MIGRATION-0011-ONCE is CONSUMED and PASSED: run 36583531813 on main b11a8e53, committed.' (never rerun). |
@@ -76,9 +79,11 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | `scripts/quant_ng_null_design.py` | ACTIVE_OWNER_TOOL | owner-local | local | Synthetic-only EXP-04 stage-1 null harness (owner ruling 2026-11-25); no network, no real data, no child process; decides and claims nothing. |
 | `scripts/quant_ng_share_kernel.py` | ACTIVE_OWNER_TOOL | owner-local | local | Synthetic-only EXP-05 stage-0 coefficient-prior risk kernel (prereg d2, local): exact rational risk formulas of design and covariance parameters; no estimator, no data, no network, no random numbers; returns no coefficient. |
 | `scripts/quant_v2_validation_report.py` | HISTORICAL_REFERENCE | owner-local | production DB | Reads production predictions, probabilities included (build_operator_repository); that touches the protected §5A window and H2's production rows, so a run is an owner decision. |
+| `scripts/quarterly_backup.py` | ACTIVE_OWNER_TOOL | owner-local | production DB | Encrypted quarterly backup and offline scratch restore per docs/runbooks/QUARTERLY_BACKUP.md. |
 | `scripts/release.py` | ACTIVE_RELEASE | owner-local | HF Space | docs/runbooks/RELEASE.md and docs/runbooks/ROLLBACK.md invoke the guarded release chain. |
 | `scripts/reproducible_build.sh` | ACTIVE_GATE | reproducible-build.yml | CI only | Invoked by .github/workflows/reproducible-build.yml for two clean builds and fixture smoke. |
 | `scripts/restore_proof/` | REHEARSAL | restore-proof-rehearsal.yml | scratch PG | DP-D structure-first restore proof: export gate, catalog fingerprint, private socket-only scratch clusters; prove.py checks the owner's export (docs/runbooks/RESTORE_PROOF_EXPORT.md) and rehearse.py is invoked by .github/workflows/restore-proof-rehearsal.yml; a local run uses the same scripts. |
+| `scripts/report_alarm.py` | ACTIVE_JOB | daily-check.yml, resolve-outcomes.yml | CI only | Posts status codes to Healthchecks. |
 | `scripts/resolve_outcomes.py` | ACTIVE_JOB | resolve-outcomes.yml | production DB | Invoked by .github/workflows/resolve-outcomes.yml. |
 | `scripts/resolver_credential.py` | ACTIVE_OWNER_TOOL | owner-local | local | docs/runbooks/RESOLVER_CUTOVER.md documents or exercises this opt-in owner CLI. |
 | `scripts/source_integrity_guard.py` | ACTIVE_JOB | source-integrity-guard.yml | HF Space | Invoked by .github/workflows/source-integrity-guard.yml. |
@@ -115,6 +120,7 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | `.github/workflows/derivatives-cadence-readiness-diagnostic.yml` | ACTIVE_JOB | workflow_dispatch | external read-only | .github/workflows/derivatives-cadence-readiness-diagnostic.yml defines the repeatable manual diagnostic/collection job. |
 | `.github/workflows/derivatives-evidence-cadence.yml` | ACTIVE_JOB | workflow_dispatch | production DB | .github/workflows/derivatives-evidence-cadence.yml defines the repeatable manual diagnostic/collection job. |
 | `.github/workflows/derivatives-registry-diagnostic.yml` | ACTIVE_JOB | workflow_dispatch | external read-only | .github/workflows/derivatives-registry-diagnostic.yml defines the repeatable manual diagnostic/collection job. |
+| `.github/workflows/daily-check.yml` | ACTIVE_JOB | schedule, workflow_dispatch | HF Space | Checks the release four times daily and reports alarms. |
 | `.github/workflows/keepalive.yml` | ACTIVE_JOB | schedule, workflow_dispatch | HF Space | .github/workflows/keepalive.yml defines the repeatable scheduled job. |
 | `.github/workflows/migration-0014-rehearsal.yml` | ACTIVE_GATE | pull_request | scratch PG | .github/workflows/migration-0014-rehearsal.yml runs its checks on pull_request. |
 | `.github/workflows/migration-0015-rehearsal.yml` | ACTIVE_GATE | pull_request | scratch PG | .github/workflows/migration-0015-rehearsal.yml runs its checks on pull_request. |
@@ -149,6 +155,7 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | `ops/a4_ledger_audit/a4_ledger_audit.py` | ACTIVE_OWNER_TOOL | owner-local, one UOR qualification episode only | production DB | The read-only runner of ucpe.a4_ledger_audit.v1, documented by ops/a4_ledger_audit/CARD.md; never run against production yet. |
 | `ops/a4_ledger_audit/a4_ledger_audit.sql` | ACTIVE_PIN | a4_ledger_audit.py | local | The sealed SELECT, pinned by sha256 in ops/a4_ledger_audit/a4_ledger_audit.py. |
 | `ops/a4_ledger_audit/build_manifest.py` | ACTIVE_OWNER_TOOL | owner-local | local | Regenerates ops/a4_ledger_audit/MANIFEST.json, checked by tests/automation/test_a4_ledger_audit.py. |
+| `ops/known_listing_digests.json` | ACTIVE_PIN | daily-check.yml | local | Read by scripts/app_check.py to identify new listings. |
 | `ops/hf_runtime_baseline.json` | ACTIVE_PIN | source-integrity-guard.yml | local | Read by scripts/source_integrity_guard.py. |
 | `ops/oos_candidate_freeze.json` | ACTIVE_PIN | tests only; collector freeze guard | local | Read by tests/oos/test_freeze_guard.py. |
 | `ops/quant_ng/REFERENCE_SPEC_v1.json` | ACTIVE_PIN | tests only | local | The NGA reference spec v1 (R4's generation-2 gating reference; PROPOSAL, unwired): its sha256 is REFERENCE_SPEC_V1_SHA256 in src/crypto_probability_engine/quant_ng/reference.py, checked by tests/quant_ng/test_reference.py. |
@@ -168,6 +175,7 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | `docs/runbooks/CORE_WRITE_INVENTORY.md` | ACTIVE_OWNER_TOOL | owner-local | production DB | Documents .github/workflows/core-write-inventory.yml before/after catalog checks. |
 | `docs/runbooks/MIGRATION_0018_APPLY.md` | HISTORICAL_CONSUMED | none | production DB | STATE.md: '**D6: COMPLETE.** 0018 is APPLIED (run 37172530166,' (never rerun). |
 | `docs/runbooks/OWNER_URL_ENVIRONMENT.md` | HISTORICAL_REFERENCE | none (C4 setup complete) | local | STATE.md records 'C4: SET, verified by NAME only' for this GitHub configuration procedure. |
+| `docs/runbooks/QUARTERLY_BACKUP.md` | ACTIVE_OWNER_TOOL | owner-local | production DB | Owner steps for scripts/quarterly_backup.py, Drive copy and offline rehearsal. |
 | `docs/runbooks/RELEASE.md` | ACTIVE_RELEASE | owner-local | HF Space | Drives scripts/release.py release procedures. |
 | `docs/runbooks/RESOLVER_CUTOVER.md` | HISTORICAL_REFERENCE | none (G1 cutover proven) | production DB | STATE.md records 'G1: LIVE_PROVEN' and run 37139970258 after this credential cutover. |
 | `docs/runbooks/RESTORE_PROOF_EXPORT.md` | ACTIVE_OWNER_TOOL | owner-local | production DB | The owner's one-time schema-only and roles-only export for the DP-D restore proof (catalog reads, no row, no password); RUN ONCE by the owner on 2026-10-07 (the digests and the proof's outcome are in STATE.md). |

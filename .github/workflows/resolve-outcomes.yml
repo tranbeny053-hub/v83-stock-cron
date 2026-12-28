@@ -69,3 +69,15 @@ jobs:
             echo "Resolver reported failed outcomes."
             exit 1
           fi
+
+      - name: Report scoring alarm
+        if: always()
+        env:
+          HC_PING_KEY: ${{ secrets.HC_PING_KEY }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          state=fail
+          if [ "$JOB_STATUS" = success ]; then state=ok; fi
+          # The scoring job's own result never depends on whether this report was delivered.
+          python scripts/report_alarm.py --slug ucpe-cham-diem --state "$state" \
+            || echo "ALARM=NOT_DELIVERED"

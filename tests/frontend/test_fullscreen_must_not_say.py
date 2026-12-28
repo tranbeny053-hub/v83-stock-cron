@@ -244,10 +244,22 @@ def test_a_screen_with_a_risk_finding_names_it_and_still_instructs_nothing() -> 
 
     for scenario in WITH_A_RISK_FINDING:
         for surface, texts in SCREENS[scenario].items():
-            assert any(text.startswith("A risk gate is active: ") for text in texts), (
-                scenario,
-                surface,
-            )
+            if surface in ("single", "batch"):
+                reason = (
+                    "Lý do: chi phí mua bán ước tính vượt mức cho phép."
+                    if scenario == "wide_spread_and_evidence"
+                    else "Lý do: nguy cơ giá biến động cực mạnh vượt mức cho phép."
+                )
+                assert reason in texts, (scenario, surface)
+                assert (
+                    "Đây là nhận định về thị trường hoặc chi phí mua bán, chỉ để phân tích, "
+                    "không phải lệnh hay lời khuyên."
+                ) in texts
+            else:
+                assert any(text.startswith("A risk gate is active: ") for text in texts), (
+                    scenario,
+                    surface,
+                )
             for text in texts:
                 if _is_raw_data(text):
                     continue

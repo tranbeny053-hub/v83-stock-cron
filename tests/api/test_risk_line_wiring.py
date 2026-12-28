@@ -1,4 +1,4 @@
-"""The optional loss line belongs only to the current human analysis response."""
+"""The loss line and first screen belong only to the current human analysis response."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from unittest.mock import Mock, create_autospec
 from uuid import UUID, uuid4
 
 import pytest
+from jsonschema import Draft202012Validator
+from pydantic import ValidationError
 
 from crypto_probability_engine.api import analysis_service as service
 from crypto_probability_engine.api import save_receipt
@@ -57,7 +59,9 @@ def test_default_off_and_whole_response_unchanged(monkeypatch, symbol):
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", False)
     off = _analyze(symbol=symbol)
     assert "risk_line" not in off
-    canonical = json.dumps(off, sort_keys=True, separators=(",", ":")).encode()
+    baseline = off.copy()
+    assert baseline.pop("first_screen")["schema"] == "first-screen.v1"
+    canonical = json.dumps(baseline, sort_keys=True, separators=(",", ":")).encode()
     assert hashlib.sha256(canonical).hexdigest() == BASE_RESPONSE_SHA256[symbol]
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
     on = _analyze(symbol=symbol)
@@ -159,7 +163,10 @@ def test_provider_degraded_does_not_change_the_line_or_gates(monkeypatch):
 def test_out_of_scope_has_no_key(monkeypatch, kwargs):
     _setup(monkeypatch, timeframe=kwargs.get("timeframe", "4H"))
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
-    assert "risk_line" not in _analyze(**kwargs)
+    response = _analyze(**kwargs)
+    assert "risk_line" not in response
+    if "timeframe" not in kwargs:
+        assert "first_screen" not in response
 
 
 def test_non_usdt_quote(monkeypatch):
@@ -187,6 +194,7 @@ def test_oos_arm(monkeypatch, frozen_market):
     )
     response = _analyze(origin="SCHEDULED_SHADOW_EVIDENCE", pair_context=pair, arm=OOSArm.BASELINE)
     assert "risk_line" not in response
+    assert "first_screen" not in response
 
 
 def test_radar_evidence_is_byte_identical(monkeypatch):
@@ -195,6 +203,7 @@ def test_radar_evidence_is_byte_identical(monkeypatch):
     def body():
         analysis = _analyze(isolated=True)
         assert "risk_line" not in analysis
+        assert "first_screen" not in analysis
         evidence = build_radar_evidence(
             analysis,
             request=RadarEvidenceRequest(
@@ -251,16 +260,20 @@ def test_single_and_batch(monkeypatch, symbol):
         assert response["normalized_symbol"] == f"{symbol}/USDT"
         assert (response["reference_state"]["status"] == "SERVED") == (symbol == "BTC")
         assert response["risk_line"]["status"] == "AVAILABLE"
+        assert response["first_screen"]["schema"] == "first-screen.v1"
+        assert (response["first_screen"]["old_chances"] is None) == (symbol == "BTC")
 
 
 class RecordingStore(Store):
     def __init__(self):
         super().__init__()
         self.bodies = []
+        self.raw_bodies = []
 
     def __call__(self, request):
         if request.content:
             self.bodies.append(json.loads(request.content))
+            self.raw_bodies.append(request.content)
         return super().__call__(request)
 
 
@@ -323,3 +336,68 @@ def test_all_writes_and_reopened_detail_exclude_risk_line(monkeypatch, symbol, u
     if use_rest:
         assert store.bodies
     assert_absent((writes, store.bodies, detail.json()), block)
+
+    assert "first_screen" not in detail.json()
+    assert payload.pop("first_screen")["schema"] == "first-screen.v1"
+
+    # Same frozen run through a fresh repository, with only the optional builder absent.
+    monkeypatch.setattr(service, "build_first_screen", lambda **kwargs: None)
+    monkeypatch.setattr(save_receipt, "SAVE_RECEIPTS", save_receipt.SaveReceipts())
+    other = RecordingStore()
+    repo = rest(other) if use_rest else Acknowledging()
+    without_writes = record_writes(monkeypatch, repo)
+    second = client_with(repo).post("/v1/analyze", json={"symbol": symbol, "timeframe": "4H"})
+    assert second.status_code == 200
+    without = second.json()
+    assert without["analysis_hash"] == payload["analysis_hash"]
+    assert without == payload
+    assert without_writes == writes
+    assert other.raw_bodies == store.raw_bodies
+
+
+@pytest.mark.parametrize("timeframe", ["15m", "1H", "4H", "1D", "1W", "1M"])
+def test_first_screen_all_human_timeframes(monkeypatch, timeframe):
+    _setup(monkeypatch, timeframe=timeframe)
+    payload = _analyze(timeframe, symbol="XRP")
+    _response_validator().validate(payload)
+    assert payload["first_screen"]["schema"] == "first-screen.v1"
+    assert "first_screen" not in payload["detail_view"]
+    monkeypatch.setattr(service, "build_first_screen", lambda **kwargs: None)
+    without = _analyze(timeframe, symbol="XRP")
+    assert without["analysis_hash"] == payload["analysis_hash"]
+    assert without == {key: value for key, value in payload.items() if key != "first_screen"}
+
+
+@pytest.mark.parametrize("builder", [Mock(side_effect=RuntimeError), Mock(return_value={})])
+def test_first_screen_failure_only_omits_the_display(monkeypatch, builder):
+    expected = _analyze()
+    expected.pop("first_screen")
+    monkeypatch.setattr(service, "build_first_screen", builder)
+    actual = _analyze()
+    builder.assert_called_once()
+    _response_validator().validate(actual)
+    assert actual == expected
+
+
+def test_first_screen_validators_reject_malformed_blocks():
+    payload = _analyze(symbol="XRP")
+    screen = payload["first_screen"]
+    old = screen["old_chances"]
+    validator = Draft202012Validator(_response_validator().schema["properties"]["first_screen"])
+    validator.validate(screen)
+    for invalid in (
+        {**screen, "extra": True},
+        {k: v for k, v in screen.items() if k != "no_trade"},
+        {**screen, "schema": "first-screen.v2"},
+        {**screen, "data": {**screen["data"], "tone": "neutral"}},
+        {**screen, "data": {**screen["data"], "extra": 0}},
+        {**screen, "no_trade": {**screen["no_trade"], "reason_lines": []}},
+        {**screen, "no_trade": {**screen["no_trade"], "extra": True}},
+        {**screen, "old_chances": {**old, "extra": True}},
+        {**screen, "old_chances": {**old, "rows": old["rows"][:2]}},
+        {**screen, "old_chances": {**old, "rows": [["one"]] * 3}},
+        {**screen, "old_chances": {**old, "lines": ["only one"]}},
+    ):
+        assert not validator.is_valid(invalid)
+        with pytest.raises(ValidationError):
+            service.FirstScreen.model_validate(invalid)

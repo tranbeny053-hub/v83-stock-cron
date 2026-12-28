@@ -262,6 +262,10 @@ def main(argv: Sequence[str] | None = None, *, clipboard: Callable[[str], None] 
             print(f"kid: {jwk['kid']}")
             print(f"role: {ROLE}")
             print(f"expires: {expiry}")
+            minute = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(issued + LIFETIME))
+            print(f"expiry variable: {minute}")
+            print("gh variable set UCPE_WRITER_TOKEN_EXPIRES_UTC "
+                  f"--repo tranbeny053-hub/v83-stock-cron --body {minute}")
             print("The writer token is on the clipboard, for the Space secret SUPABASE_WRITER_JWT.")
     except SigningKeyError as refusal:
         print(f"REFUSED: {refusal}", file=sys.stderr)

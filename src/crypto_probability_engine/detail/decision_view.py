@@ -68,9 +68,8 @@ ACCEPTED_DIRECTIONAL_PERMISSIONS: frozenset[str] = frozenset()
 # authorization. BACKEND_COPY (composition review, 2026-10-10) makes the registries' note above a
 # blocker of its own: it was stated there and in STATE.md, and nothing enforced it.
 ACCEPTANCE_BLOCKERS: tuple[str, ...] = (
-    "BANNER: frontend/index.html's static banner says no timeframe's percentages are validated "
-    "forecasts (the uncalibrated heuristic, or the descriptive reference on the named cells); its "
-    "wording under an accepted claim is the owner's decision.",
+    "BANNER: frontend/index.html's static banner says, in Vietnamese, that nothing here is a "
+    "validated forecast; its wording under an accepted claim is the owner's decision.",
     "RELIABILITY_LABEL: src/crypto_probability_engine/detail/decision_synthesis.py builds the "
     "#11 Calibration reliability actionability item and frontend/app.js renders it in "
     "renderActionabilityRow (the row 'Why reliability is insufficient' that an earlier text named "

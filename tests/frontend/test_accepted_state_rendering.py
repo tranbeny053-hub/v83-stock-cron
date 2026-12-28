@@ -246,7 +246,7 @@ overviewTemplateElement.content = fakeElement("fragment", "", [
   fakeElement("article", "result-card", [
     fakeElement("header", "", [
       fakeElement("h2"),
-      fakeElement("button", "detail-button", ["Detail"]),
+      fakeElement("button", "detail-button", ["Chi tiết"]),
     ]),
     fakeElement("dl"),
     fakeElement("p", "news-note"),
@@ -464,10 +464,11 @@ def _without(payload: dict, key: str) -> dict:
 
 def _cases() -> dict[str, dict]:
     cases = {
-        "today": _analysis("1H"),
+        # Compare like layouts. Accepted claims still use the pre-first_screen renderer.
+        "today": _without(_analysis("1H"), "first_screen"),
         "claim": _analysis("1H", claim=True),
         "permission": _analysis("1H", permission=True),
-        "today_1W": _analysis("1W"),
+        "today_1W": _without(_analysis("1W"), "first_screen"),
         "claim_1W": _analysis("1W", claim=True),
         "permission_1W": _analysis("1W", permission=True),
     }
@@ -562,6 +563,8 @@ def test_the_analyses_are_the_states_they_claim_to_be(cases: dict[str, dict]) ->
             assert "decision_view" not in payload
             continue
         assert payload["decision_view"]["state"] == states[name.split("_")[0]], name
+        if name in ACCEPTED:
+            assert "first_screen" not in payload
         blocks = payload["gate_result"]["hard_blocks"]
         assert blocks == ([] if name.startswith("permission") else ["SKILL_NOT_DEMONSTRATED"]), name
     # The registries the test patched are empty again: nothing is accepted.

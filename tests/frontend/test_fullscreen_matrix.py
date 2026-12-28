@@ -8,7 +8,7 @@ checked, on every surface, in every scenario:
 - the evidence gate alone, a risk gate with it, a risk gate alone, the kill switch with it, a system
   gate alone, and the two accepted states. Scenarios marked SYNTHETIC cannot occur today.
 
-The contract: one gate authority. The same summary and framing on every surface; missing evidence
+The contract: one gate authority. Each summary stays beside its framing; missing evidence
 never worded as risk; a real risk gate never worded as "no reason to act or to avoid acting"; the
 forced token never shown alone; a saved run framed from its stored gate result, not from its stored
 sentences. Every gate token stays what it was.
@@ -96,9 +96,12 @@ WITHOUT_A_RISK_GATE = [name for name in SCENARIOS if name not in WITH_A_RISK_GAT
 SAVED_BEFORE = goldens.SAVED_BEFORE
 
 
-@pytest.fixture(scope="module")
-def cases() -> dict[str, dict]:
-    return goldens.build_cases()
+@pytest.fixture(scope="module", params=["legacy", "current"])
+def cases(request) -> dict[str, dict]:
+    payloads = goldens.build_cases()
+    if request.param == "legacy":
+        return {name: harness._without(p, "first_screen") for name, p in payloads.items()}
+    return payloads
 
 
 @pytest.fixture(scope="module")
@@ -230,16 +233,33 @@ def test_the_view_is_the_one_gate_authority(cases: dict[str, dict], name: str) -
 @pytest.mark.parametrize("name", SCENARIOS)
 @pytest.mark.parametrize("surface", SURFACES)
 def test_the_summary_and_its_framing_are_adjacent_and_in_that_order_on_every_surface(
-    screens: dict, name: str, surface: str
+    cases: dict, screens: dict, name: str, surface: str
 ) -> None:
-    """Review finding D1, pinned: the framing is the line directly under the summary, wherever
-    the authority is shown, and it is shown nowhere else. On the cards and on a reopened run
-    the summary is shown once. The detail panel of a live analysis shows it once more, as the
-    finding of the kept "Hard gates" check (#4 of the Actionability stack), which states the
-    same fact as a check's result and words nothing of its own."""
+    """Check both layouts. A null no_trade repeats the English pair above Decision view."""
 
     summary, framing = SCENARIOS[name]
     texts = screens[name][surface]
+    assert "One or more hard gates are active." not in texts, f"{name}/{surface}"
+    screen = cases[name].get("first_screen")
+    if screen and surface != "history":
+        trade = screen["no_trade"]
+        group = (
+            [trade["headline"], *trade["reason_lines"], trade["framing"]]
+            if trade else [summary, framing]
+        )
+        at = texts.index(group[0])
+        assert texts[at : at + len(group)] == group
+        if surface == "detail":
+            start = texts.index("Decision view")
+            assert at + len(group) <= start
+            assert texts[:start].count(group[-1]) == 1
+            texts = texts[start:]
+        else:
+            assert texts.count(group[0]) == texts.count(group[-1]) == 1
+            assert (summary in texts) is (trade is None)
+            assert (framing in texts) is (trade is None)
+            assert texts.index(HEADLINE) > texts.index("Thông tin khác (giờ, chi phí, bằng chứng)")
+            return
     assert texts[texts.index(summary) + 1] == framing, f"{name}/{surface}"
     assert texts.count(framing) == 1, f"{name}/{surface}: the framing away from its summary"
     if surface == "detail":
@@ -252,7 +272,6 @@ def test_the_summary_and_its_framing_are_adjacent_and_in_that_order_on_every_sur
         risk = name in WITH_A_RISK_GATE
         at = texts.index(HEADLINE)
         assert texts[at + 1 : at + 4] == [RISK_SENTENCE if risk else SENTENCE, summary, framing]
-    assert "One or more hard gates are active." not in texts, f"{name}/{surface}"
 
 
 @pytest.mark.parametrize("name", WITH_A_RISK_GATE)
@@ -297,7 +316,14 @@ def test_a_gate_fired_by_missing_data_is_a_data_gate_on_every_surface(
         assert stored["liquidity_execution_detail"]["liquidity_state"] == payload["liquidity_state"]
     for surface in surfaces:
         texts = screens[scenario][surface]
-        assert f"{UNMEASURED} {EVIDENCE_TOO}" in texts, surface
+        if "first_screen" in payload and surface in ("single", "batch"):
+            assert (
+                "Lý do: không đo được thanh khoản vì dữ liệu sổ lệnh thiếu hoặc không dùng được. "
+                "Đây là thiếu dữ liệu, không phải nhận định về thị trường."
+            ) in texts
+            assert "Lý do: thanh khoản hiện tại không đạt mức yêu cầu." not in texts
+        else:
+            assert f"{UNMEASURED} {EVIDENCE_TOO}" in texts, surface
         for text in texts:
             assert "A risk gate is active" not in text, f"{surface}: {text}"
             assert "finding about market conditions" not in text, f"{surface}: {text}"
@@ -347,8 +373,13 @@ def test_a_run_saved_before_this_change_is_framed_from_its_stored_gate_result(
     assert texts == screens["evidence_only"]["history"]
 
 
-def test_the_single_cards_banner_names_the_check_that_blocks(screens: dict) -> None:
-    """The gate summary is in the view, with its framing: the banner does not repeat it."""
+def test_the_single_cards_banner_only_appears_on_legacy_cards(cases: dict, screens: dict) -> None:
+    if "first_screen" in cases["evidence_only"]:
+        for name, payload in cases.items():
+            if "first_screen" in payload:
+                assert "BLOCK" not in screens[name]["single"]
+                assert "BLOCK" not in screens[name]["batch"]
+        return
 
     assert screens["evidence_only"]["single"][:2] == ["BLOCK", "Hard gates"]
     assert screens["kill_switch_and_evidence_SYNTHETIC"]["single"][:2] == ["BLOCK", "Hard gates"]
@@ -510,7 +541,11 @@ def test_a_fees_only_cost_says_so_under_the_cost_on_every_surface(
         at = texts.index("Round-trip cost")
         assert texts[at : at + 4] == ["Round-trip cost", "0.20%", COST_NOTE, caveat], surface
         assert texts.count(COST_NOTE) == 1 and texts.count(caveat) == 1, f"{name}/{surface}"
-        # The band the sentence speaks of is on the same screen, and is that cost.
+        if "first_screen" in cases[name] and surface in ("single", "batch"):
+            assert "In band (inside the decision band)" not in texts
+            assert not any("band ±" in line for line in texts)
+            continue
+        # The band in Detail, History and legacy cards is that cost.
         band = harness._value(texts, "In band (inside the decision band)")
         assert band.endswith("(band ±0.20%)"), f"{name}/{surface}: {band}"
     assert FEES_ONLY <= set(goldens.HISTORY), "each is also pinned as a reopened run"
@@ -1051,7 +1086,7 @@ def test_no_surface_renders_an_older_decision_section(
             assert check["label"] in stack and check["plain_english"] in stack, name
 
 
-def test_the_sections_kept_on_the_detail_panel_and_their_order(screens: dict) -> None:
+def test_the_sections_kept_on_the_detail_panel_and_their_order(cases: dict, screens: dict) -> None:
     """What the parity review keeps (rows 3, 4, 7, 8, 12, 13), under the decision view, in this
     order; a reopened run has its own block and no checks (it stores no decision synthesis)."""
 
@@ -1073,7 +1108,10 @@ def test_the_sections_kept_on_the_detail_panel_and_their_order(screens: dict) ->
     )
     for name in SCENARIOS:
         detail = screens[name]["detail"]
-        found = [detail.index(heading) for heading in headings]
+        prefix = ()
+        if screen := cases[name].get("first_screen"):
+            prefix = ("BTC/USDT · 1H", screen["old_chances"]["title"])
+        found = [detail.index(heading) for heading in (*prefix, *headings)]
         assert found == sorted(found) and found[0] == 0, name
         history = screens[name]["history"]
         kept = ("Saved analysis", *headings[4:])
@@ -1198,7 +1236,8 @@ def test_each_active_gate_is_listed_with_its_detail_under_the_authority(
     assert lines and len(lines) == len(kept) == len(cases[name]["gate_result"]["hard_blocks"])
     for surface, listed in (("detail", lines), ("history", kept)):
         texts = screens[name][surface]
-        at = texts.index(summary)
+        start = texts.index("Decision view") if surface == "detail" else 0
+        at = texts.index(summary, start)
         assert texts[at : at + 2 + len(listed)] == [summary, framing, *listed], (name, surface)
     for surface in ("single", "batch"):
         for line in (*lines, *kept):
@@ -1445,10 +1484,27 @@ def test_a_gate_view_of_a_version_this_screen_does_not_know_is_not_rendered(case
         assert [text for text in known[surface] if text not in lines] == [
             text for text in unknown[surface] if text not in lines
         ], surface
-        assert gates["framing"] in known[surface], surface
+        if "first_screen" in other and surface != "detail":
+            assert known[surface] == unknown[surface]
+            assert other["first_screen"]["no_trade"]["framing"] in known[surface]
+        else:
+            assert gates["framing"] in known[surface], surface
 
 
-def test_the_storage_row_is_storage_at_request_time(screens: dict) -> None:
+def test_the_storage_row_is_storage_at_request_time(cases: dict, screens: dict) -> None:
+    if "first_screen" in cases["storage_OK"]:
+        expected = {
+            "OK": "Đang lưu, chưa xác nhận",
+            "UNAVAILABLE": (
+                "CHƯA XÁC NHẬN ĐÃ LƯU. Kết quả này có thể mất khỏi lịch sử "
+                "sau khi app khởi động lại."
+            ),
+            "STATELESS": "Không lưu: chưa cài nơi lưu trữ",
+        }
+        for status, text in expected.items():
+            for surface in ("single", "batch"):
+                assert harness._value(screens[f"storage_{status}"][surface], "Lưu kết quả:") == text
+        return
     rows = {
         name: harness._value(screens[name]["single"], "Storage")
         for name in ("storage_OK", "storage_UNAVAILABLE", "storage_STATELESS")

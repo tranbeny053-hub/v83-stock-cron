@@ -57,6 +57,14 @@ TEXT = {
     ),
     "NOT_RETAINED": "Not retained: no storage is configured",
 }
+CARD_TEXT = {
+    "SAVED": "Đã lưu",
+    "PENDING": "Đang lưu, chưa xác nhận",
+    "FAILED": (
+        "CHƯA XÁC NHẬN ĐÃ LƯU. Kết quả này có thể mất khỏi lịch sử sau khi app khởi động lại."
+    ),
+    "NOT_RETAINED": "Không lưu: chưa cài nơi lưu trữ",
+}
 WHEN_REQUESTED = "Storage when requested"
 BADGE_PREFIX = "Storage, last checked: "
 # The request-time status sentences. They state what storage said when it was asked and never
@@ -222,7 +230,8 @@ const reset = () => {
 };
 const storageText = (node) => {
   const texts = visibleTexts(node, skipped);
-  return texts[texts.indexOf("Storage") + 1];
+  const label = node.classList.contains("first-card") ? "Lưu kết quả:" : "Storage";
+  return texts[texts.indexOf(label) + 1];
 };
 const watchState = () => ({
   asked: asked(),
@@ -507,7 +516,9 @@ const scenarios = {
       ...watchState(),
       single: singleResult.querySelectorAll(".horizon-card").length > 0,
       batch: batchTarget().querySelectorAll(".timeframe-card").length,
-      storageRows: shownCards.filter((card) => visibleTexts(card).includes("Storage")).length,
+      storageRows: shownCards.filter((card) =>
+        visibleTexts(card).some((t) => ["Storage", "Lưu kết quả:"].includes(t))
+      ).length,
     };
     return out;
   },
@@ -520,14 +531,15 @@ const scenarios = {
       const cell = storageValueCell(node);
       return cell ? cell.textContent : null;
     };
+    const marked = (value) => Object.assign(["Renamed label", value], {receipt: "vi"});
     const lone = fakeElement("dl", "", [fakeElement("dt", "", ["Storage"])]);
     const { run_id: _dropped, ...anonymous } = data.stored.OK;
     return {
-      first: text(rows([["Storage", "first row"], ["Evidence", "another"]])),
-      last: text(rows([["Evidence", "another"], ["Storage", "last row"]])),
-      secondList: text(rows([["Evidence", "another"]], [["Data", "more"], ["Storage", "second"]])),
-      firstOfTwo: text(rows([["Storage", "one"]], [["Storage", "two"]])),
-      none: text(rows([["Evidence", "another"], [WHEN_REQUESTED, "not this row"]])),
+      first: text(rows([marked("first row"), ["Evidence", "another"]])),
+      last: text(rows([["Evidence", "another"], marked("last row")])),
+      secondList: text(rows([["Evidence", "another"]], [["Data", "more"], marked("second")])),
+      firstOfTwo: text(rows([marked("one")], [marked("two")])),
+      none: text(rows([["Storage", "decoy"], [WHEN_REQUESTED, "not this row"]])),
       noList: text(fakeElement("div", "", [fakeElement("p", "", ["Storage"])])),
       noValueCell: text(fakeElement("div", "", [lone])),
       cardOfARun: overviewCard(data.stored.OK).dataset.runId === data.stored.OK.run_id,
@@ -1102,7 +1114,7 @@ def test_a_saved_receipt_is_not_contradicted_by_the_request_time_status(run: dic
 
     outage = run["savedAfterAnOutage"]
     card = outage["card"]
-    assert card["rows"] == [TEXT["SAVED"]] and outage["storage"] == TEXT["SAVED"]
+    assert card["rows"] == [CARD_TEXT["SAVED"]] and outage["storage"] == TEXT["SAVED"]
     # The analysis's own response set the badge, and neither receipt moved it.
     assert outage["badge"] == card["badge"]
     assert outage["badge"]["status"] == "UNAVAILABLE"
@@ -1126,7 +1138,7 @@ def test_no_request_time_sentence_forecasts_a_save(run: dict) -> None:
     for sentence in (AVAILABLE, NO_STORAGE, UNAVAILABLE):
         for forecast in ("will not", "not being", "not retained", "not appear", "saved"):
             assert forecast not in sentence.lower(), sentence
-    assert NO_STORAGE == run["single"]["first"]["rows"]["1W"], "as rendered, with no receipt"
+    assert CARD_TEXT["NOT_RETAINED"] == run["single"]["first"]["rows"]["1W"]
     assert UNAVAILABLE == run["backendStateOnly"]["UNAVAILABLE_SAVED"]["whenRequested"]
     assert AVAILABLE == _storage(run["detailStates"]["unanswered"])
     # Without storage the receipt and the status name the same cause.
@@ -1167,8 +1179,9 @@ def test_a_receipt_in_any_state_leaves_the_header_badge_untouched(run: dict) -> 
         outcome = badge[surface]
         # The analyses' responses had set the badge; the receipts then reached every card.
         assert outcome["before"]["text"] == BADGE_PREFIX + NO_STORAGE, surface
-        assert outcome["rowsBefore"] == [NO_STORAGE] * cards, surface
-        assert len(outcome["rows"]) == cards and set(outcome["rows"]) == set(TEXT.values()), surface
+        assert outcome["rowsBefore"] == [CARD_TEXT["NOT_RETAINED"]] * cards, surface
+        assert len(outcome["rows"]) == cards, surface
+        assert set(outcome["rows"]) == set(CARD_TEXT.values()), surface
         assert outcome["writes"] == [], f"{surface}: the badge was written to"
         assert outcome["after"] == outcome["before"], surface
 
@@ -1179,16 +1192,16 @@ def test_a_single_run_shows_each_cards_own_receipt(run: dict, data: dict) -> Non
     ids = {timeframe: data["analyses"][timeframe]["run_id"] for timeframe in TIMEFRAMES}
     assert sorted(single["first"]["asked"]) == sorted(ids.values()), "each card once"
     assert single["first"]["rows"] == {
-        "15m": TEXT["SAVED"],
-        "1H": TEXT["PENDING"],
-        "4H": TEXT["FAILED"],
-        "1D": TEXT["NOT_RETAINED"],
-        "1W": NO_STORAGE,  # an unknown run: 404
-        "1M": NO_STORAGE,  # the request failed
+        "15m": CARD_TEXT["SAVED"],
+        "1H": CARD_TEXT["PENDING"],
+        "4H": CARD_TEXT["FAILED"],
+        "1D": CARD_TEXT["NOT_RETAINED"],
+        "1W": CARD_TEXT["NOT_RETAINED"],  # an unknown run: 404
+        "1M": CARD_TEXT["NOT_RETAINED"],  # the request failed
     }
     assert single["first"]["pending"] == [1000] and single["first"]["watches"] == 1
     # The one further try, for the one card that was PENDING.
-    assert single["after"]["rows"] == {**single["first"]["rows"], "1H": TEXT["SAVED"]}
+    assert single["after"]["rows"] == {**single["first"]["rows"], "1H": CARD_TEXT["SAVED"]}
     assert single["after"]["asked"] == [*single["first"]["asked"], ids["1H"]]
     assert single["after"]["pending"] == [] and single["after"]["watches"] == 0
 
@@ -1198,9 +1211,9 @@ def test_a_batch_run_shows_each_cards_own_receipt(run: dict) -> None:
     ids = batch["ids"]
     # The cards are in the items' order; the results came in another.
     assert batch["rows"] == [
-        [ids["third"], TEXT["PENDING"]],
-        [ids["first"], TEXT["SAVED"]],
-        [ids["second"], TEXT["FAILED"]],
+        [ids["third"], CARD_TEXT["PENDING"]],
+        [ids["first"], CARD_TEXT["SAVED"]],
+        [ids["second"], CARD_TEXT["FAILED"]],
     ]
     assert batch["children"] == 4, "three cards and the failed item's message"
     assert sorted(batch["asked"]) == sorted(ids.values())
@@ -1275,7 +1288,7 @@ def test_nothing_is_asked_where_there_is_no_live_analysis_on_screen(run: dict) -
         "asked": [],
         "pending": [],
         "watches": 0,
-        "rows": [AVAILABLE, AVAILABLE],
+        "rows": [CARD_TEXT["PENDING"]] * 2,
     }
     assert nothing["cardsWithoutAView"] == {
         "asked": [],
@@ -1363,7 +1376,7 @@ def test_a_later_runs_card_takes_over_the_place_of_the_card_it_replaces(run: dic
     assert later["cards"] == 6, "each later card replaced the earlier one of its timeframe"
     assert later["cleared"] == 6 and later["pending"] == [1000] * 6 and later["watches"] == 6
     assert len(later["asked"]) == 12
-    assert set(later["rows"].values()) == {TEXT["PENDING"]} and len(later["rows"]) == 6
+    assert set(later["rows"].values()) == {CARD_TEXT["PENDING"]} and len(later["rows"]) == 6
     replaced = overlap["oneCardReplaced"]
     assert replaced["pending"] == [1000] * 5 and replaced["watches"] == 5
     assert replaced["cards"] == 5
@@ -1400,7 +1413,7 @@ def test_the_receipt_reaches_its_cell_as_text_and_never_as_markup(run: dict) -> 
     assert shown["placeholders"] > 0, "the record sees markup: a Single run's loading placeholders"
     assert len(shown["single"]) == 6 and len(shown["batch"]) == 2
     for cell in (*shown["single"], *shown["batch"]):
-        assert cell == {"text": TEXT["FAILED"], "nodes": ["FakeText"], "markup": False}
+        assert cell == {"text": CARD_TEXT["FAILED"], "nodes": ["FakeText"], "markup": False}
 
 
 def test_the_receipt_code_never_sets_markup() -> None:
