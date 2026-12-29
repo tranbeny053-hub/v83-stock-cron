@@ -1138,7 +1138,8 @@ def _best_effort_persist(
 
 # WB3's R-1a: the unknown commits awaiting one strict read. Identities only, never a payload, so
 # nothing here pretends durability (§8.1); what the process does not live to read stays
-# COMMIT_UNKNOWN, honestly. S8 (the owner's Option 1): a NOT_SAVED is never retried.
+# COMMIT_UNKNOWN, honestly. S8, the owner's Option 1: "honest NOT_SAVED during the
+# open-circuit/outage window; no payload retry, no durable outbox, no new HF dataset/secret."
 _UNKNOWN_COMMITS = _reconciliation.UnknownCommits()
 _UNKNOWN_COMMITS_LOCK = threading.Lock()
 
@@ -1608,13 +1609,12 @@ def _save_notes(
     fails never costs the forecast (audit finding F2, 2026-12-29). The REST writer sends them beside
     its circuit, so it never costs the analyses that wait either (persistence/note_writes.py). With
     the circuit already open no note is sent, so none is counted: what failed in the core speaks for
-    the save. A stopping app sends no more notes (finish_waiting_saves). Never raises.
+    the save. The first one is still named: the circuit may have opened after a core that was saved.
+    A stopping app sends no more notes (finish_waiting_saves). Never raises.
     """
 
     statuses: list[str | None] = []
     raised = False
-    if _circuit_open(repository):
-        return statuses, raised, None
     notes = [
         ("save_timeframe_result", work.timeframe_result),
         *(("save_provider_observation", row) for row in work.provider_observations),
@@ -1622,6 +1622,8 @@ def _save_notes(
         *(("save_news_cluster", row) for row in work.news_clusters),
         *(("save_news_evidence_link", row) for row in work.news_evidence_links),
     ]
+    if _circuit_open(repository):
+        return statuses, raised, NOTE_TABLES[notes[0][0]]
     if isinstance(repository, SupabaseRestRepository):
         statuses.extend(send_notes(repository, notes, lambda: _stop_cuts_notes(repository)))
     else:

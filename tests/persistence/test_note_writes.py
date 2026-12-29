@@ -16,11 +16,13 @@ from crypto_probability_engine.api.analysis_service import (
     _persist_work_confirmed,
 )
 from crypto_probability_engine.persistence.note_writes import MAX_FAILED_NOTES, send_notes
+from crypto_probability_engine.persistence.repository import SupabaseRestRepository
 from crypto_probability_engine.telemetry.events import EVENTS_SINK
 from tests.persistence.test_forecast_before_notes import (
     FORECAST,
     NOTES,
     Endpoint,
+    OtherWriter,
     receipt,
     rest,
     work,
@@ -165,3 +167,22 @@ def test_the_event_names_the_first_note_that_was_not_kept(failing: tuple[str, ..
     (event,) = [seen for seen in EVENTS_SINK.events if seen["event"] == "persistence_receipt"]
     assert event["receipt"] == "SAVED"
     assert event["missing_note"] == ("news_items" if failing else None)
+
+
+@pytest.mark.parametrize("writer", [lambda inner: inner, OtherWriter], ids=["rest", "other"])
+def test_a_circuit_that_opens_right_after_the_forecast_leaves_no_note_and_says_so(writer) -> None:
+    """Another analysis fails between this one's forecast and its first note."""
+
+    class Overtaken(SupabaseRestRepository):
+        def save_forecast_bundle(self, *args, **kwargs):
+            written = super().save_forecast_bundle(*args, **kwargs)
+            self.mark_unavailable()
+            return written
+
+    EVENTS_SINK.events.clear()
+    endpoint = Endpoint()
+    _best_effort_persist(work(news=2), writer(rest(endpoint, Overtaken)))
+    assert endpoint.tables() == [FORECAST]
+    (event,) = [seen for seen in EVENTS_SINK.events if seen["event"] == "persistence_receipt"]
+    assert (event["receipt"], event["overall"]) == ("SAVED", "UNAVAILABLE")
+    assert event["missing_note"] == "analysis_timeframe_results"

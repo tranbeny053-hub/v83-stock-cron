@@ -11,7 +11,8 @@ WIRED (the owner authorized the pinned crossing, 2026-10-03). The design is
 .work/roadmap/phase3/wb3_s8/WB3_S8_DESIGN.md. analysis_service._reconcile_unknown_commits feeds it
 the REST repository's read_core_strict: the database's own answer, or None (Unreadable). Unlike
 get_run, that read never falls back to the in-memory mirror, which could "confirm" a commit that
-never happened. S8 is the owner's Option 1: a NOT_SAVED is never retried.
+never happened. S8 is the owner's Option 1: "honest NOT_SAVED during the open-circuit/outage window;
+no payload retry, no durable outbox, no new HF dataset/secret."
 
 Nothing here keeps a payload, so nothing here pretends durability (§8.1). An unknown commit that the
 process does not live to reconcile stays COMMIT_UNKNOWN, honestly.

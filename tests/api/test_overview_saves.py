@@ -27,6 +27,7 @@ from crypto_probability_engine.api import app as app_module
 from crypto_probability_engine.api.analysis_service import SAVE_FINISH_SECONDS, finish_waiting_saves
 from crypto_probability_engine.api.save_receipt import FAILED, PENDING, SAVED, SaveReceipts
 from crypto_probability_engine.persistence.repository import SupabaseRestRepository
+from crypto_probability_engine.telemetry.events import EVENTS_SINK
 from tests.api.test_analysis_endpoints import login, make_client
 from tests.api.test_cadence_runtime_primitives import _selection
 from tests.api.test_save_receipt import FORECAST, HeldExecutor, Store, rest, state
@@ -465,6 +466,31 @@ def test_nothing_waiting_costs_nothing_and_another_apps_saves_are_not_waited_for
     assert settled(client, [run_id]) == {SAVED: 1}
     asyncio.run(finish_waiting_saves(client.app.state.persistence_repository))
     assert threads == [] and events.named("persistence_shutdown") == []
+
+
+def test_the_stop_is_in_the_real_log_with_all_its_numbers(client) -> None:
+    """Through the real sink, which drops every event and every field that it does not know."""
+
+    store = SlowStore()
+    repository = client.app.state.persistence_repository = rest(store)
+    run_ids = [analyse(client, "AVAX", timeframe)["run_id"] for timeframe in TIMEFRAMES]
+    EVENTS_SINK.events.clear()
+    try:
+        asyncio.run(finish_waiting_saves(repository, 0.05))
+        answer_once_the_stop_has_begun(client, store)
+        asyncio.run(finish_waiting_saves(repository))
+    finally:
+        store.answers_are_out.set()
+
+    assert settled(client, run_ids) == {SAVED: 6}
+    logged = [dict(seen) for seen in EVENTS_SINK.events if seen["event"] == "persistence_shutdown"]
+    assert all(event.pop("duration_ms") > 0 for event in logged)
+    said = {"event": "persistence_shutdown", "repository": "SupabaseRestRepository",
+            "saves_waited_for": 6}
+    assert logged == [
+        {**said, "saves_left": 6, "saves_without_notes": 0},
+        {**said, "saves_left": 0, "saves_without_notes": 6},
+    ]
 
 
 def test_a_stopping_app_waits_twenty_seconds_at_most() -> None:
