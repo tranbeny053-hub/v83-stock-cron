@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -40,7 +41,10 @@ from crypto_probability_engine.api.calibration_endpoint import (
 )
 from crypto_probability_engine.api.errors import api_error
 from crypto_probability_engine.api.health import runtime_health, system_status
-from crypto_probability_engine.api.request_events import RequestEventMiddleware
+from crypto_probability_engine.api.request_events import (
+    AUTOMATION_PREFIX,
+    RequestEventMiddleware,
+)
 from crypto_probability_engine.api.request_guard import RequestGuardMiddleware
 from crypto_probability_engine.api.schemas import (
     AnalysisRequest,
@@ -55,7 +59,10 @@ from crypto_probability_engine.config.unit_discipline import utc_now
 from crypto_probability_engine.detail.saved_run_view import attach_saved_run_view
 from crypto_probability_engine.normalizers.symbols import SymbolNormalizationError, normalize_symbol
 from crypto_probability_engine.persistence import reader_identity
-from crypto_probability_engine.persistence.history_reads import recent_runs_for_origin
+from crypto_probability_engine.persistence.history_reads import (
+    recent_runs_for_origin,
+    run_ids_with_detail,
+)
 from crypto_probability_engine.persistence.prediction_origin import PredictionOrigin
 from crypto_probability_engine.persistence.repository import (
     build_operator_repository,
@@ -66,10 +73,27 @@ from crypto_probability_engine.telemetry.events import EVENTS_SINK
 from crypto_probability_engine.utils.sanitize import sanitize_for_export
 
 WATCHLIST_LIMIT = 20
+# Ten overviews of thirty analyses. recent_run_limit bounds only the runs this process holds.
+RUN_LIST_LIMIT = 300
+# An overview sends thirty analyses of about 57 KB to a phone; compressed, about a sixth.
+COMPRESS_FROM_BYTES = 1024
+# Never compressed: the liveness probe, every sign-in answer, and the F1 automation route, whose
+# bytes and headers are governed.
+PLAIN_PATHS = ("/healthcheck", "/v1/auth/", AUTOMATION_PREFIX)
 FRONTEND_DIR = Path(__file__).resolve().parents[3] / "frontend"
 # How many times the run store is listed for a route's visibility check before a listing that
 # keeps raising is reported as the error it is (_listed_as_user_requested).
 _RUN_LISTING_ATTEMPTS = 3
+
+
+class SmallerAnswersMiddleware(GZipMiddleware):
+    """Starlette's compression for every path that is not in PLAIN_PATHS."""
+
+    async def __call__(self, scope, receive, send) -> None:
+        if str(scope.get("path", "")).startswith(PLAIN_PATHS):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -115,6 +139,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.skill_evidence_repository = skill_evidence_repository
     app.state.telemetry = telemetry
 
+    # Innermost, so the refusals, the headers and the request event below stay what they were.
+    # Level 6 is about half the work of the default 9 for less than 1% more bytes.
+    app.add_middleware(
+        SmallerAnswersMiddleware, minimum_size=COMPRESS_FROM_BYTES, compresslevel=6
+    )
     origins = list(app_settings.strict_cors_origins) or ["http://localhost:7860", "http://127.0.0.1:7860"]
     app.add_middleware(
         CORSMiddleware,
@@ -389,7 +418,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             rows = recent_runs_for_origin(
                 repository,
-                app_settings.recent_run_limit,
+                RUN_LIST_LIMIT,
                 prediction_origin=origin,
             )
         except Exception:
@@ -419,7 +448,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 # Re-order only when a held reference was merged; durable order is otherwise kept.
                 rows.sort(key=lambda row: str(row.get("run_id") or ""))
                 rows.sort(key=lambda row: str(row.get("as_of_utc") or ""), reverse=True)
-                rows = rows[: app_settings.recent_run_limit]
+                rows = rows[:RUN_LIST_LIMIT]
 
         durable_only_ids = [
             str(row.get("run_id"))
@@ -427,7 +456,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if run_store.get(str(row.get("run_id"))) is None
         ]
         try:
-            durable_detail_ids = repository.run_ids_with_detail(
+            durable_detail_ids = run_ids_with_detail(
+                repository,
                 durable_only_ids,
                 prediction_origin=origin,
             )

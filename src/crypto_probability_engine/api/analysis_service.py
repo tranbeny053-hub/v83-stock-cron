@@ -135,7 +135,9 @@ def _ensure_exclusive_pipeline_switches(ng_enabled: bool, lean_reference_enabled
 
 _ensure_exclusive_pipeline_switches(NG_PIPELINE_ENABLED, LEAN_REFERENCE_ENABLED)
 NG_EMPTY_REGISTRY = {"schema": SCHEMA_ID, "slot_policy": SLOT_POLICY, "cells": []}
-_MAX_IN_FLIGHT_PERSISTENCE_JOBS = 8
+# One whole overview (5 coins x 6 timeframes) and one more coin: with fewer places, the answers of
+# one press came faster than two workers could save them, and the rest was refused.
+_MAX_IN_FLIGHT_PERSISTENCE_JOBS = 36
 _PERSISTENCE_ADMISSION = threading.BoundedSemaphore(_MAX_IN_FLIGHT_PERSISTENCE_JOBS)
 _PENDING_PREDICTION_ROWS: dict[str, dict] = {}
 _PENDING_FEATURE_SNAPSHOT_ROWS: dict[str, dict | None] = {}
@@ -1009,8 +1011,8 @@ def _settle_save_receipt(work: PersistenceWork, state: str) -> None:
 def _submit_persistence_work(repository: PersistenceRepository, work: PersistenceWork) -> None:
     admission = _PERSISTENCE_ADMISSION
     if not admission.acquire(blocking=False):
-        _mark_repository_unavailable(repository)
-        # Never sent: the save queue is full.
+        # Never sent: the save queue is full. That says nothing about the store, so its status is
+        # left alone: marking it unavailable made the saves already waiting fail as well.
         _settle_save_receipt(work, _save_receipt.FAILED)
         _emit_persistence_event("persistence_admission_refused", work, repository)
         return
