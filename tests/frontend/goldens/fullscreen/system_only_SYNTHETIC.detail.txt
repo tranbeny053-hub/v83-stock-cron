@@ -5,7 +5,7 @@ Kết quả kiểm tra
 No accepted forecast
 No forecast-quality claim has been accepted for this model and timeframe. The percentages are uncalibrated reference context: not a forecast, not a market signal, and not a reason to act or to avoid acting.
 Safety shutdown is active: Analysis is blocked because the system-wide safety shutdown is active.
-Trong khoảng 9 ngày qua, không có nến 1 giờ nào đóng thấp hơn nến trước đó, nên ô này chưa có vạch đỏ. Đây không phải xác suất lỗ.
+Trong khoảng 9 ngày qua, không có nến 1 giờ nào đóng thấp hơn nến trước đó, nên ô này chưa có vạch đỏ. Giá có thể đã đứng yên. Điều này không cho biết giá sẽ tăng.
 A system or data gate is active: Safety shutdown is active.
 The gates' disposition, not a market call: a gate outcome is not a forecast to act on.
 24 giờ tới

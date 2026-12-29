@@ -89,6 +89,7 @@ def test_a_tile_holds_what_the_backend_sent_and_nothing_else(payloads: dict) -> 
             "horizon_end_utc": view["time"]["horizon_end_utc"],
             "risk_line": expected_risk,
             "blocks": ((payload.get("board_display") or {}).get("falls") or {}).get("blocks"),
+            "age": (payload.get("board_display") or {}).get("age"),
             "lamps": lamps[name],
             "skill_not_demonstrated": name != "permission",
             "system": ["KILL_SWITCH"] if name == "kill" else [],
@@ -209,8 +210,8 @@ def test_what_is_missing_or_unknown_gives_a_neutral_tile_never_a_clear_one(paylo
                                                                       "gates")), name
     empty = {
         **dict.fromkeys(("run_id", "state", "headline", "data", "no_trade")),
-        **{"reference_close_utc": None, "horizon_end_utc": None, "risk_line": None, "blocks": None,
-           "lamps": UNMEASURED},
+        **dict.fromkeys(("reference_close_utc", "horizon_end_utc", "risk_line", "blocks", "age")),
+        "lamps": UNMEASURED,
         **{"skill_not_demonstrated": False, "system": []},
     }
     assert result[1] == [empty] * len(shapeless)

@@ -541,8 +541,9 @@ Further down the same panel, in Overview:
   this card, which is the save receipt.
 - Every line of an analysis is a line of its detail: the product's own screen code drew it
   for this card, and the badge and the Overview row with it. A detail opens on the headline,
-  the sentence and the gates; the save receipt stands under them, in the row "Lưu kết quả"
-  (Storage here); the other rows and the notes are in its closed technical part. Where the
+  the sentence, the Gate disposition where it is NO_TRADE, and the gates; the save receipt
+  stands under them, in the row "Lưu kết quả" (Storage here); the other rows and the notes
+  are in its closed technical part. Where the
   backend sends its own first sentences (NO_TRADE and its reasons), a detail opens on
   those, and the headline and the gates of this card stand in the technical part too. This
   card shows no layout or colours.

@@ -4,8 +4,10 @@ Khung 1H, nến đóng lúc 19:00 ngày 6/6 (giờ Việt Nam)
 Kết quả kiểm tra
 Accepted forecast-quality claim
 The percentages carry an accepted forecast-quality claim for this model and timeframe. They carry no directional permission.
+Gate disposition (not a market call)
+NO_TRADE
 Evidence gate: The model has not been evaluated on this timeframe because fewer than 100 resolved outcomes are available. Reported resolved outcomes: 0.
-Trong khoảng 9 ngày qua, không có nến 1 giờ nào đóng thấp hơn nến trước đó, nên ô này chưa có vạch đỏ. Đây không phải xác suất lỗ.
+Trong khoảng 9 ngày qua, không có nến 1 giờ nào đóng thấp hơn nến trước đó, nên ô này chưa có vạch đỏ. Giá có thể đã đứng yên. Điều này không cho biết giá sẽ tăng.
 Evidence gate: directional skill is not established for this model and timeframe. No risk gate is active.
 The gates' disposition: hard gates outrank everything shown.
 24 giờ tới

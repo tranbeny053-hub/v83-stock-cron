@@ -9,7 +9,7 @@
    behind the board, rests while one reads, and never answers a result. */
 @font-face {
   font-family: "UCPE Arcade";
-  src: url("/assets/ucpe-arcade.woff?v=ov-20261229-a") format("woff");
+  src: url("/assets/ucpe-arcade.woff?v=ov-20261229-c") format("woff");
   font-display: block;
 }
 
@@ -245,7 +245,8 @@ input, textarea { width: 100%; border: 0; border-radius: 0; background: none; ou
 .board { margin-top: 8px; }
 .state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 11px; font-size: 13px; line-height: 1.35; }
 .state p { flex: 1 1 120px; color: var(--muted); }
-.state b { color: var(--text); font-weight: 600; }
+.state b { display: block; color: var(--text); font-weight: 600; }
+.state .from { display: block; }
 .acts { display: flex; flex: none; gap: 8px; }
 #again { display: inline-flex; align-items: center; gap: 9px; min-width: 44px; justify-content: center; }
 #again i { padding-bottom: 0.2em; font-size: 16px; line-height: 1; }
@@ -254,9 +255,11 @@ input, textarea { width: 100%; border: 0; border-radius: 0; background: none; ou
 .bar b.full { background: var(--text); }
 
 .pin { position: sticky; top: var(--head); z-index: 3; background: var(--panel); border-bottom: 1px solid var(--line); }
-.strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head why" "said said"; align-items: baseline; padding: 8px 12px 7px; background: var(--well); border-top: 1px solid var(--line); border-bottom: 3px solid var(--yellow); }
+.strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head why" "said said" "aged aged"; align-items: baseline; padding: 8px 12px 7px; background: var(--well); border-top: 1px solid var(--line); border-bottom: 3px solid var(--yellow); }
 .strip h2 { grid-area: head; color: var(--text); font-size: 20px; }
 .strip p { grid-area: said; font-size: 14px; line-height: 1.4; text-wrap: pretty; }
+.strip .aged { grid-area: aged; margin-top: 5px; color: var(--amber); font-weight: 600; }
+.band.old .loss, .loss-part.old .figure, .loss-part.old .example { color: #a393ad; }
 .why { display: inline-flex; grid-area: why; align-items: center; min-height: 44px; margin: -12px 0; padding: 0 4px; color: var(--cyan); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 /* Over the page, not in it: when the six buttons come or go, nothing moves. */
 .cols { position: absolute; top: 100%; right: 0; left: 0; padding: 5px 9px 7px; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -306,7 +309,7 @@ input, textarea { width: 100%; border: 0; border-radius: 0; background: none; ou
 .blocks { display: grid; gap: 2px; width: calc(100% - 16px); }
 .blocks i { height: 4px; background: var(--red); }
 .none { align-self: center; color: var(--muted); line-height: 13px; text-align: center; }
-.lack { align-self: center; padding-inline: 3px; color: var(--amber); line-height: 13px; text-align: center; white-space: normal; }
+.lack { align-self: center; padding-inline: 1px; color: var(--amber); line-height: 13px; text-align: center; white-space: normal; }
 .cell.thin::before { position: absolute; top: 0; right: 0; width: 12px; height: 12px; background: var(--red); clip-path: polygon(0 0, 100% 0, 100% 100%, 66% 100%, 66% 66%, 33% 66%, 33% 33%, 0 33%); content: ""; }
 .cell.busy { cursor: progress; }
 .cell[aria-selected="true"] { background: #2c1b40; box-shadow: inset 0 0 0 3px var(--yellow); }
@@ -406,7 +409,7 @@ details[open] summary::before { content: "▼"; }
 
 @media (min-width: 640px) {
   .cell { min-height: 62px; padding-bottom: 9px; font-size: 13px; }
-  .strip { grid-template-columns: auto minmax(0, max-content) auto; grid-template-areas: "head said why"; justify-content: start; column-gap: 16px; }
+  .strip { grid-template-columns: auto minmax(0, max-content) auto; grid-template-areas: "head said why" "aged aged aged"; justify-content: start; column-gap: 16px; }
   .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; }
   .page { padding-inline: 16px; }
 }
@@ -434,6 +437,8 @@ details[open] summary::before { content: "▼"; }
 @media (min-width: 1040px) {
   .state { padding: 8px 20px; }
   .state p { font-size: 14px; }
+  .state .from { display: inline; }
+  .state .from::before { content: " · "; }
   .strip { padding: 8px 21px 6px; }
   .strip p { font-size: 15px; }
   .cols { display: grid; grid-template-columns: 494px minmax(0, 1fr); align-items: center; gap: 14px; padding: 7px 21px; }
@@ -489,7 +494,6 @@ select { height: 44px; padding: 0 10px; border: 0; border-radius: 0; background:
 .add.news { margin-top: 12px; padding-top: 0; border-top: 0; }
 
 /* The board. */
-.state #tapSaid { display: block; }
 .odd { color: var(--text); }
 .odd span { color: var(--amber); }
 .odd .alarm { color: #ff98a6; }

@@ -272,7 +272,7 @@ def test_an_answer_the_page_cannot_read_is_never_a_save() -> None:
 """
     )
     assert result.pop("readable") == [TEXT["SAVED"], ""]
-    lost = " · 6 khung giờ chưa xác nhận lưu xong, có thể mất khỏi Lịch sử"
+    lost = " · 6 khung giờ chưa xác nhận lưu xong, có thể không còn trong Lịch sử"
     assert result == dict.fromkeys(UNREADABLE, [SHORT["FAILED"], TEXT["FAILED"], lost])
 
 
@@ -290,7 +290,7 @@ def test_no_answer_reads_as_a_save_on_its_way_and_then_as_not_confirmed() -> Non
   return out;
 """
     )
-    lost = " · 6 khung giờ chưa xác nhận lưu xong, có thể mất khỏi Lịch sử"
+    lost = " · 6 khung giờ chưa xác nhận lưu xong, có thể không còn trong Lịch sử"
     assert result == [[TEXT["PENDING"], SHORT["FAILED"], lost]] * 3
 
 
@@ -410,7 +410,7 @@ def test_the_failed_sentence_never_says_the_analysis_was_not_saved() -> None:
     code = app_code()
     assert "the save failed" not in code
     # The board's own words for the same state.
-    assert "chưa xác nhận lưu xong, có thể mất khỏi Lịch sử" in code
+    assert "chưa xác nhận lưu xong, có thể không còn trong Lịch sử" in code
     assert "không lưu được" not in code and "lưu thất bại" not in code
 
 

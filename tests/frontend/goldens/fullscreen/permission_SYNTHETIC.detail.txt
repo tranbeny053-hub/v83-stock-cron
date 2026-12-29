@@ -4,7 +4,7 @@ Khung 1W, nến đóng lúc 19:00 ngày 6/6 (giờ Việt Nam)
 Kết quả kiểm tra
 Accepted forecast with directional permission
 The percentages carry an accepted forecast-quality claim and a separately accepted directional permission for this model and timeframe.
-Trong khoảng 4 năm qua, không có nến 1 tuần nào đóng thấp hơn nến trước đó, nên ô này chưa có vạch đỏ. Đây không phải xác suất lỗ.
+Trong khoảng 4 năm qua, không có nến 1 tuần nào đóng thấp hơn nến trước đó, nên ô này chưa có vạch đỏ. Giá có thể đã đứng yên. Điều này không cho biết giá sẽ tăng.
 No hard gate is active.
 The gates' disposition, with an accepted directional permission for this model and timeframe. Not financial advice: it never tells you to trade, and hard gates outrank everything shown.
 24 giờ tới

@@ -18,7 +18,7 @@ DISPLAY = {
     "honesty_line": "marker honesty",
     "validation_line": "marker validation",
 }
-NONE = [["H4", "24 giờ tới", ""], ["P", "Lần phân tích này không có con số đó.", ""]]
+NONE = [["H4", "24 giờ tới", ""], ["P", "Lần phân tích này không có số cho 24 giờ tới.", ""]]
 
 _SCRIPT = """
 const sample = {schema: "risk-line.v1", status: "AVAILABLE", display: markerDisplay};

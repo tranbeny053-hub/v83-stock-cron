@@ -126,7 +126,7 @@ const VI_TEXTS = {
   "Directional skill is not established for this model and timeframe.":
     "Chưa xác lập được khả năng đoán hướng giá cho công thức và khung giờ này.",
   "Directional skill is not established for this model and timeframe. Its verdict and counts are not kept in saved history.":
-    "Chưa có bằng chứng app đoán đúng hướng giá ở khung này. Kết luận và số đếm của nó không được giữ trong lịch sử.",
+    "Chưa có bằng chứng app đoán đúng hướng giá ở khung này.",
   "Predictive performance has not been validated for this reference. Its evidence is not kept in saved history.":
     "Chưa kiểm chứng khả năng dự đoán của số tham khảo này. Bằng chứng của nó không được giữ trong lịch sử.",
   "Predictive performance has not been validated for this reference.":
@@ -1091,8 +1091,12 @@ function formatNumber(value, digits = 2) {
   return value.toFixed(digits);
 }
 
-function formatPct(value) {
-  return `${formatNumber(value)}%`;
+// A percentage that is there and would round to nothing says so: a spread of "0.00%" was read as
+// none at all.
+function formatPct(value, digits = 2) {
+  const text = formatNumber(value, digits);
+  const least = (10 ** -digits).toFixed(digits);
+  return value > 0 && Number(text) === 0 ? `chưa tới ${least}%` : `${text}%`;
 }
 
 function formatFractionPct(value) {
@@ -1166,6 +1170,10 @@ function updateAgainButton() {
   button.disabled = analysisActive || !board || left > 0;
   const text = left > 0 ? `Phân tích lại (chờ ${left} giây)` : "Phân tích lại";
   document.querySelector("#againSaid").textContent = text;
+  // The same button once more, beside the line that says that the figures are old.
+  const here = document.querySelector("#againHere");
+  here.disabled = button.disabled;
+  here.textContent = text;
   // On a phone the button is a sign alone.
   button.setAttribute("aria-label", text);
   clearTimeout(refreshTimer);
@@ -1652,7 +1660,7 @@ function recentEmptyMessage(totalCount, sourceNote) {
 }
 
 // `names`: the values are coin names, which are never translated.
-function setRecentFilterOptions(select, values, allLabel, names = false) {
+function setRecentFilterOptions(select, values, allLabel, { names = false, words = {} } = {}) {
   const selected = select.value;
   select.replaceChildren();
   const all = document.createElement("option");
@@ -1662,7 +1670,7 @@ function setRecentFilterOptions(select, values, allLabel, names = false) {
   for (const value of values) {
     const option = document.createElement("option");
     option.value = value;
-    option.textContent = value;
+    option.textContent = words[value] ?? value;
     if (names) option.setAttribute("data-keep-text", "");
     select.append(option);
   }
@@ -1674,12 +1682,13 @@ function populateRecentFilters(runs) {
     document.querySelector("#recentSymbolFilter"),
     uniqueRecentValues(runs, "symbol"),
     "All symbols",
-    true,
+    { names: true },
   );
   setRecentFilterOptions(
     document.querySelector("#recentTimeframeFilter"),
     uniqueRecentValues(runs, "primary_timeframe", singleTimeframes),
     "All timeframes",
+    { words: FRAME_NAMES },
   );
   setRecentFilterOptions(
     document.querySelector("#recentModeFilter"),
@@ -1783,7 +1792,8 @@ function storedDetail(run, stored, close) {
     return detailFrame(runTitle(run), null, close, parts, []);
   }
   const without =
-    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại để xem.";
+    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại sẽ cho kết quả " +
+    "mới, không khôi phục số cũ.";
   const when = vietnamMoment(run.as_of_utc);
   const reference = storedReferencePart(run, saved);
   const old = reference ? null : storedChancesFold(run, saved);
@@ -2227,7 +2237,7 @@ function formatCalibrationPercent(value) {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return "—";
   }
-  return `${(value * 100).toFixed(1)}%`;
+  return formatPct(value * 100, 1);
 }
 
 function formatCalibrationCount(value) {
@@ -3522,6 +3532,25 @@ const TILE_LAMPS = {
   cost: ["EXECUTION_COST_TOO_HIGH", "execution_realism"],
 };
 
+// The backend's NO_TRADE: the head it writes for a first screen or, where that screen is missing or
+// cannot be read (it is optional: its builder may fail), the gates' own action, by the rule that
+// the backend has for that head (first_screen.py): the gates block, their disposition is NO_TRADE,
+// and no claim is accepted. Then it is the bare word, and stands nowhere without its label.
+const GATE_WORD = "NO_TRADE";
+
+function tradeWord(payload, trade) {
+  if (trade === null) return null;
+  const headline = backendText(trade?.headline);
+  if (headline) return headline;
+  const unclaimed = ["NO_ACCEPTED_CLAIM", "INVALID_OR_UNAVAILABLE_DATA"];
+  const blocked = gateViewOf(payload)?.blocked === true;
+  return blocked &&
+    unclaimed.includes(decisionViewOf(payload).state) &&
+    payload.frontend_display?.disposition === GATE_WORD
+    ? GATE_WORD
+    : null;
+}
+
 // What one tile of the overview shows: only what the backend sent, nothing worked out. Whatever is
 // missing or not known here is null, and its lamps read "unmeasured": a neutral tile.
 //
@@ -3564,11 +3593,12 @@ function tileOf(payload) {
             text: data.text,
           }
         : null,
-    no_trade: backendText(trade?.headline) ? trade.headline : null,
+    no_trade: tradeWord(sent, trade),
     reference_close_utc: view?.time?.reference_close_utc ?? null,
     horizon_end_utc: view?.time?.horizon_end_utc ?? null,
     risk_line: tileRiskLine(sent.risk_line),
     blocks: boardDisplayOf(sent).blocks,
+    age: boardDisplayOf(sent).age,
     lamps: Object.fromEntries(
       Object.entries(TILE_LAMPS).map(([name, source]) => [name, lamp(source)]),
     ),
@@ -3579,19 +3609,23 @@ function tileOf(payload) {
 
 // What the backend says for the board alone (board_display.py), read here and nowhere else: how
 // many red blocks a cell gets (0 to 5), the sentence about the worst falls they were counted from,
-// and the example in money. `blocks` is null where an answer came without them, as every stored run
-// does.
+// the example in money, what one day's figure does not say, and the times of that figure: the close
+// its 24 hours count from, when it is old, when it is over. `blocks` is null where an answer came
+// without them, as every stored run does.
 function boardDisplayOf(payload) {
   const sent = payload?.board_display;
   if (sent?.schema !== "board-display.v1") {
-    return { blocks: null, fallsLine: null, exampleLine: null };
+    return { blocks: null, fallsLine: null, exampleLine: null, noteLine: null, age: null };
   }
-  const { falls, example } = sent;
+  const { falls, example, age } = sent;
+  const times = [age?.from_utc, age?.old_from_utc, age?.over_from_utc];
   const count = falls?.blocks;
   return {
     blocks: Number.isInteger(count) && count >= 0 && count <= 5 ? count : null,
     fallsLine: backendText(falls?.line),
     exampleLine: backendText(example?.line),
+    noteLine: backendText(sent.loss_note),
+    age: times.every((time) => Number.isFinite(Date.parse(time ?? ""))) ? age : null,
   };
 }
 
@@ -3609,56 +3643,94 @@ function tileRiskLine(risk) {
     : null;
 }
 
-// ---- The page's own words on the board and in an open detail, together. The drawing's were
-// approved by the owner on 2026-12-29 (points 1, 4 and 6 of that ruling). A sentence of the backend
-// is never one of these, and never replaced by one.
+// ---- The page's own words on the board and in an open detail, together. The owner approved the
+// drawing's on 2026-12-29 (points 1, 4 and 6 of that ruling), and on the same day all those of the
+// council's last list (CAU_MOI_UCPE_20261229). A sentence of the backend is never one of these, and
+// never replaced by one.
 const BOARD_WORDS = {
-  // The part that stays in sight: NO_TRADE stands there, once, and in every detail.
+  // The part that stays in sight: NO_TRADE stands there, once, and in every detail. The second
+  // sentence is for a board on which some timeframes have no result: "15 of 24 are NO_TRADE" was
+  // read as if the rest could be traded.
   verdict: "Chỉ đo rủi ro",
+  verdictElse: ["Kết quả chung", "Không có kết quả nào"],
   reason: "app không báo mua hay bán, vì chưa có bằng chứng app đoán đúng hướng giá.",
+  reasonSome: [
+    "app không báo mua hay bán.",
+    "khung giờ trong đó vì chưa có bằng chứng app đoán đúng hướng giá.",
+  ],
+  reasonAll:
+    "app không báo mua hay bán với bất kỳ coin nào, vì chưa có bằng chứng app đoán đúng hướng giá.",
+  noResult: "khung giờ chưa có kết quả:",
   // Beside a coin: the backend's loss figure in one sentence, how often such a day comes, and the
   // label the figure never stands without; or that there is no figure.
   loss: ["24 giờ tới có thể mất ", "hơn "],
   lossOften: "Khoảng 20 ngày có 1 ngày như vậy.",
   lossTag: "App chưa kiểm chứng.",
   noLoss: "24 giờ tới",
+  noLossHere: "Lần phân tích này không có số cho 24 giờ tới.",
+  // From the next close of a 4-hour candle the figure is old: after each stands from when.
+  lossOld: "Số cũ, 24 giờ từ",
+  from: "24 giờ tính từ",
+  aged: ["Các số này", "số của", "tính từ", "nay đã cũ. Đừng dùng cho lúc này."],
   // Once the 24 hours are over, in the figure's place. Between the two stands when.
   lossOver: ["Số này đã hết hạn lúc", "Phân tích lại để xem số mới."],
   past: "Cú giảm quá mạnh trước đây, chỉ trong:",
   noWarning: "chưa\nthấy",
   unmeasured: "chưa\nđo được",
   tap: "Bấm khung giờ để xem kỹ",
-  // What a cell says without a NO_TRADE: in the cell, on two lines; in the coin's own line; after a
-  // number.
-  EPISTEMIC_VOID: ["thiếu\ndữ liệu", "Thiếu dữ liệu", "thiếu dữ liệu"],
-  PROVIDER_DEGRADED: ["sàn\ntrục trặc", "Sàn trục trặc", "có sàn trục trặc"],
-  KILL_SWITCH: ["dừng\nkhẩn cấp", "Dừng khẩn cấp", "đang dừng khẩn cấp"],
-  SHELTER_MODE_BLOCK: ["chế độ\nbảo vệ", "Chế độ bảo vệ", "ở chế độ bảo vệ"],
+  // An analysis without a NO_TRADE: in its cell, on two lines; in the coin's own line; after a
+  // number, alone (`count`) or in the list of what has no result (`why`). `app` is a state of the
+  // app itself: it says nothing of the coin.
+  EPISTEMIC_VOID: { cell: "thiếu\ndữ liệu", line: "Thiếu dữ liệu", count: "thiếu dữ liệu" },
+  PROVIDER_DEGRADED: {
+    cell: "sàn\ntrục trặc",
+    line: "Sàn trục trặc",
+    count: "có sàn trục trặc",
+    why: "do sàn trục trặc",
+  },
+  KILL_SWITCH: {
+    cell: "chưa có\nkết quả",
+    app: "app đang dừng khẩn cấp",
+    count: "đang dừng khẩn cấp",
+  },
+  SHELTER_MODE_BLOCK: {
+    cell: "chưa có\nkết quả",
+    app: "app đang ở chế độ bảo vệ",
+    count: "ở chế độ bảo vệ",
+  },
+  notTheCoin: ["Không phải tin về coin:", "Số % ở trên vẫn đo từ giá như thường."],
   // `failing` stands in the cell while a run goes on: it cannot be asked for again yet. In the
   // coin's own part a failure has its reason, and no words of the page.
   failing: "lỗi",
-  failed: ["lỗi,\nthử lại", null, "chưa phân tích được"],
-  other: ["xem\nchi tiết", "Xem chi tiết", "cần xem chi tiết"],
-  running: ["…", "Đang phân tích", "đang phân tích"],
-  thin: "Thanh khoản không đạt",
+  failed: { cell: "lỗi,\nthử lại", count: "chưa phân tích được" },
+  other: { cell: "xem\nchi tiết", line: "Xem chi tiết", count: "cần xem chi tiết" },
+  running: { cell: "…", line: "Đang phân tích", count: "đang phân tích" },
+  thin: ["Có thể khó mua bán sát giá", "(thanh khoản không đạt)"],
   thinUnknown: "Chưa đo được thanh khoản",
-  // How to read the red of the cells, over them and under the board.
+  // What the figure and the red of the cells leave out, over the cells and under the board.
   intro:
-    "Nhiều vạch đỏ là vượt ngưỡng xa hơn, không phải nhiều lần hơn. Số nhỏ, ít vạch vẫn chưa " +
-    "chắc an toàn.",
+    "Một ngày có thể mất hơn số % này, nhiều ngày có thể mất hơn nữa. Vạch đỏ là độ mạnh, không " +
+    "phải số lần.",
   legendBlocks:
-    "Vạch đỏ chỉ hiện khi mức giảm đo được vượt ngưỡng của app, tối đa 5 vạch. Mỗi khung giờ có " +
-    "ngưỡng riêng: 3 vạch ở 1 giờ có thể là cú giảm nhỏ hơn 1 vạch ở 1 ngày. Đây là chuyện đã " +
-    "xảy ra, không phải dự báo.",
+    "Vạch đỏ chỉ hiện khi mức giảm đo được vượt ngưỡng của app, tối đa 5 vạch; nhiều vạch là " +
+    "vượt xa hơn. Mỗi khung giờ có ngưỡng riêng: 3 vạch ở 1 giờ có thể là cú giảm nhỏ hơn 1 " +
+    "vạch ở 1 ngày. Vạch đỏ thường dựa trên trung bình hai nến yếu nhất, riêng khung tháng chỉ " +
+    "xét một nến; không có vạch vẫn có thể từng giảm mạnh. Đây là chuyện đã xảy ra, không phải " +
+    "dự báo.",
   // Only while a bolt is on the board: the gate warned, and the backend sent no number of blocks.
   // That happens when it could not build its board display for that analysis, or with demo prices.
   legendBolt: "Tia chớp đỏ cũng là vượt ngưỡng, nhưng lần này không có số vạch.",
   legendLoss:
-    "Số % là ước tính ở khung 4 giờ cho 24 giờ, tính từ lúc cây nến 4 giờ gần nhất đóng. Đây " +
-    "không phải mức lỗ tối đa. Not validated by UCPE (UCPE chưa kiểm chứng).",
+    "Số % là ước tính ở khung 4 giờ cho 24 giờ, tính từ lúc cây nến 4 giờ gần nhất đóng, và chỉ " +
+    "nói về một ngày. Những ngày khác vẫn có thể lỗ; có ngày lỗ gấp nhiều lần mức này. Những " +
+    "ngày giảm mạnh có thể đến liền nhau, nên giữ lâu có thể mất nhiều hơn hẳn số này. " +
+    // Whole on one line: the smoke check of a release looks for it in this file.
+    "Not validated by UCPE (UCPE chưa kiểm chứng).",
   legendOrder:
-    "Xếp theo thứ tự bạn nhập, không phải xếp hạng. Bảng này không nói nên mua coin nào. Mọi giờ " +
-    "là giờ Việt Nam.",
+    "Số nhỏ, ít vạch vẫn chưa chắc an toàn. Mỗi số tính riêng cho một coin. Nhiều coin có thể " +
+    "cùng giảm mạnh trong một ngày; bảng này không tính mức lỗ của tất cả cộng lại. Xếp theo " +
+    "thứ tự bạn nhập, không phải xếp hạng. Bảng này không nói nên mua coin nào. Mọi giờ là giờ " +
+    "Việt Nam.",
   // In a detail; the second line in the five timeframes that have no loss figure of their own.
   lossElsewhere: ["24 giờ tới", "Số % ở hàng trên được tính ở khung 4 giờ.", "Xem khung 4 giờ"],
   data: "Thanh khoản, chi phí, dữ liệu",
@@ -3667,7 +3739,7 @@ const BOARD_WORDS = {
   cost: "Tổng chi phí mua rồi bán",
   horizon: "Kết quả này tính tới",
   // In the list, where the whole sentence of the save stands under it.
-  saveSession: "Chỉ giữ tạm",
+  saveSession: "Chỉ lưu tạm",
   saveUnsure: "Chưa xác nhận",
   quality: "Dữ liệu khung này:",
   oldChances: "Con số lên/xuống cũ: không tốt hơn tung đồng xu",
@@ -3681,7 +3753,7 @@ const BOARD_WORDS = {
   whyUseTitle: "Vậy bảng này để làm gì?",
   whyUse:
     "Để biết mỗi coin có thể làm bạn mất bao nhiêu trong một ngày giảm mạnh, và nó đã từng giảm " +
-    "quá mạnh chưa.",
+    "quá mạnh chưa. Bảng này không cho biết bỏ bao nhiêu tiền là an toàn.",
 };
 
 // ---- The board: one band for each coin, in the order the coins were entered, six cells in a band.
@@ -3728,6 +3800,7 @@ async function startOverview(coins, analysisMode) {
   const next = {
     analysisMode,
     ended: null,
+    retold: null,
     bands: new Map(
       [...new Set(coins)]
         .slice(0, maxCoins)
@@ -3765,6 +3838,7 @@ function showOnBoard(next, coin, timeframe, told) {
     drawRefusedBand(coin);
   } else {
     band.cells.set(timeframe, told);
+    if (board.ended && told.tile) board.retold = new Date();
     drawBand(coin);
     if (timeframe === "4H") drawLossPart(coin);
   }
@@ -3818,7 +3892,7 @@ function clearBoard() {
   hideWaiting();
   closeDetail();
   board = null;
-  checkLossEnds();
+  checkLossAge();
   document.querySelector("#board").hidden = true;
   document.querySelector("#bands").replaceChildren();
   showSlot();
@@ -3842,11 +3916,13 @@ document.querySelector("#change").addEventListener("click", () => {
   if (!slot.hidden) window.scrollTo({ top: 0, behavior: scrollStyle() });
 });
 
-document.querySelector("#again").addEventListener("click", () => {
-  if (board && Date.now() >= refreshReadyAt) {
-    void startOverview([...board.bands.keys()], board.analysisMode);
-  }
-});
+for (const button of ["#again", "#againHere"]) {
+  document.querySelector(button).addEventListener("click", () => {
+    if (board && Date.now() >= refreshReadyAt) {
+      void startOverview([...board.bands.keys()], board.analysisMode);
+    }
+  });
+}
 
 // ---- The elements of a band
 
@@ -3908,7 +3984,7 @@ function drawCounts() {
   drawFrameButtons();
   drawLegend();
   updateAgainButton();
-  checkLossEnds();
+  checkLossAge();
 }
 
 // The one state a cell is in: running, failed, NO_TRADE (only when the backend sent one), the first
@@ -3946,7 +4022,7 @@ function drawCell(coin, timeframe) {
 // blocks of the backend where it warns of an extreme fall, "chưa thấy" where it does not, words for
 // what is missing.
 function cellInside(state, tile) {
-  const words = BOARD_WORDS[state]?.[0];
+  const words = BOARD_WORDS[state]?.cell;
   if (state === "running") return [textBlock("span", words, "none")];
   if (state === "failed") {
     return [textBlock("span", canAskAgain() ? words : BOARD_WORDS.failing, "lack")];
@@ -3963,7 +4039,7 @@ function cellInside(state, tile) {
     inside.push(
       told
         ? textBlock("span", BOARD_WORDS.noWarning, "none")
-        : textBlock("span", BOARD_WORDS.other[0], "lack plain"),
+        : textBlock("span", BOARD_WORDS.other.cell, "lack plain"),
     );
   }
   return inside;
@@ -4013,40 +4089,47 @@ function cellLabel(coin, timeframe, answer, state) {
   if (state === "failed") {
     return `${which}: chưa phân tích được${canAskAgain() ? ", chạm để thử lại" : ""}`;
   }
-  if (answer.failed) return `${which}: ${inOneLine(BOARD_WORDS[state][0])}`;
+  if (answer.failed) return `${which}: ${inOneLine(BOARD_WORDS[state].cell)}`;
   const { tile } = answer;
   const headline = tile.headline && (vietnameseText(tile.headline) ?? tile.headline);
   const system = tile.system
     .filter((name) => SYSTEM_STATES.includes(name))
-    .map((name) => inOneLine(BOARD_WORDS[name][0]));
+    .map((name) => BOARD_WORDS[name].app ?? inOneLine(BOARD_WORDS[name].cell));
   const lamps = Object.entries(LAMP_WORDS).map(([lamp, words]) => words[tile.lamps[lamp]]);
   if (tile.lamps.tail === "warning" && tile.blocks) {
     lamps[0] += `, ${tile.blocks} vạch, nhiều nhất là 5`;
   }
-  const result = tile.no_trade ?? headline ?? inOneLine(BOARD_WORDS.other[0]);
+  const label = vietnameseText(dispositionLabel(null));
+  const trade = tile.no_trade === GATE_WORD ? `${label}: ${GATE_WORD}` : tile.no_trade;
+  const result = trade ?? headline ?? inOneLine(BOARD_WORDS.other.cell);
   return `${which}: ${[result, ...system, ...lamps].join("; ")}`;
 }
 
 // The backend's loss figure in one sentence beside the coin; under it how often such a day comes,
 // and the label the figure never stands without. Where the backend has no figure, its own sentence,
-// and no label. It comes with the 4-hour analysis.
+// and no label. It comes with the 4-hour analysis. An old figure says from when it is, and never
+// "24 giờ tới"; one that is over is shown no more.
 function drawLoss(coin) {
   const { cells, nodes } = board.bands.get(coin);
   const answer = cells.get("4H");
-  const risk = answer?.tile?.risk_line;
+  const tile = answer?.tile;
+  const risk = tile?.risk_line;
+  const stage = lossStage(tile);
+  board.bands.get(coin).lossStage = stage;
   const figure = answer ? risk?.figure : "…";
-  const end = answer?.tile?.horizon_end_utc;
-  const over = Boolean(risk?.figure) && isOver(end);
-  board.bands.get(coin).lossOver = over;
-  nodes.band.classList.toggle("bare", !figure || over);
-  if (over) {
+  nodes.band.classList.toggle("bare", !figure || stage === "over");
+  nodes.band.classList.toggle("old", stage === "old");
+  if (stage === "over") {
     nodes.loss.replaceChildren();
-    nodes.note.textContent = overWords(end);
+    nodes.note.textContent = overWords(tile);
     return;
   }
   if (figure) {
     const [lead, more] = BOARD_WORDS.loss;
-    nodes.loss.replaceChildren(lead, make("span", "", more, textBlock("b", figure)));
+    nodes.loss.replaceChildren(
+      stage === "old" ? `${oldWords(tile)}: ` : lead,
+      make("span", "", more, textBlock("b", figure)),
+    );
     nodes.note.replaceChildren(
       textBlock("span", BOARD_WORDS.lossOften),
       " ",
@@ -4058,67 +4141,165 @@ function drawLoss(coin) {
   nodes.note.textContent = risk?.line ?? noLossWords(answer);
 }
 
-// The loss figure is of the 24 hours that end where the backend's 4-hour analysis says so. From
-// then on it is shown nowhere: a board can be left open over night, or come back from a phone's
-// sleep.
-function isOver(endUtc) {
-  return Date.parse(endUtc ?? "") <= Date.now();
+// The age of a loss figure. The backend says from which close its 24 hours count, from when it is
+// old (a newer 4-hour candle has closed) and from when it is over; here they are only compared with
+// the clock. Null where it says nothing of an age. A figure without these times is over at the end
+// of its own analysis. A coin without a figure (PAXG, a stock) has an age as well: its blocks and
+// its spread grow old too.
+function ageStage(tile) {
+  if (!tile?.age && !tile?.risk_line?.figure) return null;
+  const { old, over } = lossTimes(tile);
+  if (Date.now() >= over) return "over";
+  return Date.now() >= old ? "old" : "fresh";
 }
 
-function overWords(endUtc) {
+const lossStage = (tile) => (tile?.risk_line?.figure ? ageStage(tile) : null);
+
+function lossTimes(tile) {
+  return {
+    old: Date.parse(tile.age?.old_from_utc ?? ""),
+    over: Date.parse(lossOver(tile) ?? ""),
+  };
+}
+
+const lossOver = (tile) => tile.age?.over_from_utc ?? tile.horizon_end_utc;
+const lossFrom = (tile) => tile.age?.from_utc ?? tile.reference_close_utc;
+
+function vietnamClock(utc) {
+  const parts = vietnamTimeParts(utc);
+  return parts ? `${parts.hour}:${parts.minute}` : "";
+}
+
+function oldWords(tile) {
+  return `${BOARD_WORDS.lossOld} ${vietnamClock(lossFrom(tile))}`;
+}
+
+function overWords(tile) {
   const [over, again] = BOARD_WORDS.lossOver;
-  return `${over} ${vietnamMoment(endUtc)}. ${again}`;
+  return `${over} ${vietnamMoment(lossOver(tile))}. ${again}`;
 }
 
-// Takes every figure away that has run out, and looks again when the next one does: one timer, and
-// no poll. A page that was asleep is looked at when it is seen again.
+// Shows every figure as old, or takes it away, from the moment it is so, and looks again when the
+// next one changes: one timer, and no poll. A page that was asleep is looked at when it is seen
+// again.
 let lossTimer = null;
 
-function checkLossEnds() {
+function checkLossAge() {
   clearTimeout(lossTimer);
   lossTimer = null;
-  const ends = [];
+  const next = [];
   for (const [coin, band] of board?.bands ?? []) {
     const tile = band.cells.get("4H")?.tile;
-    if (band.lossOver || !tile?.risk_line?.figure) continue;
-    if (isOver(tile.horizon_end_utc)) {
+    if (!ageStage(tile)) continue;
+    if (lossStage(tile) !== band.lossStage) {
       drawLoss(coin);
+      drawLine(coin);
       drawLossPart(coin);
-    } else {
-      ends.push(Date.parse(tile.horizon_end_utc ?? ""));
     }
+    next.push(...Object.values(lossTimes(tile)).filter((time) => time > Date.now()));
   }
-  const next = Math.min(...ends.filter(Number.isFinite));
-  if (Number.isFinite(next)) lossTimer = setTimeout(checkLossEnds, next - Date.now());
+  drawAged();
+  if (next.length) lossTimer = setTimeout(checkLossAge, Math.min(...next) - Date.now());
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) checkLossEnds();
+  if (!document.hidden) checkLossAge();
 });
-window.addEventListener("pageshow", checkLossEnds);
+window.addEventListener("pageshow", checkLossAge);
+
+// The coins for which the test finds an age, whichever it is, grouped by the close it counts from.
+function ageGroups(test) {
+  const groups = new Map();
+  for (const [coin, { cells }] of board.bands) {
+    const tile = cells.get("4H")?.tile;
+    if (!test(tile)) continue;
+    const from = lossFrom(tile);
+    groups.set(from, [...(groups.get(from) ?? []), coin]);
+  }
+  return groups;
+}
+
+// In the part that stays in sight, as soon as one coin's analysis is old: from when the figures
+// are, and the button for new ones. The coins are named where that does not hold for all of them
+// alike. It can be so at once, when the exchange is late with its newest candle; the page then says
+// it, and never analyses again by itself.
+function drawAged() {
+  const line = document.querySelector("#aged");
+  const shut = line.hidden;
+  const groups = board?.ended ? [...ageGroups(ageStage)] : [];
+  const isOld = (coin) => ageStage(board.bands.get(coin).cells.get("4H").tile) !== "fresh";
+  // One close, one age: the coins of a group turn old together.
+  const old = groups.filter(([, coins]) => coins.some(isOld));
+  line.hidden = !old.length;
+  if (old.length) {
+    const [all, of, since, end] = BOARD_WORDS.aged;
+    const named = (coins) => (groups.length === 1 ? all : `${of} ${coins.join(", ")}`);
+    const said = old
+      .map(([from, coins]) => `${named(coins)} ${since} ${vietnamMoment(from)}`)
+      .join(", ");
+    const text = `${said[0].toUpperCase()}${said.slice(1)}, ${end}`;
+    // Read out when it is written: only when it says something else.
+    const place = document.querySelector("#agedSaid");
+    if (place.textContent !== text) place.textContent = text;
+  }
+  // The part that stays in sight has another height now, and the six buttons hang under it.
+  if (line.hidden !== shut) watchCells();
+}
+
+// When the results came: the end of the run and, once a cell that had failed was asked for again
+// and has its answer, the time of that one too.
+function resultTimes() {
+  const times = [board.ended, board.retold ?? board.ended].map((time) => {
+    const { hour, minute, day, month } = vietnamTimeParts(time);
+    return [`${hour}:${minute}`, `${Number(day)}/${Number(month)}`];
+  });
+  const [[first, day], [last, lastDay]] = times;
+  if (day !== lastDay) return `${first}, ${day} đến ${last}, ${lastDay}`;
+  return `${first === last ? first : `${first} đến ${last}`}, ${day}`;
+}
+
+// From when the 24 hours count, for the line of state: only where that is one time for all figures.
+// Its day is named where it is not the day of every result.
+function fromWords() {
+  const [from, ...others] = ageGroups(lossStage).keys();
+  if (!from || others.length) return "";
+  const close = vietnamTimeParts(from);
+  if (!close) return "";
+  const sameDay = [board.ended, board.retold ?? board.ended]
+    .map(vietnamTimeParts)
+    .every(({ day, month }) => day === close.day && month === close.month);
+  const day = sameDay ? "" : ` ngày ${Number(close.day)}/${Number(close.month)}`;
+  return `${BOARD_WORDS.from} ${vietnamClock(from)}${day}`;
+}
 
 // Why there is no figure where the backend sent no sentence about it.
 function noLossWords(answer) {
   return answer?.tile
-    ? "Lần phân tích này không có con số đó."
-    : `Chưa có số: khung 4 giờ ${BOARD_WORDS[cellState(answer)][2]}.`;
+    ? BOARD_WORDS.noLossHere
+    : `Chưa có số: khung 4 giờ ${BOARD_WORDS[cellState(answer)].count}.`;
 }
 
 // The coin's own line, only for what is unusual and not said by the cells: liquidity, a system
-// block. Under it, why an analysis failed, in the backend's words.
+// block. A state of the app itself is said to be none of the coin's, and that the figure above it
+// is measured all the same, where there is one. Under it, why an analysis failed, in the backend's
+// words.
 function drawLine(coin) {
-  const { cells, nodes } = board.bands.get(coin);
+  const { cells, nodes, lossStage: stage } = board.bands.get(coin);
   const answers = singleTimeframes.map((timeframe) => [timeframe, cells.get(timeframe)]);
   const said = [];
   const complete = board.ended || answers.every(([, answer]) => answer);
   if (complete) {
     const system = (answer) => answer?.tile?.system ?? [];
-    const add = (test, words, className = "") => {
+    // One sentence with the timeframes it holds for, or none.
+    const add = (test, words, { after = "", look = "" } = {}) => {
       const names = answers.filter(([, answer]) => test(answer)).map(([name]) => name);
-      if (!names.length) return;
-      said.push(textBlock("span", `${words} ở ${namesOf(names)}`, className));
+      if (!names.length) return false;
+      const end = after ? ` ${after}` : "";
+      said.push(textBlock("span", `${words} ở ${namesOf(names)}${end}.`, look));
+      return true;
     };
-    add((answer) => answer?.tile?.lamps.liquidity === "warning", BOARD_WORDS.thin, "alarm");
+    const [thin, after] = BOARD_WORDS.thin;
+    add((answer) => answer?.tile?.lamps.liquidity === "warning", thin, { after, look: "alarm" });
     // Not where the data are missing altogether: that is said, and more than this.
     add(
       (answer) =>
@@ -4127,19 +4308,24 @@ function drawLine(coin) {
         !system(answer).some((name) => TILE_INPUT_BLOCKS.includes(name)),
       BOARD_WORDS.thinUnknown,
     );
+    const [none, measured] = BOARD_WORDS.notTheCoin;
+    let ofTheApp = false;
     for (const state of SYSTEM_STATES) {
+      const { line, app } = BOARD_WORDS[state];
       // A cell of missing data says so itself; one with a NO_TRADE beside it does not.
       const inCell = state === "EPISTEMIC_VOID";
-      add(
+      const told = add(
         (answer) => (cellState(answer) === state ? !inCell : system(answer).includes(state)),
-        BOARD_WORDS[state][1],
+        app ? `${none} ${app}` : line,
       );
+      ofTheApp ||= Boolean(app) && told;
     }
+    if (ofTheApp && stage && stage !== "over") said.push(textBlock("span", measured));
     // A block that has no words here: the detail has the backend's own.
     const unknown = (answer) => system(answer).some((name) => !SYSTEM_STATES.includes(name));
-    add(unknown, BOARD_WORDS.other[1], "plain");
+    add(unknown, BOARD_WORDS.other.line, { look: "plain" });
   }
-  nodes.line.replaceChildren(...said.flatMap((part, at) => (at ? [" · ", part] : [part])));
+  nodes.line.replaceChildren(...said.flatMap((part, at) => (at ? [" ", part] : [part])));
   nodes.fails.replaceChildren(...(complete ? failureLines(coin) : []));
 }
 
@@ -4179,6 +4365,9 @@ function drawState() {
   const tap = document.querySelector("#tapSaid");
   const saves = document.querySelector("#savesSaid");
   bar.hidden = Boolean(board.ended);
+  const from = document.querySelector("#fromSaid");
+  from.textContent = board.ended ? fromWords() : "";
+  from.hidden = !from.textContent;
   tap.hidden = !board.ended;
   if (!board.ended) {
     const answers = boardAnswers();
@@ -4189,9 +4378,7 @@ function drawState() {
     saves.textContent = "";
     return;
   }
-  const at = vietnamTimeParts(board.ended);
-  const when = `Kết quả lúc ${at.hour}:${at.minute}, ${Number(at.day)}/${Number(at.month)}`;
-  sayState([when, news].filter(Boolean).join(", "));
+  sayState([`Kết quả lúc ${resultTimes()}`, news].filter(Boolean).join(", "));
   saves.replaceChildren(...saveWords().flatMap((part) => [" · ", part]));
   tap.textContent = BOARD_WORDS.tap;
 }
@@ -4211,7 +4398,7 @@ function saveWords() {
   const held = [];
   for (const [coin, { saves }] of board.bands) {
     for (const [state, count] of Object.entries(saves ?? {})) sum[state] += count;
-    if (saves?.session) held.push(`${saves.session} khung giờ của ${coin}`);
+    if (saves?.session) held.push(`${saves.session} khung giờ ${coin}`);
   }
   const wanted = total - sum.session;
   const unsure = sum.failed + sum.unknown;
@@ -4219,12 +4406,12 @@ function saveWords() {
   const said = [
     [sum.saved && sum.saved < wanted && `đã lưu ${sum.saved}/${wanted}`, lost],
     [sum.pending && `đang lưu ${sum.pending} khung giờ`, ""],
-    [unsure && `${unsure} khung giờ chưa xác nhận lưu xong, có thể mất khỏi Lịch sử`, lost],
+    [unsure && `${unsure} khung giờ chưa xác nhận lưu xong, có thể không còn trong Lịch sử`, lost],
     [
       sum.not_retained && `${sum.not_retained} khung giờ không lưu, vì chưa cài nơi lưu trữ`,
       lost,
     ],
-    [held.length && `${held.join(", ")} chỉ giữ tạm`, ""],
+    [held.length && `Lịch sử chỉ lưu tạm kết quả của ${held.join(", ")}`, ""],
   ];
   return said.filter(([text]) => text).map(([text, look]) => textBlock("span", text, look));
 }
@@ -4241,7 +4428,7 @@ function drawVerdict() {
   const why = document.querySelector("#why");
   why.hidden = true;
   if (!board.ended) {
-    head.textContent = BOARD_WORDS.running[1];
+    head.textContent = BOARD_WORDS.running.line;
     said.textContent = `${answers.filter(Boolean).length} trong ${total} khung giờ đã xong.`;
     return;
   }
@@ -4253,26 +4440,45 @@ function drawVerdict() {
   ).length;
   const notJudged = count("EPISTEMIC_VOID") + count("failed") + count("running");
   const alone = traded > 0 && unproven === traded && traded + notJudged === total;
-  const nothing = count("other") ? "Kết quả chung" : "Không có kết quả nào";
-  head.textContent = traded ? BOARD_WORDS.verdict : nothing;
+  // An accepted claim, a permission or something unknown is no measure of risk alone.
+  const [some, none] = BOARD_WORDS.verdictElse;
+  head.textContent = count("other") ? some : traded ? BOARD_WORDS.verdict : none;
   why.hidden = !unproven;
+  const every = [...board.bands.values()].every(({ cells }) =>
+    [...cells.values()].some((answer) => cellState(answer) === "NO_TRADE"),
+  );
   document.querySelector("#whyTitle").textContent =
-    traded + notJudged === total ? BOARD_WORDS.whyTitle : BOARD_WORDS.whyTitleSome;
+    every && !count("other") ? BOARD_WORDS.whyTitle : BOARD_WORDS.whyTitleSome;
   const parts = [];
   if (traded) parts.push(textBlock("b", "NO_TRADE"));
+  // Beside a state of an exchange or of the app itself: the answer for every coin first, then how
+  // many timeframes have no result, and why. Only while every analysis that has one is a NO_TRADE
+  // for that one reason; an accepted claim, or something unknown, is counted as below.
+  const blocked = SYSTEM_STATES.some((state) => state !== "EPISTEMIC_VOID" && count(state));
+  if (blocked && !count("other") && unproven === traded) {
+    const cause = (state) => {
+      const words = BOARD_WORDS[state];
+      return `${count(state)} ${words.why ?? (words.app ? `do ${words.app}` : words.count)}`;
+    };
+    const without = [...SYSTEM_STATES, "failed", "running"].filter(count).map(cause).join(", ");
+    const left = traded ? `${total - traded}` : `Cả ${total}`;
+    if (traded) parts.push(`: ${BOARD_WORDS.reasonAll} `);
+    said.replaceChildren(...parts, `${left} ${BOARD_WORDS.noResult} ${without}.`);
+    return;
+  }
   if (alone) parts.push(`: ${BOARD_WORDS.reason}`);
   else if (traded) {
     const which = ` ở ${traded === total ? `cả ${total}` : `${traded} trong ${total}`} khung giờ`;
-    const some = `${unproven} khung giờ trong đó: ${BOARD_WORDS.reason}`;
+    const [answer, because] = BOARD_WORDS.reasonSome;
     if (unproven === traded) parts.push(`${which}: ${BOARD_WORDS.reason}`);
-    else parts.push(unproven ? `${which}; ${some}` : `${which}.`);
+    else parts.push(`${which}: ${answer}${unproven ? ` ${unproven} ${because}` : ""}`);
   }
   for (const state of [...SYSTEM_STATES, "other", "failed", "running"]) {
-    const some = count(state);
+    const these = count(state);
     // Beside the common sentence the cells of missing data speak for themselves.
-    if (!some || (alone && state === "EPISTEMIC_VOID")) continue;
-    const which = some === total ? `Cả ${total} khung giờ` : `${some} khung giờ`;
-    parts.push(`${parts.length ? " " : ""}${which} ${BOARD_WORDS[state][2]}.`);
+    if (!these || (alone && state === "EPISTEMIC_VOID")) continue;
+    const which = these === total ? `Cả ${total} khung giờ` : `${these} khung giờ`;
+    parts.push(`${parts.length ? " " : ""}${which} ${BOARD_WORDS[state].count}.`);
   }
   said.replaceChildren(...parts);
 }
@@ -4645,10 +4851,15 @@ function resultPart(payload, view, trade) {
       textBlock("p", trade.framing, "aside"),
     );
   }
+  // Without that head the gates' own word stands here, under the label it never goes without.
+  const { disposition } = payload.frontend_display ?? {};
+  const word =
+    disposition === GATE_WORD ? pairList([[dispositionLabel(view), disposition]]) : null;
   if (!view) {
     return detailPart(
       "Kết quả kiểm tra",
       textBlock("p", "Detail Analysis is unavailable for this result."),
+      word,
     );
   }
   // A NO_TRADE whose reasons cannot be read is said all the same.
@@ -4661,6 +4872,7 @@ function resultPart(payload, view, trade) {
     ...(headline ? [textBlock("strong", headline, "stamp")] : []),
     textBlock("strong", view.headline, "stamp"),
     textBlock("p", view.detail),
+    headline ? null : word,
     ...(reasons.length ? [make("ul", "why-list", ...reasons)] : []),
     falls,
     ...gateFramingBlocks(gates),
@@ -4679,30 +4891,36 @@ function lossPart(coin, timeframe, payload) {
     section.classList.add("loss-part");
     return section;
   };
-  const known = tileRiskLine(risk);
+  const tile = own ? tileOf(own) : null;
+  const known = tile?.risk_line ?? null;
+  const stage = lossStage(tile);
   if (!known) {
     const answer = board?.bands.get(coin)?.cells.get("4H");
     return part(elsewhere, textBlock("p", noLossWords(answer)));
   }
-  const end = decisionViewOf(own)?.time?.horizon_end_utc;
-  if (known.figure && isOver(end)) return part(elsewhere, textBlock("p", overWords(end)));
+  // Of an old figure nothing here says "24 giờ tới", its title least of all.
+  const title = stage === null || stage === "fresh" ? null : oldWords(tile);
+  if (stage === "over") return part(title, textBlock("p", overWords(tile)));
   if (timeframe !== "4H" && known.figure) {
     const there = pressable("quiet", go, () => {
       openDetail(coin, "4H", true);
       board.bands.get(coin).nodes.cells.get("4H").focus();
     });
-    return part(elsewhere, textBlock("p", where), there);
+    return part(title ?? elsewhere, textBlock("p", where), there);
   }
   const quiet = [display.caveat_line, display.honesty_line].filter((line) => backendText(line));
-  const { exampleLine } = known.figure ? boardDisplayOf(own) : {};
-  return part(
-    backendText(display.title) ?? elsewhere,
+  const { exampleLine, noteLine } = known.figure ? boardDisplayOf(own) : {};
+  const whole = part(
+    title ?? backendText(display.title) ?? elsewhere,
     ...(known.figure ? [textBlock("b", `Hơn ${known.figure}`, "figure")] : []),
     textBlock("p", display.line),
     exampleLine ? textBlock("p", exampleLine, "example") : null,
+    noteLine ? textBlock("p", noteLine) : null,
     ...quiet.map((line) => textBlock("p", line, "aside")),
     ...(known.validation_line ? [textBlock("p", known.validation_line, "seal")] : []),
   );
+  whole.classList.toggle("old", stage === "old");
+  return whole;
 }
 
 // The 4-hour answer came while another timeframe of the same coin was open.
@@ -4714,7 +4932,7 @@ function drawLossPart(coin) {
 
 function percentOf(value) {
   return typeof value === "number" && Number.isFinite(value)
-    ? `${(value * 100).toFixed(2).replace(".", ",")}%`
+    ? formatPct(value * 100).replace(".", ",")
     : "chưa đo được";
 }
 

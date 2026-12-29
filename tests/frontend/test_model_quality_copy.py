@@ -87,6 +87,7 @@ METRIC_ROWS = ("Brier score", "Log loss", "Top-label hit rate (diagnostic)")
 CONSTANTS = ("NOT_REPORTED_TEXT",)
 FUNCTIONS = (
     "formatNumber",
+    "formatPct",
     "formatValue",
     "nestedValueBlock",
     "appendDefinitionRows",

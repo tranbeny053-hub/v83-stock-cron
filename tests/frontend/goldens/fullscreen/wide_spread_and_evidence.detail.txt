@@ -6,7 +6,7 @@ NO_TRADE: app không báo mua hay bán
 Lý do: chưa có bằng chứng app đoán đúng hướng giá ở khung này.
 Lý do: chi phí mua bán ước tính vượt mức cho phép.
 Lý do: thanh khoản hiện tại không đạt mức yêu cầu.
-Trong khoảng 9 ngày qua, không có nến 1 giờ nào đóng thấp hơn nến trước đó, nên ô này chưa có vạch đỏ. Đây không phải xác suất lỗ.
+Trong khoảng 9 ngày qua, không có nến 1 giờ nào đóng thấp hơn nến trước đó, nên ô này chưa có vạch đỏ. Giá có thể đã đứng yên. Điều này không cho biết giá sẽ tăng.
 Đây là nhận định về thị trường hoặc chi phí mua bán, chỉ để phân tích, không phải lệnh hay lời khuyên.
 24 giờ tới
 Chưa có số: khung 4 giờ đang phân tích.

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0611" />
     <title>UCPE</title>
-    <link rel="stylesheet" href="/styles.css?v=ov-20261229-a" />
+    <link rel="stylesheet" href="/styles.css?v=ov-20261229-c" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />
@@ -96,7 +96,7 @@
 
           <section class="frame board" id="board" hidden aria-label="Tổng quan: mỗi coin sáu khung giờ">
             <div class="state">
-              <p><span id="boardSaid" role="status" aria-live="polite"></span><span id="savesSaid"></span><b id="tapSaid" hidden></b></p>
+              <p><span id="boardSaid" role="status" aria-live="polite"></span><span class="from" id="fromSaid" hidden></span><span id="savesSaid"></span><b id="tapSaid" hidden></b></p>
               <div class="acts">
                 <button class="quiet" id="change" type="button" aria-controls="slot" aria-expanded="false">Chọn coin</button>
                 <button class="quiet" id="again" type="button" disabled aria-label="Phân tích lại"><i aria-hidden="true">&#xE00B;</i><span id="againSaid">Phân tích lại</span></button>
@@ -108,6 +108,7 @@
                 <h2 id="strip"></h2>
                 <p id="stripSaid"></p>
                 <button class="why" id="why" type="button" hidden>Vì sao?</button>
+                <p class="aged" id="aged" hidden><span id="agedSaid" role="status" aria-live="polite"></span> <button class="why" id="againHere" type="button">Phân tích lại</button></p>
               </section>
               <div class="cols" id="cols" hidden>
                 <p id="colsSaid"></p>
@@ -189,6 +190,6 @@
       <p id="whyUse"></p>
       <form id="whyForm" method="dialog"><button class="go" type="submit">Đã hiểu</button></form>
     </dialog>
-    <script src="/app.js?v=ov-20261229-a" type="module"></script>
+    <script src="/app.js?v=ov-20261229-c" type="module"></script>
   </body>
 </html>

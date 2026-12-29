@@ -61,6 +61,8 @@ NOT_A_MARKET_CALL = (
     "The gates' disposition, not a market call: a gate outcome is not a forecast to act on."
 )
 HEADLINE, SENTENCE = STATE_COPY["NO_ACCEPTED_CLAIM"]
+UNCLAIMED = "Chưa có dự báo nào được công nhận"
+LABEL = "Gate disposition (not a market call)"
 RISK_SENTENCE = (
     "No forecast-quality claim has been accepted for this model and timeframe. The percentages "
     "are uncalibrated reference context: not a forecast and not a market signal."
@@ -79,7 +81,8 @@ SURFACES = ("board", "detail", "history")
 TECHNICAL_FOLD = "Thông tin khác (kỹ thuật)"
 OLD_CHANCES = "Con số lên/xuống cũ: không tốt hơn tung đồng xu"
 NOT_WITH_A_RECORD = (
-    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại để xem."
+    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại sẽ cho kết quả "
+    "mới, không khôi phục số cũ."
 )
 # The titles of a detail's three open parts, on a timeframe that has no loss line of its own.
 PARTS = ("Kết quả kiểm tra", "24 giờ tới", "Thanh khoản, chi phí, dữ liệu")
@@ -280,7 +283,9 @@ def test_a_detail_opens_on_the_result_with_its_reasons_and_their_framing(
         assert opens == [trade["headline"], *trade["reason_lines"], *line, trade["framing"]], name
         assert view[1:5] == [HEADLINE, sentence, summary, framing], name
     else:
-        assert opens == [HEADLINE, sentence, *gates, *line, summary, framing], name
+        # The gates' own word, never without its label (OV-FE-5, point B).
+        word = [LABEL, "NO_TRADE"] if cases[name]["gate_result"]["action"] == "NO_TRADE" else []
+        assert opens == [HEADLINE, sentence, *word, *gates, *line, summary, framing], name
         assert not {HEADLINE, sentence, summary, framing, *gates} & set(view), name
     check = texts.index("Hard gates")
     assert texts[check - 1 : check + 3] == ["BLOCK", "Hard gates", "#4", summary]
@@ -295,7 +300,9 @@ def test_the_board_says_a_warning_only_where_a_risk_gate_reports_one(
     warned = re.search(r"; có cảnh báo|không đạt", said) is not None
     assert warned is (name in WITH_A_RISK_GATE), name
     trade = (cases[name].get("first_screen") or {}).get("no_trade")
-    result = trade["headline"] if trade else "Chưa có dự báo nào được công nhận"
+    word = "Kết quả của bước kiểm tra (không phải nhận định về thị trường): NO_TRADE"
+    traded = cases[name]["frontend_display"]["disposition"] == "NO_TRADE"
+    result = trade["headline"] if trade else word if traded else UNCLAIMED
     assert f"BTC, 1 giờ: {result}; " in said, "the result, in the backend's words"
 
 
@@ -350,7 +357,7 @@ def test_a_gate_fired_by_missing_data_is_a_data_gate_on_every_surface(
     for text in texts:
         assert "A risk gate is active" not in text, f"{surface}: {text}"
         assert "finding about market conditions" not in text, f"{surface}: {text}"
-    assert "Chưa đo được thanh khoản ở khung 1 giờ" in screens[scenario]["board"]
+    assert "Chưa đo được thanh khoản ở khung 1 giờ." in screens[scenario]["board"]
     # The measured counterpart is a risk gate, on the same block.
     wide = cases["wide_spread_and_evidence"]
     assert "LIQUIDITY_NOT_VIABLE" in wide["gate_result"]["hard_blocks"]

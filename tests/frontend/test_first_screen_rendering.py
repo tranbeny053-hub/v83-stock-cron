@@ -21,7 +21,7 @@ from tests.api.test_lean_reference_wiring import _analyze, _setup
 
 MARKUP = "<em>literal</em> & <img src=x onerror=alert(1)>"
 CHANCES = ["In band (inside the decision band)", "Up (above the band)", "Down (below the band)"]
-NO_FIGURE = "Lần phân tích này không có con số đó."
+NO_FIGURE = "Lần phân tích này không có số cho 24 giờ tới."
 
 
 def _drawn(samples: list[tuple[str, dict]]) -> list[dict[str, Any]]:
@@ -105,8 +105,9 @@ MALFORMED: dict[str, Callable[[dict], Any]] = {
 
 
 def test_a_first_screen_that_cannot_be_read_hides_nothing_a_person_must_know(loss: dict) -> None:
-    """The view's own words, every gate and its framing take its place; the loss line stays; and a
-    NO_TRADE the backend sent is said all the same."""
+    """The view's own words, every gate and its framing take its place; the loss line stays; and the
+    backend's NO_TRADE is said all the same: in its own head or, without one, as the gates' word
+    under its label."""
 
     without = _changed(loss, lambda p: p.pop("first_screen"))
     changed = [
@@ -117,10 +118,12 @@ def test_a_first_screen_that_cannot_be_read_hides_nothing_a_person_must_know(los
     view = loss["decision_view"]
     said = [view["headline"], view["detail"]]
     assert legacy["open"][:3] == ["Kết quả kiểm tra", *said]
-    assert not any("NO_TRADE" in text for text in legacy["open"]), "none was sent"
+    row = ["Gate disposition (not a market call)", "NO_TRADE"]
+    assert legacy["open"][3:5] == row and legacy["open"].count("NO_TRADE") == 1
+    rest = legacy["open"][1:3] + legacy["open"][5:]
     trade = loss["first_screen"]["no_trade"]["headline"]
     for name, one in zip(MALFORMED, drawn, strict=True):
-        assert one["open"] == ["Kết quả kiểm tra", trade, *legacy["open"][1:]], name
+        assert one["open"] == ["Kết quả kiểm tra", trade, *rest], name
         assert any(trade in text for text in one["board"]), name
         assert one["folds"] == legacy["folds"], name
     display = loss["risk_line"]["display"]

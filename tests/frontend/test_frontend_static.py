@@ -66,10 +66,10 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
     # Keep both browser-facing asset tokens aligned for each frontend release.
-    assert 'href="/styles.css?v=ov-20261229-a"' in html
-    assert 'src="/app.js?v=ov-20261229-a"' in html
+    assert 'href="/styles.css?v=ov-20261229-c"' in html
+    assert 'src="/app.js?v=ov-20261229-c"' in html
     # And the font the stylesheet asks for: its token is the page's.
-    assert "/assets/ucpe-arcade.woff?v=ov-20261229-a" in read_frontend("styles.css")
+    assert "/assets/ucpe-arcade.woff?v=ov-20261229-c" in read_frontend("styles.css")
     assert 'const UCPE_FRONTEND_BUILD = "ops-ka1-build-fingerprint";' in js
     # The token moves with the view's version (review finding 3). A browser that kept the script
     # served under the token before would draw a decision_view.v1 screen over a v2 payload: the
@@ -93,7 +93,7 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
         assert before not in html
     assert "gate-alert-neutral" in js and ".gate-alert-neutral" in read_frontend("styles.css")
     tokens = set(re.findall(r"\?v=([\w.-]+)", html))
-    assert tokens == {"ov-20261229-a"}, "one token, on the script and the stylesheet alike"
+    assert tokens == {"ov-20261229-c"}, "one token, on the script and the stylesheet alike"
 
 
 def test_recent_analysis_uses_operator_list_and_existing_detail_path() -> None:
@@ -831,7 +831,13 @@ def test_no_rule_hides_what_guards_the_reader() -> None:
             assert float(re.sub(r"[a-z]+$", "", value.get("font-size", "12px"))) >= 12, selector
     figures = [rule for rule in rules if re.search(r"\.(loss|figure)(?![\w-])", rule[0])]
     assert figures
+    # An old figure is paler, all of them alike, and as large as it was.
+    old = {".band.old .loss", ".loss-part.old .figure"}
+    assert old <= {selector for selector, _ in figures}
     for selector, declared in figures:
+        if selector in old:
+            assert declared == {"color": "#a393ad"}, selector
+            continue
         for name in ("color", "-webkit-text-fill-color", "background-clip", "opacity", "filter"):
             assert name not in declared, (selector, name)
 

@@ -610,6 +610,12 @@ def test_each_analysis_is_what_the_real_detail_panel_renders(
         assert block[at + 1] in RECEIPT_TEXT.values() and "Lưu kết quả" in panel, letter
         del block[at : at + 2]
         first = block.index("Asset · venue")
+        # A NO_TRADE stands in the open part too, under its label; on the card it is the row below.
+        word = ["Gate disposition (not a market call)", "NO_TRADE"]
+        if "NO_TRADE" in opens:
+            at = opens.index("NO_TRADE")
+            assert opens[at - 1 : at + 1] == word and word[0] in block, letter
+            del opens[at - 1 : at + 1]
         assert sorted(opens[1:]) == sorted(block[1:first]), f"{letter}: what a detail opens on"
         assert [block[0], *block[first:]] == view, letter
         # Every line of the analysis is on the committed card, in this order.

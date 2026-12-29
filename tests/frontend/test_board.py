@@ -29,6 +29,11 @@ from tests.api.test_lean_reference_wiring import _analyze, _setup
 NAMES = ["15 phút", "1 giờ", "4 giờ", "1 ngày", "1 tuần", "1 tháng"]
 HEAD = "Chỉ đo rủi ro"
 REASON = "app không báo mua hay bán, vì chưa có bằng chứng app đoán đúng hướng giá."
+FOR_ALL = REASON.replace(", vì", " với bất kỳ coin nào, vì")
+NOT_ALL = "app không báo mua hay bán. {} khung giờ trong đó" + REASON[REASON.index(" vì") :]
+# With an accepted claim, a permission or something unknown on the board it is no measure of risk
+# alone (HANDOVER_4, rule 4; the review's point C).
+MIXED = "Kết quả chung"
 NO_TRADE = "NO_TRADE: app không báo mua hay bán"
 NOTE = "Khoảng 20 ngày có 1 ngày như vậy. App chưa kiểm chứng."
 TAP = "Bấm khung giờ để xem kỹ"
@@ -126,12 +131,16 @@ STATES = {
     # What a cell says under its timeframe, what the coin's own line says, and the label's result.
     "plain": ("chưa thấy", "", NO_TRADE),
     "tail": ("", "", NO_TRADE),
-    "wide": ("chưa thấy", "Thanh khoản không đạt ở khung 1 giờ", NO_TRADE),
-    "unusable": ("chưa thấy", "Chưa đo được thanh khoản ở khung 1 giờ", NO_TRADE),
+    "wide": (
+        "chưa thấy",
+        "Có thể khó mua bán sát giá ở khung 1 giờ (thanh khoản không đạt).",
+        NO_TRADE,
+    ),
+    "unusable": ("chưa thấy", "Chưa đo được thanh khoản ở khung 1 giờ.", NO_TRADE),
     "kill": (
-        "dừng khẩn cấp",
-        "Dừng khẩn cấp ở khung 1 giờ",
-        "Chưa có dự báo nào được công nhận; dừng khẩn cấp",
+        "chưa có kết quả",
+        "Không phải tin về coin: app đang dừng khẩn cấp ở khung 1 giờ.",
+        "Chưa có dự báo nào được công nhận; app đang dừng khẩn cấp",
     ),
     "claim": ("xem chi tiết", "", "Chất lượng dự báo đã được công nhận"),
     "short": ("thiếu dữ liệu", "", "thiếu dữ liệu"),
@@ -240,18 +249,18 @@ def test_what_the_page_does_not_know_is_led_to_the_detail_and_never_judged(paylo
     )
     cells, line, strip, unknown, two = result
     assert cells == [
-        *("xem chi tiết", "xem chi tiết", "sàn trục trặc", "chưa đo được", "chế độ bảo vệ"),
+        *("xem chi tiết", "xem chi tiết", "sàn trục trặc", "chưa đo được", "chưa có kết quả"),
         "chưa thấy",
     ]
     assert unknown.startswith("AA, 15 phút: A new headline; chưa đo được biến động")
     assert "sàn trục trặc; thiếu dữ liệu; chưa đo được biến động" in two, "both, in their order"
     # Two at once: the first in the cell, the other in the coin's own line.
     assert line == (
-        "Thiếu dữ liệu ở khung 4 giờ · Sàn trục trặc ở khung 4 giờ · Chế độ bảo vệ ở khung 1 tuần"
-        " · Xem chi tiết ở khung 1 giờ"
+        "Thiếu dữ liệu ở khung 4 giờ. Sàn trục trặc ở khung 4 giờ. Không phải tin về coin: app "
+        "đang ở chế độ bảo vệ ở khung 1 tuần. Xem chi tiết ở khung 1 giờ."
     )
     assert strip == [
-        HEAD,
+        MIXED,
         f"NO_TRADE ở 2 trong 6 khung giờ: {REASON} 1 khung giờ có sàn trục trặc. 1 khung giờ ở chế "
         "độ bảo vệ. 2 khung giờ cần xem chi tiết.",
     ]
@@ -316,7 +325,7 @@ def test_no_figure_stands_without_its_label_and_a_missing_one_is_said(payloads: 
         [f"{lead} {display['figure']}", NOTE],
         # The backend's own sentence, and then no label: there is no figure it could belong to.
         [none, payloads["pegged"]["risk_line"]["display"]["line"]],
-        [none, "Lần phân tích này không có con số đó."],
+        [none, "Lần phân tích này không có số cho 24 giờ tới."],
         [none, "Chưa có số: khung 4 giờ chưa phân tích được."],
         [none, "Chưa có số: khung 4 giờ thiếu dữ liệu."],
     ]
@@ -372,22 +381,64 @@ VERDICTS = {
         f"NO_TRADE: {REASON} 1 khung giờ chưa phân tích được.",
         True,
     ),
+    # With a state of the app or of an exchange: the answer for every coin first, and then what has
+    # no result. "10 trong 12 … NO_TRADE" was read as if the other two could be traded.
     "one system block": (
         {"AA": {"1H": "kill", "1W": "short"}},
         HEAD,
-        f"NO_TRADE ở 10 trong 12 khung giờ: {REASON} 1 khung giờ thiếu dữ liệu. 1 khung giờ đang "
-        "dừng khẩn cấp.",
+        f"NO_TRADE: {FOR_ALL} 2 khung giờ chưa có kết quả: 1 thiếu dữ liệu, 1 do app đang dừng "
+        "khẩn cấp.",
+        True,
+    ),
+    "the council's example": (
+        {"AA": _all("kill"), "BB": {"1D": "failed", "1W": "short", "1M": "short"}},
+        HEAD,
+        f"NO_TRADE: {FOR_ALL} 9 khung giờ chưa có kết quả: 2 thiếu dữ liệu, 6 do app đang dừng "
+        "khẩn cấp, 1 chưa phân tích được.",
+        True,
+    ),
+    "every reason there is": (
+        {"AA": {"1H": "degraded", "4H": "shelter", "1D": "kill", "1W": "short", "1M": "failed"}},
+        HEAD,
+        f"NO_TRADE: {FOR_ALL} 5 khung giờ chưa có kết quả: 1 thiếu dữ liệu, 1 do sàn trục trặc, 1 "
+        "do app đang dừng khẩn cấp, 1 do app đang ở chế độ bảo vệ, 1 chưa phân tích được.",
+        True,
+    ),
+    "the whole app stopped": (
+        {"AA": _all("kill"), "BB": _all("kill")},
+        "Không có kết quả nào",
+        "Cả 12 khung giờ chưa có kết quả: 12 do app đang dừng khẩn cấp.",
+        False,
+    ),
+    # "Với bất kỳ coin nào" would be untrue beside an accepted claim or something unknown.
+    "a stop beside an accepted claim": (
+        {"AA": {"1H": "kill", "4H": "claim"}},
+        MIXED,
+        f"NO_TRADE ở 10 trong 12 khung giờ: {REASON} 1 khung giờ đang dừng khẩn cấp. 1 khung giờ "
+        "cần xem chi tiết.",
+        True,
+    ),
+    "a stop beside another reason": (
+        {"AA": {"1H": "kill", "4H": "unproven"}},
+        HEAD,
+        f"NO_TRADE ở 11 trong 12 khung giờ: {NOT_ALL.format(10)} 1 khung giờ đang dừng khẩn cấp.",
         True,
     ),
     "another reason in one": (
         {"AA": {"1H": "unproven"}},
         HEAD,
-        f"NO_TRADE ở cả 12 khung giờ; 11 khung giờ trong đó: {REASON}",
+        f"NO_TRADE ở cả 12 khung giờ: {NOT_ALL.format(11)}",
         True,
+    ),
+    "another reason in all": (
+        {"AA": _all("unproven"), "BB": _all("unproven")},
+        HEAD,
+        "NO_TRADE ở cả 12 khung giờ: app không báo mua hay bán.",
+        False,
     ),
     "an accepted claim": (
         {"AA": {"1H": "claim"}},
-        HEAD,
+        MIXED,
         f"NO_TRADE ở 11 trong 12 khung giờ: {REASON} 1 khung giờ cần xem chi tiết.",
         True,
     ),
@@ -412,6 +463,17 @@ VERDICTS = {
 }
 
 
+def _blocked(payloads: dict, block: str) -> dict:
+    """The analysis under the emergency stop, with another system block in its place."""
+
+    def change(payload: dict) -> None:
+        for one in payload["decision_view"]["gates"]["blocks"]:
+            if one["block"] == "KILL_SWITCH":
+                one["block"] = block
+
+    return _changed(payloads["kill"], change)
+
+
 def test_the_verdict_is_counted_from_the_answers(payloads: dict) -> None:
     unproven = _changed(
         payloads["tail"],
@@ -427,11 +489,101 @@ def test_the_verdict_is_counted_from_the_answers(payloads: dict) -> None:
   }
   return out;
 """,
-        {**payloads, "unproven": unproven},
+        {
+            **payloads,
+            "unproven": unproven,
+            "degraded": _blocked(payloads, "PROVIDER_DEGRADED"),
+            "shelter": _blocked(payloads, "SHELTER_MODE_BLOCK"),
+        },
         plans=[plan for plan, *_ in VERDICTS.values()],
     )
     for (name, (_, head, said, why)), got in zip(VERDICTS.items(), result, strict=True):
         assert got == [head, said, why], name
+
+
+GATE_LABEL = "Kết quả của bước kiểm tra (không phải nhận định về thị trường)"
+
+
+def test_without_a_first_screen_the_backends_no_trade_stays_in_sight(payloads: dict) -> None:
+    """The first screen is optional, and its builder may fail. The gates' own disposition is then
+    read (frontend_display.disposition, by the rule of first_screen.py), and the word stands
+    nowhere without its label (the review's point B)."""
+
+    def without(name: str, change: Any = None) -> dict:
+        payload = copy.deepcopy(payloads[name])
+        payload.pop("first_screen", None)
+        if change:
+            change(payload)
+        return payload
+
+    def passed(payload: dict) -> None:
+        payload["decision_view"]["gates"]["blocked"] = False
+
+    def other_action(payload: dict) -> None:
+        payload["frontend_display"]["disposition"] = "WATCH"
+
+    plan = {
+        **{"15m": without("plain"), "1H": without("tail"), "4H": without("claim")},
+        **{"1D": without("kill"), "1W": without("plain", passed)},
+        "1M": without("plain", other_action),
+    }
+    result = _board(
+        """
+  await analyse("AA BB", { AA: plan, BB: { all: plan["15m"] } });
+  const cells = singleTimeframes.map((frame) => cellText("AA", frame));
+  const labels = singleTimeframes.map((frame) => cell("AA", frame).getAttribute("aria-label"));
+  const opened = {};
+  for (const frame of singleTimeframes) {
+    await fire(cell("AA", frame), "click");
+    opened[frame] = visibleTexts(details()[0].querySelector(".parts").children[0]);
+  }
+  const mixed = strip();
+  await advance(200000);
+  await analyse("BB", { BB: { all: plan["15m"] } });
+  return { cells, labels, opened, mixed, all: strip(), why: !$("#why").hidden };
+""",
+        payloads,
+        plan=plan,
+    )
+    word = f"{GATE_LABEL}: NO_TRADE; "
+    assert result["cells"][0] == "chưa thấy" and result["cells"][1] == ""
+    assert result["cells"][2:] == [
+        *("xem chi tiết", "chưa có kết quả", "xem chi tiết", "xem chi tiết"),
+    ], "only what the backend's own action says"
+    for at, label in enumerate(result["labels"]):
+        assert (word in label) is (at < 2) and label.count("NO_TRADE") == (at < 2), label
+    # In the detail it stands under the view's own words, and over the reasons. An accepted claim is
+    # no NO_TRADE on the board, and the gates' word is not kept from the reader all the same.
+    for frame, shown in {"15m": True, "1H": True, "4H": True, "1D": False, "1W": True}.items():
+        texts, view = result["opened"][frame], plan[frame]["decision_view"]
+        opens = ["Kết quả kiểm tra", view["headline"], view["detail"]]
+        row = ["Gate disposition (not a market call)", "NO_TRADE"] if shown else []
+        assert texts[: 3 + len(row)] == [*opens, *row], frame
+        assert texts.count("NO_TRADE") == len(row) // 2, frame
+    assert result["mixed"][0] == MIXED
+    assert result["mixed"][1].startswith(f"NO_TRADE ở 8 trong 12 khung giờ: {REASON}")
+    assert result["all"] == [HEAD, f"NO_TRADE: {REASON}"] and result["why"] is True
+
+
+def test_a_small_percentage_is_never_shown_as_nothing(payloads: dict) -> None:
+    def small(payload: dict) -> None:
+        payload["liquidity_state"].update(spread_frac=0.0000011)
+        payload["decision_view"]["cost"]["round_trip_cost_frac"] = 0.00004
+
+    found = _opened(_changed(payloads["loss"], small))
+    assert found["parts"][DATA][1:6:2][0] == "chưa tới 0,01%"
+    assert found["parts"][DATA][5] == "chưa tới 0,01%"
+    shown = run_page("""
+  return [[0.00005, 0.0000499, 0, 0.1234, null, NaN].map(percentOf),
+    [0.00005, 0.0000499, 0, 0.1234, null].map(formatFractionPct),
+    [0.0005, 0.0004999, 0, 0.1234, null].map(formatCalibrationPercent)];
+""")
+    unmeasured = "chưa đo được"
+    assert shown == [
+        ["0,01%", "chưa tới 0,01%", "0,00%", "12,34%", unmeasured, unmeasured],
+        ["0.01%", "chưa tới 0.01%", "0.00%", "12.34%", "n/a"],
+        ["0.1%", "chưa tới 0.1%", "0.0%", "12.3%", "—"],
+    ]
 
 
 def test_nothing_is_judged_before_the_run_is_over(payloads: dict) -> None:
@@ -477,7 +629,7 @@ SAVES = {
         {"1H": "FAILED", "4H": "ODD"},
         [
             ["đã lưu 4/6", "poor"],
-            ["2 khung giờ chưa xác nhận lưu xong, có thể mất khỏi Lịch sử", "poor"],
+            ["2 khung giờ chưa xác nhận lưu xong, có thể không còn trong Lịch sử", "poor"],
         ],
     ),
     "no storage": (
@@ -541,16 +693,14 @@ def test_what_is_only_held_by_design_is_said_with_its_coin_and_is_no_alarm(paylo
 """,
         payloads,
     )
-    assert result[:2] == [
-        [["2 khung giờ của BB chỉ giữ tạm", ""]],
-        " · 2 khung giờ của BB chỉ giữ tạm",
-    ]
+    only = "Lịch sử chỉ lưu tạm kết quả của"
+    assert result[:2] == [[[f"{only} 2 khung giờ BB", ""]], f" · {only} 2 khung giờ BB"]
     assert result[2] == [
         ["đã lưu 14/15", "poor"],
-        ["1 khung giờ chưa xác nhận lưu xong, có thể mất khỏi Lịch sử", "poor"],
-        ["2 khung giờ của BB, 1 khung giờ của CC chỉ giữ tạm", ""],
+        ["1 khung giờ chưa xác nhận lưu xong, có thể không còn trong Lịch sử", "poor"],
+        [f"{only} 2 khung giờ BB, 1 khung giờ CC", ""],
     ]
-    assert result[3] == [["6 khung giờ của BB chỉ giữ tạm", ""]]
+    assert result[3] == [[f"{only} 6 khung giờ BB", ""]]
 
 
 def test_the_storage_badge_shows_what_the_latest_answer_said(payloads: dict) -> None:
@@ -666,7 +816,7 @@ def test_no_trade_stands_once_on_the_board_and_not_beside_a_coin(payloads: dict)
     )
     assert result[:2] == [
         ["chưa thấy", "", "chưa thấy", "chưa thấy", "thiếu dữ liệu", "lỗi, thử lại"],
-        "Thanh khoản không đạt ở khung 1 ngày",
+        "Có thể khó mua bán sát giá ở khung 1 ngày (thanh khoản không đạt).",
     ]
     assert result[2:5] == [[], 1, True]
     assert "NO_TRADE" in result[5] and "NO_TRADE" in result[6]
@@ -675,7 +825,9 @@ def test_no_trade_stands_once_on_the_board_and_not_beside_a_coin(payloads: dict)
 # ---- how far beyond the level: the red blocks, the sentence about the falls, the example in money
 
 
-def _display(payload: dict, blocks: Any, falls: Any = None, example: Any = None) -> dict:
+def _display(
+    payload: dict, blocks: Any, falls: Any = None, example: Any = None, **more: Any
+) -> dict:
     """The backend's display field for the board (detail/board_display.py), as app.js reads it."""
 
     def add(changed: dict) -> None:
@@ -683,9 +835,14 @@ def _display(payload: dict, blocks: Any, falls: Any = None, example: Any = None)
             "schema": "board-display.v1",
             "falls": {"blocks": blocks, "line": falls},
             "example": {"line": example},
+            **more,
         }
 
     return _changed(payload, add)
+
+
+def _unmeasured(payload: dict) -> None:
+    payload["tail_risk_state"]["status"] = "DEGRADED"
 
 
 def test_a_cell_shows_the_backends_number_of_blocks_and_only_where_its_gate_warns(
@@ -700,7 +857,11 @@ def test_a_cell_shows_the_backends_number_of_blocks_and_only_where_its_gate_warn
     cases = {
         # name: the payload, blocks drawn, bolts drawn
         **{f"{count}": (_display(tail, count), count, 0) for count in range(1, 6)},
+        # Red comes from the server's own warning and from nothing else, whatever `blocks` says.
         "no warning": (_display(plain, 3), 0, 0),
+        "no warning, five blocks": (_display(plain, 5), 0, 0),
+        "no warning under the emergency stop": (_display(payloads["kill"], 4), 0, 0),
+        "nothing measured": (_display(_changed(plain, _unmeasured), 2), 0, 0),
         "a warning without a block": (_display(tail, 0), 0, 1),
         "no field": (tail, 0, 1),
         "another version": (other, 0, 1),
@@ -793,8 +954,8 @@ def test_the_legend_explains_a_bolt_while_there_is_one(payloads: dict) -> None:
     with_one = [words["intro"], [words["legendBlocks"], beside, *ends], 1, 1]
     assert shown == [without, without, with_one, with_one, without]
     assert words["intro"] == (
-        "Nhiều vạch đỏ là vượt ngưỡng xa hơn, không phải nhiều lần hơn. Số nhỏ, ít vạch vẫn chưa "
-        "chắc an toàn."
+        "Một ngày có thể mất hơn số % này, nhiều ngày có thể mất hơn nữa. Vạch đỏ là độ mạnh, "
+        "không phải số lần."
     )
     # The full label, in both languages, once under the board.
     assert " ".join(shown[0][1]).count("Not validated by UCPE (UCPE chưa kiểm chứng).") == 1
@@ -918,6 +1079,28 @@ def test_the_six_buttons_come_only_when_the_coins_own_cells_are_out_of_sight(
     assert result[8] is True and result[9:] == [1, 1, True, 0, 0]
 
 
+def test_the_six_buttons_hang_under_the_line_of_age_when_it_comes(payloads: dict) -> None:
+    """That line makes the part that stays in sight higher: the cells are then hidden sooner."""
+
+    dated = _dated(payloads["loss"])
+    result = _board(
+        """
+  $("#pin").offsetHeight = 100;
+  await analyse("AA", { AA: { "4H": dated } });
+  await fire(cell("AA", "4H"), "click");
+  const margins = () => watching().map((one) => one.how.rootMargin);
+  const out = [margins()];
+  $("#pin").offsetHeight = 150;
+  await advance(Date.parse(dated.board_display.age.old_from_utc) - Date.now());
+  return [...out, margins()];
+""",
+        payloads,
+        dated=dated,
+        before=_SIGHT,
+    )
+    assert result == [["-165px 0px 0px"], ["-215px 0px 0px"]]
+
+
 def test_a_detail_opens_in_its_band_from_what_the_page_holds(payloads: dict) -> None:
     result = _board(
         """
@@ -997,6 +1180,7 @@ def test_the_open_parts_are_the_backends_own_sentences_in_its_order(payloads: di
     ]
     assert found["parts"][risk["title"]] == [
         *(f"Hơn {risk['figure']}", risk["line"], payload["board_display"]["example"]["line"]),
+        payload["board_display"]["loss_note"],
         *(risk["caveat_line"], risk["honesty_line"], risk["validation_line"]),
     ]
     data = found["parts"][DATA]
@@ -1090,7 +1274,7 @@ def test_a_served_reference_keeps_its_own_display_in_sight(payloads: dict) -> No
     # it, where it squeezes no label.
     data = found["parts"][DATA]
     at = data.index("Lưu kết quả")
-    assert data[at + 1 : at + 3] == ["Chỉ giữ tạm", display["history_line"]]
+    assert data[at + 1 : at + 3] == ["Chỉ lưu tạm", display["history_line"]]
 
 
 def test_nothing_is_said_twice_in_what_is_open(payloads: dict) -> None:
@@ -1186,6 +1370,8 @@ def test_the_loss_figure_is_on_four_hours_only_and_the_others_lead_there(payload
 
 
 OVER = "Số này đã hết hạn lúc {}. Phân tích lại để xem số mới."
+AGED = "Các số này tính từ {}, nay đã cũ. Đừng dùng cho lúc này."
+NOTE_OF_ONE_DAY = "Số này chỉ nói về một ngày."
 
 
 def _moment(utc: str) -> str:
@@ -1195,92 +1381,378 @@ def _moment(utc: str) -> str:
     return f"{local:%H:%M} ngày {local.day}/{local.month}"
 
 
-def test_an_estimate_that_has_run_out_is_shown_nowhere(payloads: dict) -> None:
-    """A board left open over night: the figure was of the 24 hours that are over. The backend says
-    when (decision_view.time.horizon_end_utc of the 4-hour analysis)."""
+def _hour(utc: str) -> str:
+    return _moment(utc).split(" ")[0]
 
-    end = payloads["loss"]["decision_view"]["time"]["horizon_end_utc"]
-    figure = payloads["loss"]["risk_line"]["display"]["figure"]
+
+def _dated(payload: dict, **moved: Any) -> dict:
+    """The loss analysis with the times of its figure, as the backend sends them
+    (board_display.age): the close it counts from, three minutes after the next one, and 24 hours
+    after it."""
+
+    start = datetime.fromisoformat(payload["decision_view"]["time"]["reference_close_utc"])
+    start += timedelta(**moved)
+    late = {"old_from_utc": timedelta(hours=4, minutes=3), "over_from_utc": timedelta(hours=24)}
+    age = {
+        "from_utc": start.isoformat().replace("+00:00", "Z"),
+        **{name: (start + by).isoformat().replace("+00:00", "Z") for name, by in late.items()},
+    }
+    return _display(payload, 0, FALLS, EXAMPLE, age=age, loss_note=NOTE_OF_ONE_DAY)
+
+
+# What is shown of a figure: the coin's sentence and what stands under it, the look of its band, the
+# line in the part that stays in sight, and the loss part of the open detail.
+_AGES = r"""
+  const moment = (name) => Date.parse(dated.board_display.age[name]);
+  const figureOf = (coin) => [".loss", ".note"].map((part) =>
+    line(band(coin).querySelector(part)));
+  const aged = () => (hidden("#aged") ? "" : shownText("#agedSaid"));
+  const part = () => details()[0].querySelector(".loss-part");
+  const see = () => ({ coin: figureOf("AA"), pale: band("AA").classList.contains("old"),
+    aged: aged(), detail: visibleTexts(part()), quiet: part().classList.contains("old") });
+  const coming = () => visibleTexts($("#board")).some((text) => text.includes("24 giờ tới"));
+  const whole = () => visibleTexts($("#board")).join(" ");
+  const back = async (kind, hide = false) => {
+    document.hidden = hide;
+    (kind === "pageshow" ? windowListeners : documentListeners)
+      .filter(([type]) => type === kind).forEach(([, listener]) => listener({ type: kind }));
+    await settle();
+  };
+"""
+
+
+def _ages(payload: dict) -> dict:
+    """The three looks of one figure, in full."""
+
+    age, risk = payload["board_display"]["age"], payload["risk_line"]["display"]
+    figure, hour = risk["figure"], _hour(age["from_utc"])
+    rest = [
+        *(f"Hơn {figure}", risk["line"], EXAMPLE, NOTE_OF_ONE_DAY),
+        *(risk["caveat_line"], risk["honesty_line"], risk["validation_line"]),
+    ]
+    over, title = OVER.format(_moment(age["over_from_utc"])), f"Số cũ, 24 giờ từ {hour}"
+    aged = AGED.format(_moment(age["from_utc"]))
+    return {
+        "fresh": {
+            "coin": [f"24 giờ tới có thể mất hơn {figure}", NOTE],
+            **{"pale": False, "aged": "", "detail": [risk["title"], *rest], "quiet": False},
+        },
+        # The figure stays, with its label, and says from when it is; nothing says "24 giờ tới".
+        "old": {
+            "coin": [f"{title}: hơn {figure}", NOTE],
+            **{"pale": True, "aged": aged, "detail": [title, *rest], "quiet": True},
+        },
+        # The figure is gone, and its example in đồng with it.
+        "over": {
+            "coin": ["", over],
+            **{"pale": False, "aged": aged, "detail": [title, over], "quiet": False},
+        },
+    }
+
+
+def test_a_figure_grows_old_and_runs_out_by_one_timer(payloads: dict) -> None:
+    dated = _dated(payloads["loss"])
     result = _board(
-        """
-  const left = () => Date.parse(end) - Date.now();
-  await analyse("AA BB CC", { AA: { "4H": "loss" }, BB: { "4H": "pegged" } });
+        _AGES
+        + """
+  await analyse("AA BB", { AA: { "4H": dated }, BB: { "4H": dated } });
   await advance(200000);
   await fire(cell("AA", "4H"), "click");
-  const see = () => [...[".loss", ".note"].map((part) => line(band("AA").querySelector(part))),
-    visibleTexts(details()[0].querySelector(".loss-part"))];
-  const others = () => ["BB", "CC"].map((coin) => line(band(coin).querySelector(".note")));
-  const out = { others: others(), state: state(), strip: strip(), cell: cellText("AA", "4H"),
-    timers: timers.map((one) => one.at - Date.parse(end)) };
-  await advance(left() - 1);
-  out.before = see();
-  await advance(1);
-  out.after = see();
-  out.page = visibleTexts($("#board")).some((text) => text.includes(figure));
-  out.kept = [others(), state(), strip(), cellText("AA", "4H")];
-  out.none = timers.length;
+  const rest = () => [strip(), cellText("AA", "4H"), shownText("#boardSaid")];
+  const out = { fresh: see(), coming: [coming()], next: [timers.map((one) => one.at)],
+    rest: [rest()] };
+  for (const name of ["old_from_utc", "over_from_utc"]) {
+    await advance(moment(name) - Date.now() - 1);
+    out[`${name} before`] = see();
+    await advance(1);
+    out[name] = see();
+    out.coming.push(coming());
+    out.next.push(timers.map((one) => one.at));
+    out.rest.push(rest());
+  }
+  out.money = [EXAMPLE, figure].map((text) => whole().includes(text));
+  // In the other timeframes: led there while there is a figure, and told once it is over.
   await fire(cell("AA", "1H"), "click");
-  out.elsewhere = see()[2];
-  // Analysed again, the new figure stands there.
-  const later = structuredClone(all.loss);
-  later.decision_view.time.horizon_end_utc = new Date(Date.now() + 3600000).toISOString();
-  await analyse("AA", { AA: { "4H": later } });
-  out.again = band("AA").querySelector(".loss b").textContent;
-  return out;
+  out.elsewhere = visibleTexts(part());
+  return [out, moment("old_from_utc"), moment("over_from_utc")];
 """,
         payloads,
-        end=end,
-        figure=figure,
+        dated=dated,
+        EXAMPLE=EXAMPLE,
+        figure=dated["risk_line"]["display"]["figure"],
     )
-    over = OVER.format(_moment(end))
-    assert result["before"][0].endswith(figure) and f"Hơn {figure}" in result["before"][2]
-    title = "24 giờ tới"
-    assert result["after"] == ["", over, [title, over]], "no figure, and no coming 24 hours"
-    assert result["page"] is False
-    assert result["kept"] == [result[key] for key in ("others", "state", "strip", "cell")]
-    assert result["timers"] == [0], "one timer, for the moment of the next end: no poll"
-    assert result["none"] == 0
-    assert result["elsewhere"] == [title, over]
-    assert result["again"] == figure
+    out, old, over = result
+    looks = _ages(dated)
+    assert out["fresh"] == out["old_from_utc before"] == looks["fresh"]
+    assert out["old_from_utc"] == out["over_from_utc before"] == looks["old"]
+    assert out["over_from_utc"] == looks["over"]
+    assert out["coming"] == [True, False, False], "of no old figure is said that it is to come"
+    assert out["next"] == [[old], [over], []], "one timer, for the next change: no poll"
+    assert out["rest"][0] == out["rest"][1] == out["rest"][2], "the rest carries its time and stays"
+    assert out["money"] == [False, False]
+    assert out["elsewhere"] == looks["over"]["detail"]
 
 
 @pytest.mark.parametrize("how", ["visibilitychange", "pageshow"])
-def test_a_page_that_slept_is_looked_at_when_it_is_seen_again(payloads: dict, how: str) -> None:
-    """A phone stops a sleeping page's timers: what ran out meanwhile goes when the page is back."""
+@pytest.mark.parametrize("age", ["old", "over"])
+def test_a_page_that_slept_is_looked_at_when_it_is_seen_again(
+    payloads: dict, age: str, how: str
+) -> None:
+    """A phone stops a sleeping page's timers: what grew old or ran out meanwhile is shown so when
+    the page is back, on the board and in the open detail, the example in đồng included."""
 
+    dated = _dated(payloads["loss"])
     result = _board(
-        """
-  await analyse("AA BB", { AA: { "4H": "loss" }, BB: { "4H": "loss" } });
-  const notes = () => ["AA", "BB"].map((coin) => line(band(coin).querySelector(".note")));
-  const tell = (kind) => (kind === "pageshow" ? windowListeners : documentListeners)
-    .filter(([type]) => type === kind).forEach(([, listener]) => listener({ type: kind }));
-  // Two days pass, and no timer is run.
-  pageNow += 2 * 86400000;
-  const out = [notes()];
-  document.hidden = true;
-  tell("visibilitychange");
-  out.push(notes());
-  document.hidden = false;
-  tell(how);
-  return [...out, notes()];
+        _AGES
+        + """
+  await analyse("AA", { AA: { "4H": dated } });
+  await fire(cell("AA", "4H"), "click");
+  // The time passes, and no timer is run.
+  pageNow = moment(`${age}_from_utc`);
+  const out = [see()];
+  await back("visibilitychange", true);
+  out.push(see());
+  await back(how);
+  return [...out, see(), whole().includes(EXAMPLE)];
 """,
         payloads,
-        how=how,
+        dated=dated,
+        EXAMPLE=EXAMPLE,
+        **{"age": age, "how": how},
     )
-    over = OVER.format(_moment(payloads["loss"]["decision_view"]["time"]["horizon_end_utc"]))
-    assert result == [[NOTE] * 2, [NOTE] * 2, [over] * 2]
+    looks = _ages(dated)
+    assert result[0] == result[1] == looks["fresh"], "a hidden page is left alone"
+    assert result[2] == looks[age]
+    assert result[3] is (age == "old")
+
+
+def test_the_other_timeframes_name_the_age_of_the_figure_they_lead_to(payloads: dict) -> None:
+    dated = _dated(payloads["loss"])
+    result = _board(
+        _AGES
+        + """
+  await analyse("AA", { AA: { "4H": dated } });
+  await fire(cell("AA", "1D"), "click");
+  const out = [visibleTexts(part())];
+  await advance(moment("old_from_utc") - Date.now());
+  return [...out, visibleTexts(part())];
+""",
+        payloads,
+        dated=dated,
+    )
+    rest = ["Số % ở hàng trên được tính ở khung 4 giờ.", "Xem khung 4 giờ"]
+    old = f"Số cũ, 24 giờ từ {_hour(dated['board_display']['age']['from_utc'])}"
+    assert result == [["24 giờ tới", *rest], [old, *rest]]
+
+
+def test_coins_of_two_closes_are_named_in_the_line_of_age(payloads: dict) -> None:
+    """One run can go over the close of a candle: no time is given for a figure it is not of. A coin
+    without a figure (DD) has an age too."""
+
+    early, late = _dated(payloads["loss"]), _dated(payloads["loss"], hours=4)
+    result = _board(
+        _AGES
+        + """
+  await analyse("AA BB CC DD", { AA: { "4H": early }, BB: { "4H": late }, CC: { "4H": early },
+    DD: { "4H": pegged } });
+  const from = () => (hidden("#fromSaid") ? "" : shownText("#fromSaid"));
+  const sentences = () => ["AA", "BB", "CC", "DD"].map((coin) => figureOf(coin)[0]);
+  const out = [[aged(), from()]];
+  await advance(moment("old_from_utc") - Date.now());
+  out.push([aged(), from()], sentences());
+  await advance(4 * 3600000);
+  out.push([aged(), from()]);
+  return out;
+""",
+        payloads,
+        **{"dated": early, "early": early, "late": late},
+        pegged=_changed(
+            payloads["pegged"],
+            lambda p: p["board_display"].update(age=early["board_display"]["age"]),
+        ),
+    )
+    one, two = (each["board_display"]["age"]["from_utc"] for each in (early, late))
+    end = "nay đã cũ. Đừng dùng cho lúc này."
+    assert result[0] == ["", ""], "nothing is old, and there is no one time to give"
+    assert result[1] == [f"Số của AA, CC, DD tính từ {_moment(one)}, {end}", ""]
+    figure = early["risk_line"]["display"]["figure"]
+    assert result[2] == [
+        f"Số cũ, 24 giờ từ {_hour(one)}: hơn {figure}",
+        f"24 giờ tới có thể mất hơn {figure}",
+        f"Số cũ, 24 giờ từ {_hour(one)}: hơn {figure}",
+        "24 giờ tới",
+    ]
+    assert result[3][0] == (
+        f"Số của AA, CC, DD tính từ {_moment(one)}, số của BB tính từ {_moment(two)}, {end}"
+    )
+
+
+def test_a_board_without_a_figure_grows_old_as_well(payloads: dict) -> None:
+    """A coin that follows another price has no figure, and an age all the same (OV-BE-5): the line
+    comes for it too, and "Số cũ" stands only where there is a number."""
+
+    dated = _dated(payloads["loss"])
+    pegged = copy.deepcopy(payloads["pegged"])
+    pegged["board_display"] = {
+        **copy.deepcopy(dated["board_display"]),
+        **{"example": None, "loss_note": None},
+    }
+    result = _board(
+        _AGES
+        + """
+  await analyse("AA", { AA: { "4H": pegged } });
+  await advance(200000);
+  await fire(cell("AA", "4H"), "click");
+  const out = [see(), hidden("#fromSaid"), asked().length];
+  await advance(moment("old_from_utc") - Date.now() - 1);
+  out.push(aged());
+  await advance(1);
+  out.push(see());
+  await advance(moment("over_from_utc") - Date.now() + 86400000);
+  // Whatever its age, the page analyses nothing by itself.
+  return [...out, see(), asked().length, timers.length];
+""",
+        payloads,
+        **{"dated": dated, "pegged": pegged},
+    )
+    fresh, no_from, asked, before, old, over, still, timers = result
+    assert fresh["aged"] == before == "" and no_from is True, "no figure, no 24 hours to date"
+    assert fresh["coin"][0] == "24 giờ tới" and fresh["pale"] is False
+    aged = AGED.format(_moment(dated["board_display"]["age"]["from_utc"]))
+    assert old == over == {**fresh, "aged": aged}
+    assert (asked, still, timers) == (6, 6, 0)
+
+
+def test_the_line_of_state_says_from_when_the_24_hours_count(payloads: dict) -> None:
+    dated = _dated(payloads["loss"])
+    from_utc = dated["board_display"]["age"]["from_utc"]
+    scenario = """
+  await press("AA BB");
+  const from = () => (hidden("#fromSaid") ? null : shownText("#fromSaid"));
+  const out = [from()];
+  await finish({ AA: { "4H": dated }, BB: { "4H": "pegged" } });
+  out.push(from());
+  await advance(200000);
+  await analyse("BB", { BB: { "4H": "pegged" } });
+  return [...out, from()];
+"""
+    today = _board(scenario, payloads, dated=dated)
+    assert today == [None, f"24 giờ tính từ {_hour(from_utc)}", None], "no figure, no time"
+    # A result just after midnight counts from the evening before: its day is named.
+    night = (datetime.fromisoformat(from_utc) + timedelta(hours=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    later = _board(scenario, payloads, dated=dated, clock=night)
+    assert later[1] == f"24 giờ tính từ {_moment(from_utc)}"
+
+
+def test_the_button_beside_the_line_of_age_analyses_the_same_coins_again(payloads: dict) -> None:
+    dated = _dated(payloads["loss"])
+    result = _board(
+        _AGES
+        + """
+  $("#news").value = "NEWS_ADDON";
+  // Old as soon as it is there: the run went over the close, and the button has to cool down.
+  pageNow = moment("old_from_utc") - 1000;
+  await analyse("AA BB", { AA: { "4H": dated } });
+  const here = $("#againHere");
+  const out = [aged() !== "", here.textContent, Boolean(here.disabled)];
+  await fire(here, "click");
+  out.push(asked().length);
+  await advance(15000);
+  out.push(here.textContent, Boolean(here.disabled));
+  await fire(here, "click");
+  out.push(asked().slice(12), hidden("#aged"));
+  return out;
+""",
+        payloads,
+        dated=dated,
+    )
+    assert result[0] is True
+    assert re.fullmatch(r"Phân tích lại \(chờ \d+ giây\)", result[1]) and result[2] is True
+    assert result[3] == 12, "a press before its time does nothing"
+    assert result[4:6] == ["Phân tích lại", False]
+    assert result[6] == [f"AA {frame} NEWS_ADDON" for frame in FRAMES]
+    assert result[7] is True, "a new run, and nothing old in sight"
+
+
+def test_a_figure_without_its_times_is_never_called_old_and_still_runs_out(payloads: dict) -> None:
+    """The field can be missing or broken: then the end of the 4-hour analysis itself counts."""
+
+    dated = _dated(payloads["loss"])
+    broken = {
+        "no field": _changed(dated, lambda p: p.pop("board_display")),
+        "null": _changed(dated, lambda p: p["board_display"].update(age=None)),
+        "half": _changed(dated, lambda p: p["board_display"]["age"].pop("old_from_utc")),
+        "no time": _changed(dated, lambda p: p["board_display"]["age"].update(over_from_utc="x")),
+    }
+    result = _board(
+        _AGES
+        + """
+  const out = [], opened = pageNow;
+  for (const payload of cases) {
+    pageNow = opened;
+    refreshReadyAt = 0;
+    await analyse("AA", { AA: { "4H": payload } });
+    await advance(moment("old_from_utc") - Date.now() + 60000);
+    const early = [figureOf("AA")[0], aged()];
+    await advance(moment("over_from_utc") - Date.now());
+    out.push([...early, figureOf("AA")]);
+  }
+  return out;
+""",
+        payloads,
+        dated=dated,
+        cases=[*broken.values()],
+    )
+    figure = dated["risk_line"]["display"]["figure"]
+    over = OVER.format(_moment(dated["decision_view"]["time"]["horizon_end_utc"]))
+    for name, got in zip(broken, result, strict=True):
+        assert got == [f"24 giờ tới có thể mất hơn {figure}", "", ["", over]], name
+
+
+def test_a_stopped_app_is_no_news_of_the_coin(payloads: dict) -> None:
+    """The figure is measured from the price all the same: that is said only while there is one."""
+
+    dated = _dated(payloads["loss"])
+    stopped = _changed(dated, lambda p: None)
+    for key in ("first_screen", "decision_view"):
+        stopped[key] = copy.deepcopy(payloads["kill"][key])
+    stopped["decision_view"]["time"] = dated["decision_view"]["time"]
+    result = _board(
+        _AGES
+        + """
+  const every = (one) => Object.fromEntries(singleTimeframes.map((name) => [name, one]));
+  await analyse("AA BB CC", { AA: { ...every("kill"), "4H": stopped }, BB: { all: "kill" },
+    CC: { "1H": "shelter", "4H": stopped } });
+  const lines = () => ["AA", "BB", "CC"].map(own);
+  const out = [lines(), singleTimeframes.map((frame) => cellText("AA", frame))];
+  await advance(moment("old_from_utc") - Date.now());
+  out.push(lines());
+  await advance(moment("over_from_utc") - Date.now());
+  return [...out, lines()];
+""",
+        {**payloads, "shelter": _blocked(payloads, "SHELTER_MODE_BLOCK")},
+        **{"dated": dated, "stopped": stopped},
+    )
+    app = "Không phải tin về coin: app đang"
+    measured = "Số % ở trên vẫn đo từ giá như thường."
+    whole = f"{app} dừng khẩn cấp ở cả 6 khung giờ."
+    two = f"{app} dừng khẩn cấp ở khung 4 giờ. {app} ở chế độ bảo vệ ở khung 1 giờ."
+    assert result[0] == result[2] == [f"{whole} {measured}", whole, f"{two} {measured}"]
+    assert result[1] == ["chưa có kết quả"] * 6
+    assert result[3] == [whole, whole, two], "no figure above any more"
 
 
 def test_nothing_is_watched_once_the_board_is_gone(payloads: dict) -> None:
     result = _board(
         """
-  await analyse("AA", { AA: { "4H": "loss" } });
+  await analyse("AA", { AA: { "4H": dated } });
   await advance(200000);
   const out = [timers.length];
   await fire($("#logoutButton"), "click");
   return [...out, timers.length, lossTimer];
 """,
         payloads,
+        dated=_dated(payloads["loss"]),
     )
     assert result == [1, 0, None]
 
@@ -1348,7 +1820,7 @@ def test_the_save_of_the_open_analysis_changes_where_it_is_shown(payloads: dict)
             "Save not confirmed: this analysis may be missing from Recent Analysis history after a "
             "restart",
         ],
-        " · đã lưu 5/6 · 1 khung giờ chưa xác nhận lưu xong, có thể mất khỏi Lịch sử",
+        " · đã lưu 5/6 · 1 khung giờ chưa xác nhận lưu xong, có thể không còn trong Lịch sử",
         ["Saved to Recent Analysis history"],
     ]
 
@@ -1381,7 +1853,7 @@ def test_a_served_reference_is_held_only_once_the_backend_says_so(payloads: dict
             "Save not confirmed: this analysis may be missing from Recent Analysis history after a "
             "restart",
         ],
-        ["Chỉ giữ tạm", line],
+        ["Chỉ lưu tạm", line],
     ]
 
 
@@ -1452,6 +1924,49 @@ def test_a_failed_cell_is_asked_for_again_alone(payloads: dict) -> None:
     assert result[9] == f"NO_TRADE: {REASON} 1 khung giờ chưa phân tích được."
     assert result[10:12] == ["", True], "its save is one more, and the focus stays"
     assert result[12] == again
+
+
+def test_a_cell_asked_for_again_later_has_its_own_time_in_the_line_of_state(
+    payloads: dict,
+) -> None:
+    result = _board(
+        """
+  await analyse("AA", { AA: { "1H": "failed", "1D": "failed" } });
+  const out = [state()];
+  const again = async (frame, plan) => {
+    void fire(cell("AA", frame), "click");
+    await settle();
+    await reply(by(plan));
+    await advance(1000);
+    out.push(state());
+  };
+  await again("1H", {});
+  await advance(64 * 60000);
+  // It fails again: there is no new result, and no new time.
+  await again("1D", { AA: { "1D": "failed" } });
+  await again("1D", {});
+  await advance(200000);
+  await analyse("AA", { AA: { "1H": "failed" } });
+  await advance(15 * 3600000);
+  await again("1H", {});
+  // The run itself has one time, its end, however long before it the last answer came.
+  await advance(200000);
+  await press("AA BB");
+  await reply(by({}));
+  await advance(61000);
+  await finish({ BB: { all: "failed" } });
+  out.push(state());
+  return out;
+""",
+        payloads,
+        clock="2026-12-29T02:06:00Z",
+    )
+    assert result == [
+        *(f"Kết quả lúc 09:06, 29/12 {TAP}",) * 3,
+        f"Kết quả lúc 09:06 đến 10:10, 29/12 {TAP}",
+        f"Kết quả lúc 10:13, 29/12 đến 01:13, 30/12 {TAP}",
+        f"Kết quả lúc 01:17, 30/12 {TAP}",
+    ]
 
 
 def test_one_press_one_run_and_the_same_coins_again_after_a_while(payloads: dict) -> None:
@@ -1675,12 +2190,26 @@ def test_the_pages_own_words_stand_in_one_block() -> None:
 
 
 def test_the_sheets_title_is_true_for_what_was_judged(payloads: dict) -> None:
+    """"Coin nào cũng NO_TRADE" only while every coin has one, and nothing judged is something else:
+    what has no result (no data, a failure, a stopped app) is not judged."""
+
+    every, some = "Vì sao coin nào cũng NO_TRADE?", "Vì sao app không báo mua hay bán?"
+    cases = [
+        ({}, every),
+        ({"AA": {"1W": "short", "1M": "failed"}}, every),
+        ({"AA": {"1H": "kill"}}, every),
+        ({"AA": dict(zip(FRAMES, [*["short"] * 5, "plain"], strict=True))}, every),
+        ({"AA": _all("short")}, some),
+        ({"AA": _all("kill")}, some),
+        ({"AA": {"all": "refused"}}, some),
+        ({"AA": {"1H": "claim"}}, some),
+    ]
     result = _board(
         """
   const out = [];
   for (const plan of plans) {
     await advance(200000);
-    await analyse("AA", { AA: plan });
+    await analyse("AA BB", plan);
     await fire($("#why"), "click");
     out.push(shownText("#whyTitle"));
     await fire($("#whyForm"), "submit");
@@ -1688,10 +2217,9 @@ def test_the_sheets_title_is_true_for_what_was_judged(payloads: dict) -> None:
   return out;
 """,
         payloads,
-        plans=[{}, {"1W": "short", "1M": "failed"}, {"1H": "kill"}, {"1H": "claim"}],
+        plans=[plan for plan, _ in cases],
     )
-    every, some = "Vì sao coin nào cũng NO_TRADE?", "Vì sao app không báo mua hay bán?"
-    assert result == [every, every, some, some]
+    assert result == [title for _, title in cases]
 
 
 def test_the_words_of_the_board_name_no_direction_and_no_deed() -> None:
@@ -1704,4 +2232,12 @@ def test_the_words_of_the_board_name_no_direction_and_no_deed() -> None:
         assert not re.search(wrong, page, re.IGNORECASE), wrong
     assert "vẫn chưa chắc an toàn" in page
     assert "Bảng này không nói nên mua coin nào" in page
-    assert "Đây không phải mức lỗ tối đa" in page and "không phải dự báo" in page
+    # What a figure and a red block leave out is said, and no size of a holding is called safe.
+    for said in (
+        "có ngày lỗ gấp nhiều lần mức này",
+        "không có vạch vẫn có thể từng giảm mạnh",
+        "bảng này không tính mức lỗ của tất cả cộng lại",
+        "Bảng này không cho biết bỏ bao nhiêu tiền là an toàn.",
+        "không phải dự báo",
+    ):
+        assert said in page, said

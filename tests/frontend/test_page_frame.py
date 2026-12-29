@@ -246,14 +246,14 @@ def test_the_one_main_button_looks_like_no_other() -> None:
         if node["tag"] != "button" or "data-tab" in node["attrs"]:
             continue
         kinds = [name for name in ("go", "quiet") if name in _classes(node)]
-        if node["attrs"].get("id") in ("brand", "rainSwitch", "logoutButton", "why"):
+        if node["attrs"].get("id") in ("brand", "rainSwitch", "logoutButton", "why", "againHere"):
             own.add(node["attrs"]["id"])
             assert kinds == []
         else:
             assert len(kinds) == 1, node["attrs"]
             if kinds == ["go"]:
                 main.add(_text(node))
-    assert own == {"brand", "rainSwitch", "logoutButton", "why"}
+    assert own == {"brand", "rainSwitch", "logoutButton", "why", "againHere"}
     assert main == {"Vào app", "Phân tích", "Đã hiểu"}
 
 
@@ -587,7 +587,10 @@ _HISTORY = """
   const open = (at) => fire(rows()[at].querySelector("button"), "click");
   const records_ = () => $("#recentList").querySelectorAll(".detail");
 """
-WITHOUT = "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại để xem."
+WITHOUT = (
+    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại sẽ cho kết quả "
+    "mới, không khôi phục số cũ."
+)
 
 
 @pytest.fixture(scope="module")
@@ -618,6 +621,27 @@ def test_a_row_of_the_history_says_what_the_backend_knows_of_the_run(records: li
     assert "Xem lại" in rows[0] and "Xem lại" not in rows[2]
     assert rows[2][-1] == "Không còn phần chi tiết sau khi app khởi động lại."
     assert "Không đọc tin tức" in rows[0][-1] and "Có đọc tin tức" in rows[3][-1]
+
+
+def test_the_filter_writes_the_timeframes_out_like_the_rows(records: list) -> None:
+    rows = copy.deepcopy(records[:2])
+    rows[1]["row"].update(primary_timeframe="1M")
+    result = run_page(
+        _HISTORY
+        + """
+  const pick = $("#recentTimeframeFilter");
+  const out = [pick.children.map((one) => [one.value, one.textContent])];
+  pick.value = "1M";
+  await fire(pick, "change");
+  return [...out, rows().map((row) => visibleTexts(row)[0])];
+""",
+        records=rows,
+        observed=True,
+    )
+    assert result == [
+        [["", "Tất cả khung giờ"], ["1H", "1 giờ"], ["1M", "1 tháng"]],
+        ["BLOCK · 1 tháng"],
+    ]
 
 
 def test_only_what_is_not_real_data_is_said_in_a_row(records: list) -> None:

@@ -200,7 +200,7 @@ def test_missing_evidence_and_a_real_block_cannot_be_confused(rendered: dict) ->
     assert EVIDENCE_SENTENCE in details["evidence"]
     assert RISK_SENTENCE in details["risk"] and KILL_SENTENCE in details["kill"]
     assert not any("No risk gate is active" in text for text in details["risk"])
-    assert "Dừng khẩn cấp ở khung 1 giờ" in cells["kill"]
+    assert "Không phải tin về coin: app đang dừng khẩn cấp ở khung 1 giờ." in cells["kill"]
 
 
 def test_the_detail_carries_the_views_sentence_under_its_headline(rendered: dict) -> None:

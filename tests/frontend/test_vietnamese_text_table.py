@@ -430,6 +430,8 @@ OTHER_COUNT = {
         3,
         "the reader is told that no warning does not mean safe",
     ),
+    "Directional skill is not established for this model and timeframe. Its verdict and counts are "
+    "not kept in saved history.": (1, "the owner's sentence (2026-12-29); the rows say the rest"),
     "Required evidence is unavailable": (0, '"thiếu" says that it is missing'),
     "Response was not valid JSON.": (0, '"sai định dạng" says that the answer was wrong'),
     "Unexpected backend failure.": (0, '"bất ngờ" is "unexpected"; nothing is denied'),
