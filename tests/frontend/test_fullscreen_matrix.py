@@ -3,8 +3,9 @@ regression contract of the class-B architecture package, section 6; not release 
 
 The real backend builds each analysis and the real app.js renders it. Every line a user can read is
 checked, on every surface, in every scenario:
-- Single (the timeframe card), Batch (the batch card), Detail (the detail panel) and History (the
-  detail panel of a saved run, read back with its gate framing built at read time);
+- the board (the analysis's cell, what a screen reader says of it and the coin's own line), its
+  detail, and History (the record of a saved run, read back with its gate framing built at read
+  time), every closed part open;
 - the evidence gate alone, a risk gate with it, a risk gate alone, the kill switch with it, a system
   gate alone, and the two accepted states. Scenarios marked SYNTHETIC cannot occur today.
 
@@ -74,8 +75,12 @@ RISK_WORDING = re.compile(
     re.I,
 )
 RISK_HEADINGS = {"Risk summary", "Risk / Gates", "Risk note", "Gate brief risk note"}
-SURFACES = ("single", "batch", "detail", "history")
+SURFACES = ("board", "detail", "history")
 TECHNICAL_FOLD = "Thông tin khác (kỹ thuật)"
+OLD_CHANCES = "Con số lên/xuống cũ: không tốt hơn tung đồng xu"
+NOT_WITH_A_RECORD = "Bản đã lưu không kèm các con số ước tính. Phân tích lại để xem."
+# The titles of a detail's three open parts, on a timeframe that has no loss line of its own.
+PARTS = ("Kết quả kiểm tra", "24 giờ tới", "Thanh khoản, chi phí, dữ liệu")
 
 # scenario -> (the gate summary, the framing directly under it)
 SCENARIOS: dict[str, tuple[str, str]] = {
@@ -233,47 +238,63 @@ def test_the_view_is_the_one_gate_authority(cases: dict[str, dict], name: str) -
 
 
 @pytest.mark.parametrize("name", SCENARIOS)
-@pytest.mark.parametrize("surface", SURFACES)
-def test_the_summary_and_its_framing_are_adjacent_and_in_that_order_on_every_surface(
-    cases: dict, screens: dict, name: str, surface: str
+@pytest.mark.parametrize("surface", ["detail", "history"])
+def test_a_detail_opens_on_the_result_with_its_reasons_and_their_framing(
+    cases: dict, reopened: dict, screens: dict, name: str, surface: str
 ) -> None:
-    """Check both layouts. A null no_trade repeats the English pair above Decision view."""
+    """A detail opens on the result: the backend's NO_TRADE with its reasons and their framing, or,
+    where there is none, the view's own headline, sentence, summary and framing. Whichever stands
+    there is not said again in the technical part under it. A record opens in the same form: its
+    head, each gate once in its fuller sentence, the framing; the summary, which names them all in
+    one, is in its technical part (OV-FE-3b)."""
 
     summary, framing = SCENARIOS[name]
     texts = screens[name][surface]
     assert "One or more hard gates are active." not in texts, f"{name}/{surface}"
-    screen = cases[name].get("first_screen")
-    if screen and surface != "history":
-        trade = screen["no_trade"]
-        group = (
-            [trade["headline"], *trade["reason_lines"], trade["framing"]]
-            if trade else [summary, framing]
-        )
-        at = texts.index(group[0])
-        assert texts[at : at + len(group)] == group
-        if surface == "detail":
-            start = texts.index("Decision view")
-            assert at + len(group) <= start
-            assert texts[:start].count(group[-1]) == 1
-            texts = texts[start:]
-        else:
-            assert texts.count(group[0]) == texts.count(group[-1]) == 1
-            assert (summary in texts) is (trade is None)
-            assert (framing in texts) is (trade is None)
-            assert texts.index(HEADLINE) > texts.index("Thông tin khác (giờ, chi phí, bằng chứng)")
-            return
-    assert texts[texts.index(summary) + 1] == framing, f"{name}/{surface}"
-    assert texts.count(framing) == 1, f"{name}/{surface}: the framing away from its summary"
-    if surface == "detail":
-        check = texts.index("Hard gates")
-        assert texts[check - 1 : check + 3] == ["BLOCK", "Hard gates", "#4", summary]
-        assert texts.count(summary) == 2, f"{name}/{surface}"
-    else:
+    assert texts.count(framing) == 1, f"{name}/{surface}: the framing is said once"
+    if surface == "history":
+        saved = reopened[name]["detail"]["saved_run_view"]
+        head = saved["no_trade_headline"]
+        assert (head is None) is (cases[name]["gate_result"]["action"] != "NO_TRADE"), name
+        reasons = [block["detail"] for block in saved["gates"]["blocks"]]
+        assert texts[0] == "BTC · 1 giờ" and texts[2:4] == ["Đóng", NOT_WITH_A_RECORD], name
+        assert harness._between(texts, "Kết quả kiểm tra", OLD_CHANCES) == [
+            *("Kết quả kiểm tra", *([head] if head else []), *reasons, framing),
+        ], name
         assert texts.count(summary) == 1, f"{name}/{surface}"
-    if surface != "history":  # a reopened run has no view, only its gate framing
-        risk = name in WITH_A_RISK_GATE
-        at = texts.index(HEADLINE)
-        assert texts[at + 1 : at + 4] == [RISK_SENTENCE if risk else SENTENCE, summary, framing]
+        assert texts[texts.index("Saved analysis") + 1] == summary, name
+        assert [texts.count(reason) for reason in reasons] == [1] * len(reasons), "each once"
+        return
+    assert texts[texts.index(summary) + 1] == framing, f"{name}/{surface}"
+    sentence = RISK_SENTENCE if name in WITH_A_RISK_GATE else SENTENCE
+    trade = (cases[name].get("first_screen") or {}).get("no_trade")
+    opens = harness._between(texts, *PARTS[:2])[1:]
+    view = harness._between(texts, "Decision view", "Decision")
+    gates = _gate_lines(cases[name])
+    # The backend's sentence about the worst falls, right under the reasons, where it sends one.
+    falls = (cases[name].get("board_display") or {}).get("falls") or {}
+    line = [falls["line"]] if falls else []
+    if trade:
+        assert opens == [trade["headline"], *trade["reason_lines"], *line, trade["framing"]], name
+        assert view[1:5] == [HEADLINE, sentence, summary, framing], name
+    else:
+        assert opens == [HEADLINE, sentence, *gates, *line, summary, framing], name
+        assert not {HEADLINE, sentence, summary, framing, *gates} & set(view), name
+    check = texts.index("Hard gates")
+    assert texts[check - 1 : check + 3] == ["BLOCK", "Hard gates", "#4", summary]
+    assert texts.count(summary) == 2, f"{name}/{surface}"
+
+
+@pytest.mark.parametrize("name", SCENARIOS)
+def test_the_board_says_a_warning_only_where_a_risk_gate_reports_one(
+    cases: dict, screens: dict, name: str
+) -> None:
+    said = " ".join(screens[name]["board"])
+    warned = re.search(r"; có cảnh báo|không đạt", said) is not None
+    assert warned is (name in WITH_A_RISK_GATE), name
+    trade = (cases[name].get("first_screen") or {}).get("no_trade")
+    result = trade["headline"] if trade else "Chưa có dự báo nào được công nhận"
+    assert f"BTC, 1 giờ: {result}; " in said, "the result, in the backend's words"
 
 
 @pytest.mark.parametrize("name", WITH_A_RISK_GATE)
@@ -311,24 +332,23 @@ def test_a_gate_fired_by_missing_data_is_a_data_gate_on_every_surface(
     payload = cases[scenario]
     assert payload["liquidity_state"]["warning"] == "Order book unavailable."
     assert "LIQUIDITY_NOT_VIABLE" in payload["gate_result"]["hard_blocks"]
-    surfaces = ("history",) if name == "saved" else ("single", "batch", "detail")
+    surface = "history" if name == "saved" else "detail"
     if name == "saved":
         stored = reopened[scenario]["detail"]
         assert stored["saved_run_view"]["gates"] == _as_saved(payload["decision_view"]["gates"])
         assert stored["liquidity_execution_detail"]["liquidity_state"] == payload["liquidity_state"]
-    for surface in surfaces:
-        texts = screens[scenario][surface]
-        if "first_screen" in payload and surface in ("single", "batch"):
-            assert (
-                "Lý do: không đo được thanh khoản vì dữ liệu sổ lệnh thiếu hoặc không dùng được. "
-                "Đây là thiếu dữ liệu, không phải nhận định về thị trường."
-            ) in texts
-            assert "Lý do: thanh khoản hiện tại không đạt mức yêu cầu." not in texts
-        else:
-            assert f"{UNMEASURED} {EVIDENCE_TOO}" in texts, surface
-        for text in texts:
-            assert "A risk gate is active" not in text, f"{surface}: {text}"
-            assert "finding about market conditions" not in text, f"{surface}: {text}"
+    texts = screens[scenario][surface]
+    if "first_screen" in payload and surface == "detail":
+        assert (
+            "Lý do: không đo được thanh khoản vì dữ liệu sổ lệnh thiếu hoặc không dùng được. "
+            "Đây là thiếu dữ liệu, không phải nhận định về thị trường."
+        ) in texts
+        assert "Lý do: thanh khoản hiện tại không đạt mức yêu cầu." not in texts
+    assert f"{UNMEASURED} {EVIDENCE_TOO}" in texts, surface
+    for text in texts:
+        assert "A risk gate is active" not in text, f"{surface}: {text}"
+        assert "finding about market conditions" not in text, f"{surface}: {text}"
+    assert "Chưa đo được thanh khoản ở khung 1 giờ" in screens[scenario]["board"]
     # The measured counterpart is a risk gate, on the same block.
     wide = cases["wide_spread_and_evidence"]
     assert "LIQUIDITY_NOT_VIABLE" in wide["gate_result"]["hard_blocks"]
@@ -349,23 +369,23 @@ def test_under_a_real_risk_gate_no_screen_says_no_reason_to_act(
     )
 
 
-@pytest.mark.parametrize("surface", ["single", "batch", "detail"])
-def test_missing_evidence_and_a_real_block_cannot_be_confused(screens: dict, surface: str) -> None:
-    cells = {name: tuple(screens[name][surface]) for name in SCENARIOS}
-    # An order book that is missing and one that was served and is unusable are the same data
-    # gate under the same headline. The two cards read alike for them; the detail panel's gate
-    # list says which it is.
-    twins = ("unusable_order_book_and_evidence", "missing_order_book_and_evidence_SYNTHETIC")
-    alike = surface != "detail"
-    assert (cells[twins[0]] == cells[twins[1]]) is alike, surface
-    assert len(set(cells.values())) == len(cells) - (1 if alike else 0), surface
+def test_missing_evidence_and_a_real_block_cannot_be_confused(screens: dict) -> None:
+    details = {name: tuple(screens[name]["detail"]) for name in SCENARIOS}
+    # An order book that is missing and one that was served and is unusable are the same data gate
+    # under the same headline: the detail's gate list says which it is.
+    assert len(set(details.values())) == len(details)
+    board = {name: tuple(screens[name]["board"]) for name in SCENARIOS}
+    evidence = board["evidence_only"]
+    assert [name for name, texts in board.items() if texts == evidence] == ["evidence_only"], (
+        "no other gate reads like the missing evidence alone"
+    )
 
 
 def test_a_run_saved_before_this_change_is_framed_from_its_stored_gate_result(
     screens: dict,
 ) -> None:
     texts = screens[SAVED_BEFORE]["history"]
-    assert texts[texts.index(EVIDENCE) + 1] == NOT_A_MARKET_CALL
+    assert texts.count(EVIDENCE) == texts.count(NOT_A_MARKET_CALL) == 1
     assert OLD_STORED_SUMMARY not in texts, "the stored summary shows the token alone"
     for text in texts:
         if "ELEVATED_RISK_AVOID" in text:
@@ -373,20 +393,6 @@ def test_a_run_saved_before_this_change_is_framed_from_its_stored_gate_result(
         assert not RISK_WORDING.search(text.replace("No risk gate is active.", "")), text
     # An older run and a new one of the same analysis read the same, line for line.
     assert texts == screens["evidence_only"]["history"]
-
-
-def test_the_single_cards_banner_only_appears_on_legacy_cards(cases: dict, screens: dict) -> None:
-    if "first_screen" in cases["evidence_only"]:
-        for name, payload in cases.items():
-            if "first_screen" in payload:
-                assert "BLOCK" not in screens[name]["single"]
-                assert "BLOCK" not in screens[name]["batch"]
-        return
-
-    assert screens["evidence_only"]["single"][:2] == ["BLOCK", "Hard gates"]
-    assert screens["kill_switch_and_evidence_SYNTHETIC"]["single"][:2] == ["BLOCK", "Hard gates"]
-    assert screens["first_check_blocks_SYNTHETIC"]["single"][:2] == ["BLOCK", "Data quality"]
-    assert EVIDENCE in screens["first_check_blocks_SYNTHETIC"]["single"]
 
 
 # --- raw gate tokens say what they are (owner ruling S3) ------------------------------------
@@ -423,12 +429,13 @@ def test_every_raw_gate_token_on_a_screen_stands_under_a_label_that_says_what_it
     says = "not financial advice" if permission else "not a market call"
     for surface, texts in screens[name].items():
         raw = [at for at, text in enumerate(texts) if _is_raw_gate_token(text)]
-        assert raw, f"{name}/{surface}: the disposition is on every screen"
+        # The board shows no raw token: NO_TRADE stands there once, with the words that explain it.
+        assert bool(raw) is (surface != "board"), f"{name}/{surface}"
         for at in raw:
             assert says in texts[at - 1], f"{name}/{surface}: {texts[at - 1]!r} over {texts[at]!r}"
         for bare in ("Disposition", "Gate action", "Hard blocks", "Gate disposition"):
             assert bare not in texts, f"{name}/{surface}: the bare label {bare!r}"
-        if surface in ("single", "batch"):
+        if surface == "board":
             continue
         # The values are the backend's own, unchanged, in Overview and in Gates.
         gate = payload["gate_result"]
@@ -493,8 +500,9 @@ def test_a_gate_result_that_does_not_say_it_passed_never_reads_as_passed_on_the_
         assert "No hard gate is active." not in " ".join(texts), name
         assert not any("ELEVATED_RISK_AVOID" in text for text in texts), name
         assert not any(_is_raw_gate_token(text) for text in texts), f"{name}: a token is shown"
-        # The block says what it cannot read, in the place the gate summary has.
-        assert texts.count(GATES_NOT_READABLE) == 1 and GATES_NOT_READABLE in block[:3], name
+        # The record says what it cannot read, in the place of the reasons, and has no head.
+        assert texts.count(GATES_NOT_READABLE) == 1, name
+        assert texts[texts.index("Kết quả kiểm tra") + 1] == GATES_NOT_READABLE, name
         assert not any(text.startswith("Gate disposition") for text in block), name
         assert gate_kinds.NOT_A_MARKET_CALL not in texts, "no framing of a result that is not read"
         # Outside the block the three rows keep their labels, and none holds a value.
@@ -504,7 +512,7 @@ def test_a_gate_result_that_does_not_say_it_passed_never_reads_as_passed_on_the_
         assert harness._value(gates, GATE_ACTION) == "n/a", name
         assert harness._value(gates, HARD_BLOCKS) == "n/a", name
         # Everything else the record holds is on the screen as on the whole record's.
-        assert harness._value(block, "Up (above the band)") == "39.38%", name
+        assert harness._value(texts, OLD_CHANCES, "Up (above the band)") == "39.38%", name
         assert harness._value(block, "Asset · venue") == "BTC/USDT · okx", name
     assert whole["gates"]["summary"].startswith("Evidence gate: "), "the whole record is framed"
 
@@ -532,22 +540,24 @@ def test_a_fees_only_cost_says_so_under_the_cost_on_every_surface(
     if name in reopened:
         assert reopened[name]["detail"]["saved_run_view"]["cost"]["caveat"] == caveat
     surfaces = screens[name]
-    assert {"single", "batch", "detail"} <= set(surfaces)
+    assert {"board", "detail"} <= set(surfaces)
     assert ("history" in surfaces) is (name in goldens.HISTORY)
     for surface, texts in surfaces.items():
-        if caveat is None:
+        if caveat is None or surface == "board":
             assert COST_NOTE not in texts, f"{name}/{surface}"
             assert decision_view.COST_FEES_ONLY not in texts, f"{name}/{surface}"
             continue
         assert caveat == decision_view.COST_FEES_ONLY
         at = texts.index("Round-trip cost")
         assert texts[at : at + 4] == ["Round-trip cost", "0.20%", COST_NOTE, caveat], surface
-        assert texts.count(COST_NOTE) == 1 and texts.count(caveat) == 1, f"{name}/{surface}"
-        if "first_screen" in cases[name] and surface in ("single", "batch"):
-            assert "In band (inside the decision band)" not in texts
-            assert not any("band ±" in line for line in texts)
-            continue
-        # The band in Detail, History and legacy cards is that cost.
+        # Once beside the cost in the technical part; a live detail says it beside the cost it opens
+        # on, too: a cost of fees alone never stands there without it.
+        live = surface == "detail"
+        assert texts.count(COST_NOTE) == 1 and texts.count(caveat) == 1 + live, f"{name}/{surface}"
+        if live:
+            cost = harness._between(texts, "Tổng chi phí mua rồi bán", TECHNICAL_FOLD)
+            assert cost[1] == "0,20%" and caveat in cost, name
+        # The band is that cost.
         band = harness._value(texts, "In band (inside the decision band)")
         assert band.endswith("(band ±0.20%)"), f"{name}/{surface}: {band}"
     assert FEES_ONLY <= set(goldens.HISTORY), "each is also pinned as a reopened run"
@@ -645,22 +655,23 @@ def test_a_record_without_a_readable_liquidity_state_asserts_no_cause_on_the_scr
         "too: directional skill is not established for this model and timeframe."
     )
     entry = (
-        "Liquidity gate: This saved record does not hold a readable liquidity measurement, so it "
-        "cannot say whether liquidity was measured or what the gate found."
+        "This saved record does not hold a readable liquidity measurement, so it cannot say "
+        "whether liquidity was measured or what the gate found."
     )
     for key, surfaces in rendered.items():
         texts = surfaces["history"]
         block = harness._between(texts, "Saved analysis", "Model Quality")
+        result = harness._between(texts, "Kết quả kiểm tra", OLD_CHANCES)
         # The cost gate is a risk gate by its name alone, so it stays named as one even where
         # the whole liquidity and execution detail is lost.
-        assert texts.count(summary) == 1 and block.count(entry) == 1, key
-        written = " ".join(block)
+        assert block.count(summary) == texts.count(summary) == 1, key
+        assert result.count(entry) == texts.count(entry) == 1, key
+        written = " ".join([*result, *block])
         for claim in ("missing data", "are unavailable", "outside the range", "not viable"):
             assert claim not in written, (key, claim)
         assert "Liquidity could not be measured" not in written, key
         # The risk framing names the cost gate only: the liquidity gate is no finding here.
-        framing = block[block.index(summary) + 1]
-        assert framing == (
+        assert result[-1] == (
             "The risk gate (Execution cost is too high) is a finding about market conditions or "
             "execution. It is analysis only, not an instruction."
         ), key
@@ -986,22 +997,12 @@ def test_a_reopened_run_of_unusable_data_says_not_assessed_not_not_kept(
     assert harness._value(block, "Reference close (UTC)") == NOT_KEPT
     assert decision_view.NOT_ASSESSED in block and decision_view.RANGE_MEANING not in block
     assert not any("%" in text for text in block[: block.index("Evidence level")])
-    # The same record with usable data shows its percentages.
-    usable = harness._between(rendered["ok"]["history"], "Saved analysis", "Model Quality")
-    assert harness._value(usable, "Up (above the band)") == "39.38%"
+    assert OLD_CHANCES not in texts, "no part for figures that were never shown"
+    # The same record with usable data shows its percentages, in their closed part.
+    usable = rendered["ok"]["history"]
+    chances = harness._between(usable, OLD_CHANCES, TECHNICAL_FOLD)
+    assert harness._value(chances, "Up (above the band)") == "39.38%"
     assert "Not assessed" not in " ".join(usable)
-
-
-def test_a_card_without_a_view_labels_its_disposition_too(cases: dict) -> None:
-    """Owner ruling S3, on the one screen no golden holds: a response without a decision view
-    (an older one) still shows its disposition on the batch card, and under the same label."""
-
-    payload = {key: kept for key, kept in cases["evidence_only"].items() if key != "decision_view"}
-    texts = goldens.render({"no_view": payload}, {})["screens"]["no_view"]["batch"]
-    shown = payload["frontend_display"]["disposition"]
-    assert shown == "NO_TRADE" and texts.count(shown) == 1
-    assert harness._value(texts, "Gate disposition (not a market call)") == shown
-    assert "Disposition" not in texts
 
 
 # --- the older decision sections are retired from the default screen -------------------------
@@ -1110,13 +1111,15 @@ def test_the_sections_kept_on_the_detail_panel_and_their_order(cases: dict, scre
     )
     for name in SCENARIOS:
         detail = screens[name]["detail"]
-        prefix = ()
+        prefix = ("BTC · 1 giờ", *PARTS)
         if screen := cases[name].get("first_screen"):
-            prefix = ("BTC/USDT · 1H", screen["old_chances"]["title"])
+            prefix = (*prefix, screen["old_chances"]["headline"])
+        prefix = (*prefix, TECHNICAL_FOLD)
         found = [detail.index(heading) for heading in (*prefix, *headings)]
         assert found == sorted(found) and found[0] == 0, name
         history = screens[name]["history"]
-        kept = ("Saved analysis", *headings[4:])
+        opens = ("BTC · 1 giờ", NOT_WITH_A_RECORD, "Kết quả kiểm tra", OLD_CHANCES)
+        kept = (*opens, TECHNICAL_FOLD, "Saved analysis", *headings[4:])
         found = [history.index(heading) for heading in kept]
         assert found == sorted(found) and found[0] == 0, name
         for heading in headings[:4]:
@@ -1139,8 +1142,8 @@ def test_the_kill_switch_reads_one_disposition_on_every_surface(cases: dict, scr
     for surface, texts in screens[name].items():
         label = "Gate disposition (not a market call)"
         said = [texts[at + 1] for at, text in enumerate(texts) if text == label]
-        # Once in the view (or the run's own block); the panels repeat it in Overview.
-        assert said == ["ABORT"] * (1 if surface in ("single", "batch") else 2), surface
+        # In the view (or the run's own block), and again in Overview; the board shows no token.
+        assert said == ["ABORT"] * (0 if surface == "board" else 2), surface
         assert not any("NO_TRADE" in text or text == "No trade" for text in texts), surface
 
 
@@ -1163,16 +1166,15 @@ def test_the_accepted_states_keep_their_ruling_and_gain_the_gate_authority(
     }[name]
     assert gates["framing"] == framing
     assert gates["blocked"] is (name == "accepted_claim_SYNTHETIC")
-    for surface in ("single", "batch", "detail"):
-        texts = screens[name][surface]
-        assert view["headline"] in texts, surface
-        assert not any(
-            RISK_WORDING.search(text.replace("No risk gate is active.", "")) for text in texts
-        )
-        # The gate authority is shown whether a gate blocks or not, with the state's framing.
-        assert texts[texts.index(gates["summary"]) + 1] == framing, surface
-        assert texts.count(framing) == 1, surface
-    assert screens["permission_SYNTHETIC"]["single"][0] != "BLOCK"
+    texts = screens[name]["detail"]
+    assert view["headline"] in texts
+    assert not any(
+        RISK_WORDING.search(text.replace("No risk gate is active.", "")) for text in texts
+    )
+    # The gate authority is shown whether a gate blocks or not, with the state's framing.
+    assert texts[texts.index(gates["summary"]) + 1] == framing
+    assert texts.count(framing) == 1
+    assert not any("NO_TRADE" in text for text in screens[name]["board"]), "none was sent"
     assert cases["permission_SYNTHETIC"]["decision_view"]["gates"]["summary"] == (
         "No hard gate is active."
     )
@@ -1229,21 +1231,27 @@ def test_each_active_gate_is_listed_with_its_detail_under_the_authority(
     cases: dict, screens: dict, name: str
 ) -> None:
     """The parity review's item 1: only the older gate brief printed each gate's detail sentence.
-    The detail panel and a reopened run now list them directly under the summary and its
-    framing; the two cards stay as short as they were."""
+    The decision view lists them directly under the summary and its framing; a detail without a
+    NO_TRADE opens on them, above the two; a reopened run opens on their sentences, without the
+    names that its summary gives; the board stays short."""
 
     summary, framing = SCENARIOS[name]
     lines = _gate_lines(cases[name])
     kept = _gate_lines(cases[name], saved=True)
     assert lines and len(lines) == len(kept) == len(cases[name]["gate_result"]["hard_blocks"])
-    for surface, listed in (("detail", lines), ("history", kept)):
-        texts = screens[name][surface]
-        start = texts.index("Decision view") if surface == "detail" else 0
-        at = texts.index(summary, start)
-        assert texts[at : at + 2 + len(listed)] == [summary, framing, *listed], (name, surface)
-    for surface in ("single", "batch"):
-        for line in (*lines, *kept):
-            assert line not in screens[name][surface], (name, surface, line)
+    history = screens[name]["history"]
+    for line in kept:
+        headline, sentence = line.split(": ", 1)
+        assert history.count(sentence) == 1 and line not in history, (name, line)
+        assert headline in summary or headline in ("Evidence gate", "Liquidity gate"), headline
+    detail = screens[name]["detail"]
+    if (cases[name].get("first_screen") or {}).get("no_trade"):
+        at = detail.index(summary, detail.index("Decision view"))
+        assert detail[at : at + 2 + len(lines)] == [summary, framing, *lines], name
+    for line in lines:
+        assert detail.count(line) == 1, (name, line)
+    for line in (*lines, *kept):
+        assert line not in screens[name]["board"], (name, line)
     # The evidence gate's own line (the exact-final review's minor m4). On a live analysis it
     # is the backend's reason for the verdict at hand, which main showed as a key reason and
     # the redesign had dropped: the threshold and the count are on the screen again. A reopened
@@ -1256,6 +1264,7 @@ def test_each_active_gate_is_listed_with_its_detail_under_the_authority(
         "verdict and counts are not kept in saved history."
     )
     assert (live in lines) is blocked and (stored in kept) is blocked
+    assert (stored.split(": ", 1)[1] in screens[name]["history"]) is blocked
     assert live not in screens[name]["history"] and stored not in screens[name]["detail"]
     if blocked:
         assert _evidence_reason(cases[name]) == LIVE_EVIDENCE_REASON
@@ -1266,8 +1275,8 @@ def test_the_probability_sections_own_sentence_is_in_the_authoritative_block(
 ) -> None:
     """The parity review's item 4: "~6 bars ahead ... not a clock timeout ... not expected
     return" was said by the older Probability section alone. The view carries the backend's
-    sentence: under what the range means on the detail panel, and leading a reopened run's block
-    (which has no view sentence of its own)."""
+    sentence: under what the range means in a live detail, and over the percentages in a reopened
+    run's own closed part."""
 
     for name in SCENARIOS:
         view = cases[name]["decision_view"]
@@ -1276,9 +1285,10 @@ def test_the_probability_sections_own_sentence_is_in_the_authoritative_block(
         block = harness._between(detail, "Decision view", "Decision")
         at = block.index(view["range"]["meaning"])
         assert block[at + 1 : at + 3] == [EXPLANATION, view["cost"]["label"]], name
-        assert screens[name]["history"][:2] == ["Saved analysis", EXPLANATION], name
-        for surface in ("single", "batch"):
-            assert EXPLANATION not in screens[name][surface], (name, surface)
+        history = screens[name]["history"]
+        assert history[history.index(OLD_CHANCES) + 1] == EXPLANATION, name
+        assert history.count(EXPLANATION) == 1, name
+        assert EXPLANATION not in screens[name]["board"], name
     # An accepted state's own sentence says what its percentages carry: it has none (SYNTHETIC).
     for name in ("accepted_claim_SYNTHETIC", "permission_SYNTHETIC"):
         assert cases[name]["decision_view"]["range"]["explanation"] is None, name
@@ -1290,19 +1300,26 @@ def test_the_probability_sections_own_sentence_is_in_the_authoritative_block(
 def test_a_reopened_run_has_a_block_of_its_own_and_says_what_it_does_not_store(
     cases: dict, reopened: dict, screens: dict, name: str
 ) -> None:
-    """The parity review's item 2. The block holds the gate authority built when the run was
-    read, the values the stored record holds, under the labels a live analysis uses, and for a
-    value it does not hold the sentence that says so, never "n/a"."""
+    """The parity review's item 2. A record holds the gate authority built when the run was read,
+    the values the stored record holds, under the labels a live analysis uses, and for a value it
+    does not hold the sentence that says so, never "n/a". Its percentages are in the closed part of
+    the older figures; every other row leads the technical part."""
 
     live = cases["evidence_only" if name == SAVED_BEFORE else name]
     saved = reopened[name]["detail"]["saved_run_view"]
     texts = screens[name]["history"]
-    # The block stands open; every other section follows it behind the closed technical fold.
-    block = harness._between(texts, "Saved analysis", TECHNICAL_FOLD)
-    assert texts[texts.index(TECHNICAL_FOLD) + 1] == "Model Quality", name
     meaning, cost = saved["range"]["meaning"], saved["cost"]["label"]
-    assert block[-2:] == [meaning, cost], name
-    rows = block[2 + 2 + len(saved["gates"]["blocks"]) : -2]
+    older = harness._between(texts, OLD_CHANCES, TECHNICAL_FOLD)
+    assert older[1] == EXPLANATION and older[-1] == meaning, name
+    chances = older[2:-1]
+    fold = texts.index(TECHNICAL_FOLD)
+    assert texts[fold + 1 : fold + 3] == ["Saved analysis", saved["gates"]["summary"]], name
+    block = harness._between(texts, "Saved analysis", "Model Quality")
+    assert block[-1] == cost and meaning not in block, name
+    rest = block[2:-1]
+    # One list again, in the order of a live analysis: nothing was lost on the way.
+    at = rest.index("Evidence level")
+    rows = [*rest[:at], *chances, *rest[at:]]
     # The cost's caveat, when the record supports one, is a row of its own under the cost.
     caveat = saved["cost"]["caveat"]
     expected = list(SAVED_ROWS)
@@ -1398,7 +1415,9 @@ def test_a_reopened_run_whose_gate_result_cannot_be_read_says_so_and_frames_noth
     note = "No gate result can be read from this saved analysis, so no gate framing is shown."
     for name in damaged:
         texts = rendered[name]["history"]
-        assert texts[:4] == ["Saved analysis", EXPLANATION, note, "Asset · venue"], name
+        result = harness._between(texts, "Kết quả kiểm tra", OLD_CHANCES)
+        assert result == ["Kết quả kiểm tra", note], name
+        assert texts[texts.index("Saved analysis") + 1] == "Asset · venue", name
         block = harness._between(texts, "Saved analysis", "Model Quality")
         assert DISPOSITION not in block, name
         assert texts[texts.index("Up (above the band)") + 1].endswith("%"), name
@@ -1462,11 +1481,15 @@ def test_a_damaged_saved_record_reads_honestly_on_the_screen(cases: dict, reopen
     assert harness._value(quality, "Asset") == "BTC/USDT"
     assert harness._value(quality, "Venue") == NOT_KEPT and "Asset · venue" not in quality
     assert harness._value(shown["probability_lost"], "Up (above the band)") == NOT_KEPT
+    assert OLD_CHANCES not in shown["probability_lost"], "a part without a figure is none"
+    assert EXPLANATION in shown["probability_lost"], "what the record says of them is kept"
     assert harness._value(shown["brief_lost"], "Evidence level") == NOT_KEPT
     bare = shown["only_a_run_id"]
-    assert bare[1] == (
+    assert bare[bare.index("Kết quả kiểm tra") + 1] == (
         "No gate result can be read from this saved analysis, so no gate framing is shown."
     )
+    # Without percentages there is no part for them: their rows say that they are not kept.
+    assert OLD_CHANCES not in bare and harness._value(bare, "Up (above the band)") == NOT_KEPT
     assert label not in harness._between(bare, "Saved analysis", "Model Quality")
 
 
@@ -1481,41 +1504,17 @@ def test_a_gate_view_of_a_version_this_screen_does_not_know_is_not_rendered(case
     known = goldens.render({"case": cases["risk_and_evidence"]}, {})["screens"]["case"]
     unknown = goldens.render({"case": other}, {})["screens"]["case"]
     lines = [gates["summary"], gates["framing"], *_gate_lines(other)]
-    for surface in ("single", "batch", "detail"):
-        shown = [text for text in unknown[surface] if text in lines]
-        # The kept "Hard gates" check still states its own finding (the stack's sentence).
-        assert shown == ([gates["summary"]] if surface == "detail" else []), surface
-        assert [text for text in known[surface] if text not in lines] == [
-            text for text in unknown[surface] if text not in lines
-        ], surface
-        if "first_screen" in other and surface != "detail":
-            assert known[surface] == unknown[surface]
-            assert other["first_screen"]["no_trade"]["framing"] in known[surface]
-        else:
-            assert gates["framing"] in known[surface], surface
-
-
-def test_the_storage_row_is_storage_at_request_time(cases: dict, screens: dict) -> None:
-    if "first_screen" in cases["storage_OK"]:
-        expected = {
-            "OK": "Đang lưu, chưa xác nhận",
-            "UNAVAILABLE": (
-                "CHƯA XÁC NHẬN ĐÃ LƯU. Kết quả này có thể mất khỏi lịch sử "
-                "sau khi app khởi động lại."
-            ),
-            "STATELESS": "Không lưu: chưa cài nơi lưu trữ",
-        }
-        for status, text in expected.items():
-            for surface in ("single", "batch"):
-                assert harness._value(screens[f"storage_{status}"][surface], "Lưu kết quả:") == text
-        return
-    rows = {
-        name: harness._value(screens[name]["single"], "Storage")
-        for name in ("storage_OK", "storage_UNAVAILABLE", "storage_STATELESS")
-    }
-    assert rows["storage_OK"] == "Storage available"
-    assert rows["storage_UNAVAILABLE"].startswith("Storage unavailable")
-    assert rows["storage_STATELESS"].startswith("No storage configured")
+    shown = [text for text in unknown["detail"] if text in lines]
+    # The kept "Hard gates" check still states its own finding (the stack's sentence).
+    assert shown == [gates["summary"]]
+    assert [text for text in known["detail"] if text not in lines] == [
+        text for text in unknown["detail"] if text not in lines
+    ]
+    assert gates["framing"] in known["detail"]
+    # On the board its lamps say that nothing was measured, never that there is no warning.
+    label = next(text for text in unknown["board"] if text.startswith("BTC, 1 giờ: "))
+    assert "chưa đo được biến động; chưa đo được thanh khoản" in label
+    assert "không có cảnh báo" not in " ".join(unknown["board"])
 
 
 def test_the_analyze_response_carries_no_save_receipt_by_design(

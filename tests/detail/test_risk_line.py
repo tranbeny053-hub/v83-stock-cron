@@ -24,7 +24,7 @@ from crypto_probability_engine.quant.probability_distributional import (
 from tests.fixtures.market_data import make_candles, make_downtrend_snapshot, make_snapshot
 
 ROOT = Path(__file__).resolve().parents[2]
-TITLE = "Mức lỗ 24 giờ (ước tính)"
+TITLE = "24 giờ tới có thể mất bao nhiêu?"
 LINES = {
     "EPISTEMIC_NOT_ALLOW": "Không có số: lúc này chưa đủ dữ liệu tin cậy cho coin này.",
     "NOT_LIVE_DATA": "Không có số: lần phân tích này không dùng giá thật.",

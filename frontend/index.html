@@ -3,293 +3,192 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#03150f" />
+    <meta name="theme-color" content="#0b0611" />
     <title>UCPE</title>
-    <link rel="stylesheet" href="/styles.css?v=vi-20261229-a" />
+    <link rel="stylesheet" href="/styles.css?v=ov-20261229-a" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
     <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   </head>
   <body>
     <canvas id="decor" aria-hidden="true"></canvas>
-    <svg class="store" width="0" height="0" aria-hidden="true">
-      <defs>
-        <radialGradient id="gold" cx=".34" cy=".28" r=".95"><stop offset="0" stop-color="#fffbe6" /><stop offset=".34" stop-color="#fbdc83" /><stop offset=".72" stop-color="#dca437" /><stop offset="1" stop-color="#8e5f12" /></radialGradient>
-        <symbol id="mark" viewBox="0 0 100 100">
-          <circle cx="50" cy="51.5" r="48" fill="#5f3f09" /><circle cx="50" cy="50" r="47" fill="url(#gold)" />
-          <circle cx="50" cy="50" r="41.5" fill="none" stroke="#65430a" stroke-opacity=".5" stroke-width="2.6" stroke-dasharray="1 3.35" stroke-linecap="round" />
-          <circle cx="50" cy="50" r="37" fill="none" stroke="#65430a" stroke-width="2" />
-          <rect x="33" y="33" width="34" height="34" rx="2" fill="#03150f" stroke="#7a5211" stroke-width="3.5" />
-          <path d="M40 43l7 7-7 7" fill="none" stroke="#46ecac" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-          <g fill="#5c3c08" font-family="ui-serif, Georgia, serif" font-weight="700" font-size="14" text-anchor="middle"><text x="50" y="27">₿</text><text x="75.5" y="55">Ξ</text><text x="50" y="83">₮</text><text x="24.5" y="55">₫</text></g>
-        </symbol>
-      </defs>
-    </svg>
-    <main>
-      <section class="login-panel gate" id="loginPanel">
-        <div class="gate-card note-frame">
-          <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
-          <h1>UCPE</h1>
-          <p class="lead">Theo dõi thị trường. Chỉ để phân tích.</p>
-          <form id="loginForm">
-            <label for="accessCode">Mã vào app</label>
-            <div class="prompt">
-              <input id="accessCode" name="code" type="password" autocomplete="current-password" />
-            </div>
-            <button class="gold-bar" type="submit">Vào app</button>
-          </form>
-          <p class="muted" id="loginStatus" role="status" aria-live="polite"></p>
-          <p class="small">Không đặt lệnh, không giữ tiền, không tự giao dịch.</p>
-          <div class="seal" aria-hidden="true">Phát tài<br />Phát lộc</div>
+
+    <main class="gate" id="loginPanel">
+      <div class="gate-sign" id="sign">
+        <h1 class="logo">UCPE</h1>
+        <p class="lead">Máy đo rủi ro coin. Không báo mua, không báo bán.</p>
+      </div>
+      <form class="frame door" id="loginForm">
+        <label for="accessCode">Mã vào app</label>
+        <div class="field">
+          <input id="accessCode" name="code" type="password" autocomplete="current-password" />
         </div>
-      </section>
-
-      <section class="workspace hidden" id="workspace">
-        <header class="topbar">
-          <div class="topbar-in">
-            <button class="brand" id="brand" type="button" aria-label="UCPE, bấm để tung tiền">
-              <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
-              <span><b>UCPE</b><small>Theo dõi thị trường. Chỉ để phân tích.</small></span>
-            </button>
-            <nav class="tabs" aria-label="Các phần của app">
-              <button class="tab active" type="button" data-tab="batch" aria-current="page">
-                <svg class="tab-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
-                <span>Nhiều coin</span>
-              </button>
-              <button class="tab" type="button" data-tab="single">
-                <svg class="tab-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.5" /></svg>
-                <span>Một coin</span>
-              </button>
-              <button class="tab" type="button" data-tab="watchlist">
-                <svg class="tab-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.5-4.5 2.5 1-5L4.8 10.2l5-.6z" /></svg>
-                <span>Theo dõi</span>
-              </button>
-              <button class="tab" type="button" data-tab="recent">
-                <svg class="tab-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></svg>
-                <span>Lịch sử</span>
-              </button>
-              <button class="tab" type="button" data-tab="dev">
-                <svg class="tab-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5" /></svg>
-                <span>Kỹ thuật</span>
-              </button>
-            </nav>
-            <button class="rain-switch" id="rainSwitch" type="button" aria-pressed="true" title="Bật hoặc tắt mưa tiền">
-              <i aria-hidden="true"></i><span>Mưa tiền</span>
-            </button>
-            <button class="ghost hidden" id="logoutButton" type="button">Đăng xuất</button>
-          </div>
-        </header>
-
-        <div class="shell">
-          <h1 class="visually-hidden">UCPE</h1>
-          <section
-            class="honesty-banner global-probability-legend"
-            id="heuristicBanner"
-            lang="vi"
-            aria-label="Lưu ý khi đọc kết quả"
-          >
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5L2.8 19.5h18.4z" /><path d="M12 10v4.5M12 17.2v.1" /></svg>
-            <span>Đây không phải dự báo đã được kiểm chứng, không phải lời khuyên tài chính và không hứa có lãi. Số lên/xuống cũ nằm trong phần Chi tiết.</span>
-          </section>
-
-          <section class="shell-status-bar" aria-label="Phiên đăng nhập, nơi lưu trữ và lần làm mới gần nhất">
-            <div class="status-stack">
-              <span class="status-pill" id="sessionStatus">Chưa đăng nhập</span>
-              <span class="status-badge status-unknown" id="persistenceStatusBadge">Nơi lưu trữ, lần kiểm tra gần nhất: chưa rõ</span>
-              <span class="muted" id="lastRefreshed">Chưa làm mới lần nào</span>
-            </div>
-            <button class="ghost" id="refreshButton" type="button" disabled>Phân tích lại</button>
-          </section>
-
-          <section class="panel hidden" id="singlePanel">
-            <div class="note-frame">
-              <form id="singleForm" class="analysis-form">
-                <label>
-                  Coin
-                  <input name="symbol" value="BTC" autocomplete="off" />
-                </label>
-                <label>
-                  Tin tức
-                  <select name="analysis_mode">
-                    <option value="METRICS_ONLY">Không đọc tin tức</option>
-                    <option value="NEWS_ADDON">Có đọc tin tức</option>
-                  </select>
-                </label>
-                <button class="gold-bar" type="submit">Phân tích</button>
-              </form>
-            </div>
-            <div class="loading hidden" id="singleLoading">
-              <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
-              <span>Đang đọc tên coin</span><span>Đang kiểm tra</span><span>Đang tính</span><span>Đang hiện kết quả</span>
-            </div>
-            <p class="heat-label">Độ nóng của tín hiệu — không phải rủi ro</p>
-            <div id="singleResult" class="horizon-results" aria-label="Kết quả của một coin, theo khung giờ"></div>
-          </section>
-
-          <section class="panel" id="batchPanel">
-            <div class="cols">
-              <div class="note-frame side">
-                <section class="radar-paste" aria-label="Chọn coin để phân tích">
-                  <label for="radarText">Dán tin RADAR vào đây</label>
-                  <div class="term">
-                    <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i>radar</div>
-                    <textarea id="radarText" rows="6" autocomplete="off" spellcheck="false"></textarea>
-                  </div>
-                  <p class="radar-status" id="radarStatus" role="status" aria-live="polite"></p>
-                  <ul class="coin-chips" id="coinChips" aria-label="Các coin sẽ phân tích" tabindex="-1"></ul>
-                  <form class="coin-add" id="coinForm">
-                    <label for="coinInput">Tên coin</label>
-                    <input id="coinInput" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-                    <button class="ghost" id="coinAddButton" type="submit">Thêm coin</button>
-                  </form>
-                  <p class="muted" id="coinNote" role="status" aria-live="polite"></p>
-                </section>
-                <form id="batchForm" class="analysis-form stacked">
-                  <textarea id="batchSymbols" name="symbols" hidden></textarea>
-                  <div class="control-row">
-                    <label>
-                      Khung giờ
-                      <select name="timeframe">
-                        <option value="15m">15 phút (15m)</option>
-                        <option value="1H">1 giờ (1H)</option>
-                        <option value="4H" selected>4 giờ (4H)</option>
-                        <option value="1D">1 ngày (1D)</option>
-                        <option value="1W">1 tuần (1W)</option>
-                        <option value="1M">1 tháng (1M)</option>
-                      </select>
-                    </label>
-                    <label>
-                      Tin tức
-                      <select name="analysis_mode">
-                        <option value="METRICS_ONLY">Không đọc</option>
-                        <option value="NEWS_ADDON">Có đọc</option>
-                      </select>
-                    </label>
-                  </div>
-                  <button class="gold-bar" id="batchSubmit" type="submit" disabled>Phân tích</button>
-                  <p class="muted">App chỉ điền giúp bạn. Bấm nút thì app mới phân tích.</p>
-                </form>
-              </div>
-              <div class="main-col">
-                <div class="loading hidden" id="batchLoading">
-                  <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
-                  <span>Đang gửi</span><span>Đang phân tích từng coin</span><span>Đang hiện kết quả</span>
-                </div>
-                <div id="batchResult" class="result-grid"></div>
-              </div>
-            </div>
-          </section>
-
-          <section class="panel hidden" id="watchlistPanel">
-            <div class="note-frame">
-              <form id="watchlistForm" class="analysis-form">
-                <label>
-                  Coin
-                  <input name="symbol" value="BTC" autocomplete="off" />
-                </label>
-                <label>
-                  Tin tức
-                  <select name="analysis_mode" id="watchlistMode">
-                    <option value="METRICS_ONLY">Không đọc tin tức</option>
-                    <option value="NEWS_ADDON">Có đọc tin tức</option>
-                  </select>
-                </label>
-                <button class="ghost" type="submit">Thêm coin</button>
-              </form>
-              <p class="muted" id="watchlistStatus">Chưa tải danh sách theo dõi.</p>
-              <div id="watchlistList" class="watchlist-list" aria-label="Các coin đang theo dõi"></div>
-            </div>
-            <section id="watchlistView" class="watchlist-view hidden">
-              <div class="watchlist-view-header">
-                <button class="ghost" id="backToWatchlist" type="button">Quay lại danh sách</button>
-                <h2 id="watchlistSymbolTitle">Coin đang xem</h2>
-              </div>
-              <div class="loading hidden" id="watchlistLoading">
-                <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
-                <span>Đang phân tích sáu khung giờ</span><span>Đang chuẩn bị phần Chi tiết</span>
-              </div>
-              <p class="heat-label">Độ nóng của tín hiệu — không phải rủi ro</p>
-              <div
-                id="watchlistResult"
-                class="horizon-results"
-                aria-label="Kết quả của coin đang theo dõi, theo khung giờ"
-              ></div>
-            </section>
-          </section>
-
-          <section class="panel hidden" id="recentPanel">
-            <div class="note-frame">
-              <div class="recent-filters" id="recentFilters" aria-label="Lọc lịch sử">
-                <label for="recentSymbolFilter">Coin
-                  <select id="recentSymbolFilter"><option value="">Tất cả coin</option></select>
-                </label>
-                <label for="recentTimeframeFilter">Khung giờ
-                  <select id="recentTimeframeFilter"><option value="">Tất cả khung giờ</option></select>
-                </label>
-                <label for="recentModeFilter">Tin tức
-                  <select id="recentModeFilter"><option value="">Có và không đọc tin tức</option></select>
-                </label>
-                <button class="ghost" id="clearRecentFilters" type="button">Bỏ lọc</button>
-              </div>
-              <p class="muted" id="recentStatus" role="status" aria-live="polite">Chưa tải lịch sử.</p>
-              <div id="recentList" class="recent-list" aria-label="Các lần phân tích gần đây"></div>
-            </div>
-          </section>
-
-          <section class="panel hidden" id="devPanel" lang="en" data-keep-text>
-            <div class="note-frame">
-              <p class="muted dev-mode-status" id="devModeStatus">Dev Mode is disabled in this deployment.</p>
-              <form id="devForm" class="control-row">
-                <label for="devCode">Dev Mode code</label>
-                <input id="devCode" name="code" type="password" autocomplete="current-password" />
-                <button class="ghost" type="submit">Re-auth</button>
-              </form>
-              <div class="control-row">
-                <button class="ghost" id="loadRuns" type="button">Load Runs</button>
-              </div>
-              <div id="devResult" class="terminal-output"></div>
-              <p>
-                <span class="build-fingerprint muted" data-build-fingerprint>
-                  Build fingerprint…
-                </span>
-              </p>
-            </div>
-          </section>
-
-          <div id="detailPanel" class="detail-panel hidden" aria-live="polite"></div>
-          <footer class="site-signature">Copyright © 2026 by Kha</footer>
-        </div>
-      </section>
+        <button class="go" type="submit">Vào app</button>
+        <p class="hint" id="loginStatus" role="status" aria-live="polite"></p>
+        <p class="small">Không đặt lệnh, không giữ tiền, không tự giao dịch.</p>
+      </form>
+      <p class="copyright">© 2026 Kha</p>
     </main>
-    <template id="overviewTemplate">
-      <article class="result-card note-frame">
-        <header>
-          <h2></h2>
-          <button class="detail-button ghost" type="button">Chi tiết</button>
-        </header>
-        <dl></dl>
-        <p class="news-note"></p>
-      </article>
-    </template>
-    <template id="compareTemplate">
-      <section class="compare note-frame">
-        <table class="compare-table">
-          <caption></caption>
-          <thead>
-            <tr>
-              <th scope="col">Coin</th>
-              <th scope="col">Dữ liệu</th>
-              <th scope="col">Mức lỗ 24 giờ (ước tính, chưa kiểm chứng)</th>
-              <th scope="col">Kết quả kiểm tra</th>
-              <th scope="col">Lưu kết quả</th>
-              <th scope="col"><span class="visually-hidden">Chi tiết</span></th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-        <p class="compare-note">Xếp theo thứ tự bạn nhập, không phải xếp hạng. Bảng này không nói nên mua coin nào. <span data-loss-note>Mức lỗ: ước tính cứ 20 ngày thì khoảng 1 ngày, giá sau 24 giờ giảm hơn mức này; không phải mức lỗ tối đa. </span>Không có cảnh báo không có nghĩa là an toàn. Not validated by UCPE (UCPE chưa kiểm chứng).</p>
-      </section>
-    </template>
-    <script src="/app.js?v=vi-20261229-a" type="module"></script>
+
+    <div class="app" id="workspace" hidden>
+      <header class="marquee">
+        <canvas class="glass" id="glass" aria-hidden="true"></canvas>
+        <div class="marquee-in">
+          <button class="brand" id="brand" type="button" aria-label="UCPE, bấm để tung tiền"><span class="logo">UCPE</span></button>
+          <nav class="tabs" aria-label="Các phần của app">
+            <button type="button" data-tab="board" aria-current="page"><i aria-hidden="true">&#xE008;</i><span>Tổng quan</span></button>
+            <button type="button" data-tab="follow"><i aria-hidden="true">&#xE006;</i><span>Theo dõi</span></button>
+            <button type="button" data-tab="history"><i aria-hidden="true">&#xE005;</i><span>Lịch sử</span></button>
+            <button type="button" data-tab="tech"><i aria-hidden="true">&#xE007;</i><span>Kỹ thuật</span></button>
+          </nav>
+          <button class="leave" id="logoutButton" type="button" aria-label="Đăng xuất"><i aria-hidden="true">&#xE00C;</i><span>Đăng xuất</span></button>
+        </div>
+      </header>
+
+      <main class="page">
+        <h1 class="unseen">UCPE</h1>
+        <section class="caution" id="honestyLine" aria-label="Lưu ý khi đọc kết quả">
+          <p>Các con số ở đây là ước tính chưa được kiểm chứng. Không phải lời khuyên tài chính, không hứa có lãi.</p>
+        </section>
+
+        <section id="tab-board">
+          <section class="frame waiting" id="waiting" hidden aria-label="Đang chờ để phân tích">
+            <p id="waitingSaid" role="status" aria-live="polite"></p>
+            <button class="quiet" id="cancelWait" type="button">Bỏ</button>
+          </section>
+
+          <section class="frame slot" id="slot" aria-labelledby="slotTitle">
+            <div class="slot-in">
+              <h2 id="slotTitle">Chọn coin</h2>
+              <label class="hint" for="radarText">Dán tin RADAR vào đây</label>
+              <div class="field"><textarea id="radarText" rows="4" autocomplete="off" spellcheck="false"></textarea></div>
+              <p class="hint" id="radarSaid" role="status" aria-live="polite"></p>
+            </div>
+            <div class="slot-out">
+              <h3 id="coinCount">Đã chọn 0/5</h3>
+              <ul class="tokens" id="tokens" aria-label="Các coin sẽ phân tích" tabindex="-1"></ul>
+              <button class="go" id="start" type="button" disabled>Phân tích</button>
+              <p class="hint" id="startHint"></p>
+              <div class="more" id="usual" hidden>
+                <h4>Coin bạn đang theo dõi</h4>
+                <ul class="tokens" id="usualTokens"></ul>
+              </div>
+              <div class="more" id="others" hidden>
+                <h4>Cổ phiếu và vàng trong tin</h4>
+                <p class="hint">Không phải coin nên app không tự chọn. Chạm nếu bạn vẫn muốn xem.</p>
+                <ul class="tokens" id="othersTokens"></ul>
+              </div>
+              <form class="add" id="coinForm">
+                <label for="coinInput">Coin khác</label>
+                <input id="coinInput" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+                <button class="quiet" id="coinAddButton" type="submit">Thêm</button>
+              </form>
+              <p class="hint" id="coinNote" role="status" aria-live="polite"></p>
+              <div class="add news">
+                <label for="news">Tin tức</label>
+                <select id="news">
+                  <option value="METRICS_ONLY">Không đọc tin tức</option>
+                  <option value="NEWS_ADDON">Có đọc tin tức</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <section class="frame board" id="board" hidden aria-label="Tổng quan: mỗi coin sáu khung giờ">
+            <div class="state">
+              <p><span id="boardSaid" role="status" aria-live="polite"></span><span id="savesSaid"></span><b id="tapSaid" hidden></b></p>
+              <div class="acts">
+                <button class="quiet" id="change" type="button" aria-controls="slot" aria-expanded="false">Chọn coin</button>
+                <button class="quiet" id="again" type="button" disabled aria-label="Phân tích lại"><i aria-hidden="true">&#xE00B;</i><span id="againSaid">Phân tích lại</span></button>
+              </div>
+              <div class="bar" id="bar" hidden aria-hidden="true"></div>
+            </div>
+            <div class="pin" id="pin">
+              <section class="strip" aria-label="Kết quả chung">
+                <h2 id="strip"></h2>
+                <p id="stripSaid"></p>
+                <button class="why" id="why" type="button" hidden>Vì sao?</button>
+              </section>
+              <div class="cols" id="cols" hidden>
+                <p id="colsSaid"></p>
+                <div class="six" id="six"></div>
+              </div>
+            </div>
+            <p class="intro" id="intro"></p>
+            <div class="bands" id="bands"></div>
+            <div class="legend" id="legend"></div>
+          </section>
+        </section>
+
+        <section class="frame list" id="tab-follow" hidden>
+          <header>
+            <h2>Theo dõi</h2>
+            <p class="hint">Các coin bạn muốn xem lại.</p>
+            <form class="add" id="watchlistForm">
+              <label for="watchlistInput">Thêm coin</label>
+              <input id="watchlistInput" name="symbol" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <button class="quiet" type="submit">Thêm</button>
+            </form>
+            <p class="hint" id="watchlistStatus" role="status" aria-live="polite">Chưa tải danh sách theo dõi.</p>
+          </header>
+          <ul class="rows" id="watchlistList" aria-label="Các coin đang theo dõi"></ul>
+        </section>
+
+        <section class="frame list" id="tab-history" hidden>
+          <header>
+            <h2>Lịch sử</h2>
+            <p class="hint">Mỗi dòng là một lần phân tích, mới nhất ở trên.</p>
+            <div class="filters" id="recentFilters" role="group" aria-label="Lọc lịch sử">
+              <label for="recentSymbolFilter">Coin
+                <select id="recentSymbolFilter"><option value="">Tất cả coin</option></select>
+              </label>
+              <label for="recentTimeframeFilter">Khung giờ
+                <select id="recentTimeframeFilter"><option value="">Tất cả khung giờ</option></select>
+              </label>
+              <label for="recentModeFilter">Tin tức
+                <select id="recentModeFilter"><option value="">Có và không đọc tin tức</option></select>
+              </label>
+              <button class="quiet" id="clearRecentFilters" type="button">Bỏ lọc</button>
+            </div>
+            <p class="hint" id="recentStatus" role="status" aria-live="polite">Chưa tải lịch sử.</p>
+          </header>
+          <ul class="rows" id="recentList" aria-label="Các lần phân tích gần đây"></ul>
+        </section>
+
+        <section class="frame list" id="tab-tech" hidden>
+          <header>
+            <h2>Kỹ thuật</h2>
+            <p class="hint">Phần dành cho người sửa app.</p>
+          </header>
+          <button class="switch" id="rainSwitch" type="button" aria-pressed="true"><i aria-hidden="true"></i><span>Mưa tiền ở màn hình vào app</span></button>
+          <div class="dev" id="devPanel" lang="en" data-keep-text>
+            <p id="devModeStatus">Dev Mode is disabled in this deployment.</p>
+            <form class="add" id="devForm">
+              <label for="devCode">Dev Mode code</label>
+              <input id="devCode" name="code" type="password" autocomplete="current-password" />
+              <button class="quiet" type="submit">Re-auth</button>
+            </form>
+            <button class="quiet" id="loadRuns" type="button">Load Runs</button>
+            <div class="output" id="devResult"></div>
+            <p><span data-build-fingerprint>Build fingerprint…</span></p>
+          </div>
+        </section>
+
+        <footer class="floor">
+          <p id="sessionStatus" role="status">Chưa đăng nhập</p>
+          <p id="persistenceStatusBadge">Nơi lưu trữ, lần kiểm tra gần nhất: chưa rõ</p>
+          <p class="copyright">© 2026 Kha</p>
+        </footer>
+      </main>
+    </div>
+
+    <dialog class="frame sheet" id="whyBox" aria-labelledby="whyTitle">
+      <h2 id="whyTitle"></h2>
+      <p id="whyReason"></p>
+      <h3 id="whyUseTitle"></h3>
+      <p id="whyUse"></p>
+      <form id="whyForm" method="dialog"><button class="go" type="submit">Đã hiểu</button></form>
+    </dialog>
+    <script src="/app.js?v=ov-20261229-a" type="module"></script>
   </body>
 </html>

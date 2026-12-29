@@ -10,6 +10,9 @@ from decimal import Decimal
 
 from crypto_probability_engine.detail.decision_view import PROBABILITY_TYPE
 
+# The head of a result in the owner's words of 2026-12-29. Readers took the one before it, "KHÔNG
+# GIAO DỊCH (NO_TRADE)", for a halt of trading. A record read back has it too (saved_run_view.py).
+NO_TRADE_HEADLINE = "NO_TRADE: app không báo mua hay bán"
 _VENUES = {"binance": "Binance", "okx": "OKX"}
 _REASONS = {
     "TAIL_RISK_BREACH": "nguy cơ giá biến động cực mạnh vượt mức cho phép.",
@@ -113,7 +116,7 @@ def _no_trade(gates: dict, action: str) -> dict | None:
         return None
     blocks = sorted(gates["blocks"], key=lambda block: _KIND_ORDER[block["kind"]])
     return {
-        "headline": "KHÔNG GIAO DỊCH (NO_TRADE)",
+        "headline": NO_TRADE_HEADLINE,
         "reason_lines": ["Lý do: " + _reason(block, gates["risk_gate_active"]) for block in blocks],
         "framing": (
             "Đây là nhận định về thị trường hoặc chi phí mua bán, chỉ để phân tích, "

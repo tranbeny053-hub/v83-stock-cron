@@ -89,12 +89,10 @@ def _rendered_detail_overviews() -> list[list[list[object]]]:
             "decisionDataText",
             "notAssessedByView",
             "acceptedViewOf",
-            # renderStructuredDetail renders the "As of (Vietnam)" row, so its formatters come too.
+            # technicalSections renders the "As of (Vietnam)" row, so its formatters come too.
             "vietnamTimeParts",
             "formatVietnamTime",
-            "renderRiskLine",
-            "foldTechnicalSections",
-            "renderStructuredDetail",
+            "technicalSections",
         )
     )
     script = f"""
@@ -107,7 +105,6 @@ const element = () => ({{
   textContent: "",
 }});
 const document = {{ createElement: element }};
-const detailPanel = {{ replaceChildren() {{}}, classList: {{ remove() {{}} }} }};
 const keyValueTable = (values) => {{
   overviewRows.push(values.map(([label, value]) => [label, formatValue(value)]));
   return element();
@@ -127,7 +124,7 @@ const rendered = cases.map((item) => {{
   overviewRows.length = 0;
   const frontend_display = {{}};
   if (item.includeLive) frontend_display.is_live_data = item.live;
-  renderStructuredDetail(
+  technicalSections(
     {{ frontend_display, debug: {{ persistence_status: item.status }} }},
     {{}},
   );

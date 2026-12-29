@@ -11,13 +11,14 @@ own code, so the card cannot drift from what the default screen shows:
   and the card marks them SYNTHETIC. The invalid-data state is unreachable today as well: on
   live data the venue selection refuses what the view would call invalid, and the analysis ends
   in an error (the venue selection). The card marks it SYNTHETIC too;
-- each scenario's block is the Decision view exactly as the detail panel shows it: the real
-  frontend's own function (frontend/app.js renderDecisionViewSection, and everything it calls)
-  runs under node and its output is printed in order, nothing added and nothing left out;
+- each scenario's block is the whole Decision view: the real frontend's own function
+  (frontend/app.js renderDecisionViewSection, and everything it calls) runs under node and its
+  output is printed in order, nothing added and nothing left out. A detail opens on the headline,
+  the sentence and the gates of it, and keeps the rows and the notes in its closed technical part;
 - the three places the screen speaks of storage are shown as the screen shows them: the badge at
-  the top of the page (updatePersistenceStatus), the Decision view's Storage row once the screen
-  holds the analysis's save receipt (the backend's own receipt, api/save_receipt.py, in the
-  frontend's own words, saveReceiptText), and Overview's "Storage when requested" row;
+  the end of the page (updatePersistenceStatus), the analysis's save receipt (the backend's own
+  receipt, api/save_receipt.py, in the frontend's own words, saveStateText), and Overview's
+  "Storage when requested" row;
 - the numbers are illustrative fixtures, never market data, and nothing here reads a database.
 
 The questions ask what a screen MEANS, in words the screen does not use: none can be answered by
@@ -150,7 +151,9 @@ _FUNCTIONS = (
     "gateFramingBlocks",
     "gateDetailList",
     "renderReferenceDisplay",
-    "saveReceiptText",
+    "saveReceiptState",
+    "referenceHistoryLine",
+    "saveStateText",
     "renderDecisionViewSection",
     "updatePersistenceStatus",
 )
@@ -163,10 +166,9 @@ _CONSTANTS = (
     "STORAGE_ROW_LABEL",
 )
 # The page's DOM builders, standing in as recorders: each keeps what a user would read, in the
-# order the section holds it. The Storage row then takes the receipt's text, as the screen does
-# it (watchSaveReceipt): only where the backend's receipt is one this screen can show. The badge
-# is written by the page's own function, and Overview's row is the page's own text for the
-# status the analysis carries.
+# order the section holds it. The Storage row then takes the receipt's text, which the screen shows
+# beside the open analysis (drawSaveState). The badge is written by the page's own function, and
+# Overview's row is the page's own text for the status the analysis carries.
 _RECORD = """
 const noClasses = { add() {}, remove() {} };
 const persistenceStatusBadge = { textContent: "", dataset: {}, classList: noClasses };
@@ -181,10 +183,10 @@ function listBlock(items = []) {
 function section(title, children) { return { title, blocks: children }; }
 const shown = cases.map(([payload, receipt, badge]) => {
   const drawn = renderDecisionViewSection(payload, decisionViewOf(payload));
-  const text = saveReceiptText(receipt, payload.run_id);
+  const text = saveStateText(saveReceiptState(receipt, payload.run_id), payload);
   for (const block of drawn.blocks) {
     for (const row of block.kind === "rows" ? block.rows : []) {
-      if (row[0] === STORAGE_ROW_LABEL && text !== null) row[1] = text;
+      if (row[0] === STORAGE_ROW_LABEL) row[1] = text;
     }
   }
   updatePersistenceStatus(badge);
@@ -196,7 +198,7 @@ const shown = cases.map(([payload, receipt, badge]) => {
 });
 process.stdout.write(JSON.stringify(shown));
 """
-# Overview's label for storage's status when the analysis was requested (renderStructuredDetail).
+# Overview's label for storage's status when the analysis was requested (technicalSections).
 REQUESTED_ROW_LABEL = "Storage when requested"
 
 
@@ -215,7 +217,7 @@ class Scenario:
     usable_book: bool = True  # False: a book was served whose spread the measure refuses
     kill: bool = False  # the kill switch (SYNTHETIC: a constant False in the product today)
     requested: str = "OK"  # storage's status when the analysis was requested
-    badge: str = "OK"  # storage's status when it was last asked (the badge at the top)
+    badge: str = "OK"  # storage's status when it was last asked (the badge)
     receipt: str = save_receipt.SAVED  # the save receipt's state for this analysis
 
 
@@ -497,9 +499,10 @@ The governing plan's §23 requires this check. Its criterion is quoted after the
 Some analyses below are **SYNTHETIC**: they show states the product cannot show today. The notes
 after the answer key say which, and why.
 
-Each analysis below is one screen, as the product draws it: the storage badge at the top of the
-page, the **Decision view** as the detail panel shows it, and one row from the Overview section
-further down the same panel.
+Each analysis below is one analysis in the product's own words: the storage badge at the end of the
+page, the whole **Decision view** of its detail, and one row from the Overview section further down
+the same detail. The app shows these sentences in Vietnamese; this card prints them as the code has
+them, in English.
 
 ## How to run it (about thirty minutes)
 
@@ -517,17 +520,16 @@ for more than one reason, so more than one of them can be yes. If it is not bloc
 three are no.
 """
 
-# What the Single Crypto Analysis screen shows around the view, for each timeframe (frontend/app.js
-# horizonCard). Each is (the words the card uses for it, a literal of horizonCard that renders it,
-# whether that literal sits in horizonCard's own `if (view)` branch or outside both branches).
+# What the board and an open detail show beside the view (frontend/app.js). Each is (the words the
+# card uses for it, the function that draws it, a literal of that function).
 OUTSIDE_THE_VIEW = (
-    ("a BLOCK banner naming the check that blocks", "`matrix-block-banner ${alert}`", False),
-    ("a role label", "displayRole(role.role)", False),
-    ("a role sentence", "role.plainEnglish", True),
-    ("a Signal heat row", '"Signal heat (not risk)"', True),
-    ("the data-source line", "dataBannerFor(payload)", False),
+    ("one sentence about NO_TRADE for the whole board", "drawVerdict", "BOARD_WORDS.reason"),
+    ("a red sign where the extreme-move gate blocks", "cellInside", "bolt()"),
+    ("a line under a coin whose liquidity fails", "drawLine", "BOARD_WORDS.thin"),
+    ("the coin's 24-hour loss figure and its label", "drawLoss", "BOARD_WORDS.lossTag"),
+    ("the measured liquidity, cost and data", "dataPart", "book.spread_frac"),
 )
-# The sections the detail panel shows under the Decision view (renderStructuredDetail), in order.
+# The sections of a detail's technical part under the Decision view (technicalSections), in order.
 UNDER_THE_VIEW = (
     "Decision (Probability interpretation and the Actionability stack)",
     "Model Quality",
@@ -566,28 +568,30 @@ _LIMITS = """
 - What the questions are for. Question 5, and question 1 wherever something other than a
   measured finding blocks, are answered wrongly by a reader who takes BLOCK or the Gate
   disposition for a call on the market. Question 6 is answered wrongly by a reader who takes
-  the badge at the top, or the "Storage when requested" row, for the word on this one
-  analysis: on every analysis here at least one of those two says something else than the
-  Decision view's Storage row, which is the save receipt.
-- Each analysis's Decision view is what the detail panel shows, line for line: the product's
-  own screen code drew it for this card, and the badge and the Overview row with it. The
-  cards of the Single Crypto Analysis and Batch Crypto Analysis screens show the same
-  headline, sentence, gate summary, framing and rows; they leave out the list of active
-  gates and the notes under the rows. This card shows no layout or colours.
+  the badge, or the "Storage when requested" row, for the word on this one analysis: on
+  every analysis here at least one of those two says something else than the Storage row of
+  this card, which is the save receipt.
+- Every line of an analysis is a line of its detail: the product's own screen code drew it
+  for this card, and the badge and the Overview row with it. A detail opens on the headline,
+  the sentence and the gates; the save receipt stands under them, in the row "Lưu kết quả"
+  (Storage here); the other rows and the notes are in its closed technical part. Where the
+  backend sends its own first sentences (NO_TRADE and its reasons), a detail opens on
+  those, and the headline and the gates of this card stand in the technical part too. This
+  card shows no layout or colours.
 - The screens show more than this, and none of the following is on this card, so a PASS
   here says nothing about it:
-  - On the Single Crypto Analysis screen, each timeframe also shows:
+  - The board and an open detail also show:
 {outside}
-  - Under the Decision view, the detail panel also shows:
+  - Under the Decision view, the technical part also shows:
 {under}
 - The three storage lines. The badge is what storage said when it was last asked, by any
   request. "Storage when requested" is what it said when this analysis was requested. The
-  Decision view's Storage row is this analysis's save receipt: after an analysis is shown,
+  Storage row of this card is this analysis's save receipt: after an analysis is shown,
   the screen asks the backend whether that analysis was saved and shows the state the
-  backend gives. Until a receipt answers, that row shows storage's status when the analysis
-  was requested instead. The states on this card are examples, each one the product can
-  give today: saved ({saved}), not confirmed ({unconfirmed}) and not retained
-  ({unretained}). One more exists and is not on this card ("Saving… not yet confirmed").
+  backend gives. The states on this card are examples, each one the product can give
+  today: saved ({saved}), not confirmed ({unconfirmed}) and not retained
+  ({unretained}). One more exists and is not on this card ("Saving… not yet confirmed"): the
+  row says it until a receipt answers.
 - The save receipt is built, and whether its wording is understood is what question 6
   tests: its UX acceptance is open until this check is run.
 """
@@ -651,7 +655,7 @@ def card_markdown() -> str:
     drawn = screens()
     for screen in drawn:
         lines += ["", f"## Analysis {screen['scenario'].letter}", ""]
-        lines += [f"At the top of the page: {screen['badge']}", "", "### Decision view", ""]
+        lines += [f"At the end of the page: {screen['badge']}", "", "### Decision view", ""]
         # The section's own blocks, in its own order: the first is the view's headline. A text
         # that is empty is not on the screen either.
         blocks = [block for block in screen["blocks"] if block.get("text", "x").strip()]

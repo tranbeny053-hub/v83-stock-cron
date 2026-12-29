@@ -28,6 +28,7 @@ from crypto_probability_engine.api.schemas import (
     AnalysisRequest,
     AnalysisResponse,
     AssetClass,
+    BoardDisplay,
     ErrorCode,
     FirstScreen,
     RiskLine,
@@ -53,6 +54,7 @@ from crypto_probability_engine.derivatives_intel.schemas import (
     METHODOLOGY_VERSION_V0,
     METHODOLOGY_VERSION_V1,
 )
+from crypto_probability_engine.detail.board_display import build_board_display
 from crypto_probability_engine.detail.builder import build_detail_view
 from crypto_probability_engine.detail.decision_brief import (
     HEURISTIC_METHOD,
@@ -746,6 +748,22 @@ def _analyze(
         except Exception:
             # This optional presentation must never prevent delivery of the analysis.
             response.pop("first_screen", None)
+        try:
+            response["board_display"] = BoardDisplay.model_validate(
+                build_board_display(
+                    candles=snapshot.candles,
+                    timeframe=request.timeframe,
+                    tail_risk_state=quant_result["tail_risk_state"],
+                    hard_blocks=quant_result["gate_result"]["hard_blocks"],
+                    epistemic_action=quant_result["epistemic_sufficiency_state"].get("action"),
+                    is_live_data=data_quality.get("is_live_data"),
+                    # Only a 4H analysis has a loss line, and only an available one a figure.
+                    loss_pct_1dp=getattr(response.get("risk_line"), "loss_pct_1dp", None),
+                )
+            )
+        except Exception:
+            # Nor must this one.
+            response.pop("board_display", None)
     validated = AnalysisResponse.model_validate(response).model_dump(mode="json")
     if "decision_view" not in response:
         # No view, no key: the automation analysis and OOS arms carry no decision_view at all.
@@ -758,6 +776,8 @@ def _analyze(
         validated.pop("risk_line", None)
     if "first_screen" not in response:
         validated.pop("first_screen", None)
+    if "board_display" not in response:
+        validated.pop("board_display", None)
     derivatives_block = validated["derivatives_intelligence"]
     derivatives_snapshot_required = derivatives_block["block_status"] in {
         "ACTIVE",

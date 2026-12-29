@@ -198,6 +198,41 @@
         }
       }
     },
+    "board_display": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["schema", "falls", "example"],
+      "properties": {
+        "schema": { "const": "board-display.v1" },
+        "falls": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["blocks", "averaged", "span", "fall", "level", "line"],
+          "properties": {
+            "blocks": { "type": "integer", "minimum": 0, "maximum": 5 },
+            "averaged": { "type": "integer", "minimum": 1 },
+            "span": { "type": "string", "pattern": "^[0-9]+ (ngày|tháng|năm)$" },
+            "fall": {
+              "type": ["string", "null"], "pattern": "^((chưa tới|hơn) )?[0-9]{1,2},[0-9]%$"
+            },
+            "level": { "type": "string", "pattern": "^[0-9]{1,2},[0-9]%$" },
+            "line": { "type": "string" }
+          },
+          "if": { "properties": { "fall": { "type": "null" } }, "required": ["fall"] },
+          "then": { "properties": { "blocks": { "const": 0 } } }
+        },
+        "example": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["amount_vnd", "loss_over_vnd", "line"],
+          "properties": {
+            "amount_vnd": { "const": 1000000 },
+            "loss_over_vnd": {
+              "type": "integer", "minimum": 1000, "exclusiveMaximum": 1000000, "multipleOf": 1000
+            },
+            "line": { "type": "string" }
+          }
+        }
+      }
+    },
     "first_screen": {
       "type": ["object", "null"],
       "additionalProperties": false,

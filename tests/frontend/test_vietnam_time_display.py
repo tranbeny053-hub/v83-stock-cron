@@ -14,7 +14,8 @@ def _extract_function(source: str, name: str) -> str:
     function_start = source.index(f"function {name}(")
     async_start = function_start - len("async ")
     start = async_start if source[async_start:function_start] == "async " else function_start
-    opening_brace = source.index("{", function_start)
+    # Past the parameter list first: a default parameter may itself be "{}".
+    opening_brace = source.index(") {\n", function_start) + 2
     depth = 0
     for index in range(opening_brace, len(source)):
         if source[index] == "{":
@@ -50,18 +51,16 @@ def _run_node(script: str, *, env: dict[str, str] | None = None) -> str:
 
 
 def test_vietnam_formatters_render_known_instants_and_boundaries() -> None:
-    functions = _functions("vietnamTimeParts", "formatVietnamTime", "formatVietnamClock")
+    functions = _functions("vietnamTimeParts", "formatVietnamTime")
     script = f"""
 {functions}
 console.log(JSON.stringify({{
   full: formatVietnamTime("2026-10-24T06:46:15Z"),
-  clock: formatVietnamClock("2026-10-24T06:46:15Z"),
   midnight: formatVietnamTime("2026-10-23T17:00:00Z"),
 }}));
 """
     assert json.loads(_run_node(script)) == {
         "full": "2026-10-24 13:46:15 (UTC+07)",
-        "clock": "13:46:15 (UTC+07)",
         "midnight": "2026-10-24 00:00:00 (UTC+07)",
     }
 
@@ -106,50 +105,48 @@ console.log(formatVietnamTime("2026-10-24T06:46:15Z"));
 
 
 def test_vietnam_formatters_pass_through_invalid_values_without_throwing() -> None:
-    functions = _functions("vietnamTimeParts", "formatVietnamTime", "formatVietnamClock")
+    functions = _functions("vietnamTimeParts", "formatVietnamTime", "vietnamMoment")
     script = f"""
 {functions}
-const values = [null, undefined, "", "not a time"];
+// The last one names no zone: read in the viewer's own, it would be hours out.
+const values = [null, undefined, "", "not a time", "2026-06-06T18:00:00"];
 console.log(JSON.stringify(values.map((value) => [
-  formatVietnamTime(value), formatVietnamClock(value),
+  formatVietnamTime(value), vietnamMoment(value),
 ])));
 """
     assert json.loads(_run_node(script)) == [
-        ["", ""],
-        ["", ""],
-        ["", ""],
-        ["not a time", "not a time"],
+        ["", None],
+        ["", None],
+        ["", None],
+        ["not a time", None],
+        ["2026-06-06T18:00:00", None],
     ]
 
 
-def test_refresh_and_recent_time_use_vietnam_formatters() -> None:
-    functions = _functions(
-        "vietnamTimeParts",
-        "formatVietnamTime",
-        "formatVietnamClock",
-        "markRefreshed",
-        "formatRecentTime",
-    )
+def test_the_pages_own_moment_is_short_and_names_another_year() -> None:
+    """The board, a detail and the lists say a time as a person does: "13:46 ngày 24/10". A year is
+    named only when it is not the one a person is in, by the clock of Vietnam."""
+
+    functions = _functions("vietnamTimeParts", "vietnamMoment")
     script = f"""
 {functions}
 const RealDate = Date;
+let now = "2026-10-24T06:46:15Z";
 globalThis.Date = class FixedDate extends RealDate {{
-  constructor(value) {{ super(value === undefined ? "2026-10-24T06:46:15Z" : value); }}
+  constructor(value) {{ super(value === undefined ? now : value); }}
 }};
-const lastRefreshed = {{ textContent: "" }};
-function startRefreshCooldown() {{}}
-markRefreshed();
-console.log(JSON.stringify({{
-  refreshed: lastRefreshed.textContent,
-  recent: formatRecentTime("2026-10-24T06:46:15Z"),
-  unavailable: formatRecentTime(null),
-}}));
+const out = [vietnamMoment("2026-10-24T06:46:15Z"), vietnamMoment("2027-01-03T17:05:00Z")];
+// Seven hours before the year ends in London it has ended in Vietnam.
+now = "2026-12-31T17:30:00Z";
+out.push(vietnamMoment("2026-12-31T16:59:00Z"), vietnamMoment("2026-12-31T17:01:00Z"));
+console.log(JSON.stringify(out));
 """
-    assert json.loads(_run_node(script)) == {
-        "refreshed": "last refreshed at 13:46:15 (UTC+07)",
-        "recent": "2026-10-24 13:46:15 (UTC+07)",
-        "unavailable": "Time unavailable",
-    }
+    for zone in ("UTC", "America/New_York", "Asia/Tokyo"):
+        shown = json.loads(_run_node(script, env={**os.environ, "TZ": zone}))
+        assert shown == [
+            *("13:46 ngày 24/10", "00:05 ngày 4/1/2027"),
+            *("23:59 ngày 31/12/2026", "00:01 ngày 1/1"),
+        ]
 
 
 def test_machine_dependent_locale_calls_are_absent() -> None:
@@ -261,16 +258,16 @@ def _enclosing_list(text: str, index: int) -> str:
 def test_every_site_that_assembles_a_vietnam_caller_also_assembles_the_formatter() -> None:
     """A dependency travels with the function, wherever app.js is cut up.
 
-    This class of defect bit three times while this change was made: `markRefreshed`,
-    `formatRecentTime`, the two Detail/Saved row builders and `renderStructuredDetail` each gained a
-    call to a Vietnam formatter, and every place that assembles those functions out of app.js — two
+    This class of defect bit three times while that change was made: the two Detail/Saved row
+    builders, the technical part and two functions that are gone now each gained a call to a Vietnam
+    formatter, and every place that assembles those functions out of app.js — two
     test cut-lists, then `scripts/ux_comprehension/card.py`, then another test — broke with
     "formatVietnamTime is not defined" until its list was extended. The dependency set is read from
     app.js here, so a new caller is covered without touching this test.
     """
 
     source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
-    formatters = ("formatVietnamTime", "formatVietnamClock")
+    formatters = ("formatVietnamTime", "vietnamMoment")
     callers: dict[str, str] = {}
     for name in re.findall(r"^function ([A-Za-z0-9_]+)\(", source, re.M):
         if name in formatters or name == "vietnamTimeParts":
@@ -282,11 +279,11 @@ def test_every_site_that_assembles_a_vietnam_caller_also_assembles_the_formatter
             if re.search(rf"\b{formatter}\b", body):
                 callers[name] = formatter
     assert set(callers) >= {
-        "markRefreshed",
-        "formatRecentTime",
         "decisionViewRows",
         "savedRunRows",
-        "renderStructuredDetail",
+        "technicalSections",
+        "candleLine",
+        "dataPart",
     }, callers
 
     # Only files that actually cut functions out of app.js by name are in scope.
@@ -334,7 +331,7 @@ def test_every_site_that_assembles_a_vietnam_caller_also_assembles_the_formatter
                 f"but that name list does not include it: node would raise "
                 f"'{formatter} is not defined'"
             )
-    assert checked >= 6, f"expected several assembly sites, found {checked}"
+    assert checked >= 5, f"expected several assembly sites, found {checked}"
 
 
 def test_a_falsy_stored_time_is_not_kept_rather_than_the_epoch() -> None:

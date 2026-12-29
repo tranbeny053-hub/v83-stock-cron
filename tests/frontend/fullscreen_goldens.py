@@ -17,14 +17,14 @@ line, in screen order. A text of several lines (a "View" block prints JSON) cont
 start with CONTINUATION.
 
 Surfaces:
-- single: the timeframe card of a single analysis (horizonCard);
-- batch: the card of a batch analysis (overviewCard);
-- detail: the detail panel of a live analysis (renderStructuredDetail) over the detail the detail
-  route returns for it (the run's own detail view with the read-time view of a saved run, which
-  a live analysis does not show: it has its decision view), once its requests settled;
-- history: the detail panel of a saved run read back, from the row the recent list holds and the
-  stored detail as the detail route returns it (sanitize_for_export of the detail view, which is
-  what is saved, with the view the route builds from it when it reads it: attach_saved_run_view).
+- board: the analysis on the board: what its cell shows, what a screen reader says of the cell, and
+  the coin's own line;
+- detail: its detail, opened from the board (liveDetail) with every closed part open, once its
+  requests settled;
+- history: the record of a saved run opened in Lịch sử (storedDetail) with every closed part open,
+  from the row the recent list holds and the stored detail as the detail route returns it
+  (sanitize_for_export of the detail view, which is what is saved, with the view the route builds
+  from it when it reads it: attach_saved_run_view).
 
 Scenarios (SCENARIOS): every one is an analysis of the real service on the fixture candles. The
 ones named SYNTHETIC cannot occur today, and every one that cannot is named so: nothing is
@@ -32,10 +32,10 @@ accepted in the governed registries; the evidence gate is active on every analys
 for those builds only); both adapters always fetch an order book; and the kill switch is a
 constant False with no setting behind it (global_risk/state.py).
 
-The screens are pinned as first rendered. The DOM stand-in has no backend, so the two requests the
-detail panel makes get no answer: the Storage row stays what storage said at request time (no save
-receipt is answered or made up; test_save_receipt_rendering.py covers the receipt), and the live
-calibration diagnostics read as unavailable. The Raw JSON block is not in a golden: it prints the
+The screens are pinned as first rendered. The DOM stand-in has no backend, so the one request the
+technical part makes gets no answer and the live calibration diagnostics read as unavailable. No
+walk over the saves runs either, so the row of the save says nothing yet
+(test_save_receipt_rendering.py covers it). The Raw JSON block is not in a golden: it prints the
 payload itself, and test_fullscreen_goldens.py proves it is that payload verbatim.
 
 Frozen, so that a build is the same on every machine and day:
@@ -100,7 +100,7 @@ _DECIMAL_NUMBER = re.compile(r"(?<![\w.])(\d+\.\d+)([eE][+-]?\d+)?")
 _ROUNDING = Context(prec=SIGNIFICANT_DIGITS, rounding=ROUND_HALF_EVEN)
 
 # The surfaces of a live analysis; a saved run read back has one more, "history".
-SURFACES = ("single", "batch", "detail")
+SURFACES = ("board", "detail")
 STORAGE_STATUSES = ("OK", "UNAVAILABLE", "STATELESS")
 # What stands in a text that app.js formatted for the machine's locale: never in a golden.
 LOCALE_MARK = "<TEXT FORMATTED FOR THE MACHINE'S LOCALE>"
@@ -314,8 +314,8 @@ _RENDER = """
     // As on a first visit: no diagnostics answer is remembered from the panel before.
     calibrationDiagnosticsCache = null;
     calibrationDiagnosticsCachedAt = 0;
-    renderStructuredDetail(payload, detail);
-    // Let the panel's requests settle: nothing answers them (the stand-in has no backend).
+    showDetail(payload, detail);
+    // Let its requests settle: nothing answers them (the stand-in has no backend).
     for (let tick = 0; tick < 5; tick += 1) await new Promise((done) => setTimeout(done, 0));
     return {
       texts: visibleTexts(detailPanel, skipped),
@@ -327,8 +327,7 @@ _RENDER = """
   for (const [name, payload] of Object.entries(cases)) {
     const detail = await panel(payload, details[name]);
     screens[name] = {
-      single: visibleTexts(fakeElement("div", "", [horizonCard(payload)])),
-      batch: visibleTexts(fakeElement("div", "", [overviewCard(payload)])),
+      board: boardTexts(payload),
       detail: detail.texts,
     };
     rawJson[name] = { detail: detail.raw };

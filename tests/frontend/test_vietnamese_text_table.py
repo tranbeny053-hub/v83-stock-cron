@@ -34,7 +34,11 @@ GOLDENS = sorted((ROOT / "tests/frontend/goldens/fullscreen").glob("*.txt"))
 CONTINUATION = "  | "
 VIETNAMESE = re.compile(r"[à-ỹđĂăƠơƯưĐÀ-Ỹ]")
 # A field name or a code: raw data, shown only in the technical part.
-RAW = re.compile(r"[a-z0-9_ ]+|[A-Z0-9_]+(?:, [A-Z0-9_]+)*|run_<RUN_ID>|[A-Z0-9]+/USDT(?: · \w+)?")
+RAW = re.compile(
+    r"[a-z0-9_ ]+|[A-Z0-9_]+(?:, [A-Z0-9_]+)*|run_<RUN_ID>|[A-Z0-9]+/USDT(?: · \w+)?"
+    # The page's own Vietnamese, in words that carry no mark of their own.
+    r"|Khung \w+|[\d.]+ USDT"
+)
 # Texts of a test's own scenario, not of the app.
 SYNTHETIC = {"A sentence of the first check."}
 
@@ -157,21 +161,16 @@ SAMPLES = [
     "evidence threshold — it was not strong enough to rule out chance. The accuracy observed on "
     "these outcomes was 48.3%. The true directional accuracy is unknown: this is not a finding "
     "that it is at or below 50%.",
-    "Item 2 ($NOPE): Invalid or unsupported symbol. (Code: INVALID_SYMBOL)",
     "Too many attempts. Try again in 60 seconds.",
-    "Refresh status (12s)",
     "1 recent analysis. History is not durable right now.",
     "UP 3 / DOWN 4 / IN BAND 5",
     "17.41% (band ±0.20%)",
     "-1.20%",
-    "CROSS_PROVIDER · Live data",
+    "FIXTURE_DEMO · Not live data",
+    "CROSS_PROVIDER",
     "BTC/USDT · cross-checked venues",
     "2 items",
     "2026-12-29 07:05:00 (UTC+07)",
-    "last refreshed at 07:05:00 (UTC+07)",
-    "Last analyzed: 2026-12-29 07:05:00 (UTC+07)",
-    "Primary timeframe: 4H",
-    "STRK/USDT Watchlist Symbol View",
     "Too many login attempts. Wait a moment, then try again.",
     # What a check that could not be passed, a store that is down and a failed request say.
     "Decision view: DEGRADED: Live data, degraded. The venues disagree beyond tolerance; one venue "
@@ -179,7 +178,6 @@ SAMPLES = [
     "UNAVAILABLE: Data unavailable. No venue produced valid data for an assessment.",
     "UNAVAILABLE: Data unavailable. The inputs are not sufficient for an assessment.",
     "DEMO: Demo data: not a live market view.",
-    "DATA UNAVAILABLE - BINANCE_PUBLIC",
     "Single-provider live data; cross-provider confirmation unavailable., Single-provider live "
     "data; cross-provider confirmation unavailable.",
     "DATA_CONFLICT: Provider price conflict.; disagreement_bps=31.5; using binance public live "
@@ -214,7 +212,7 @@ SAMPLES = [
 def test_texts_with_a_value_keep_it() -> None:
     for english, shown in zip(SAMPLES, _translate(SAMPLES), strict=True):
         assert shown is not None, english
-        expected = _digits(english.replace("$NOPE", "").replace("(UTC+07)", ""))
+        expected = _digits(english.replace("(UTC+07)", ""))
         assert _digits(shown) == expected, (english, shown)
 
 
@@ -431,13 +429,13 @@ OTHER_COUNT = {
     "Watchlist persistence: WRITE FAILED. The watchlist change could not be saved. Try again "
     "shortly.": (2, '"WRITE FAILED" is "chưa lưu được"'),
     **dict.fromkeys(
-        ("Log out failed — you are still signed in.", "Refresh failed", "Analysis failed.",
+        ("Log out failed — you are still signed in.", "Analysis failed.",
          "Request failed", "Batch item failed.",
          "The configured primary venue failed; another venue served this data."),
         (1, '"failed"'),
     ),
     **dict.fromkeys(
-        ("News disabled in METRICS_ONLY.", "News analysis disabled for this run.", "METRICS_ONLY",
+        ("News analysis disabled for this run.", "METRICS_ONLY",
          "Numeric entry quality is disabled in UI-D1.1.", "0.0 advisory display only"),
         (1, '"disabled" and "only": it is not done, it has no influence'),
     ),

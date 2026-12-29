@@ -159,7 +159,7 @@ def test_what_the_page_writes_later_is_translated_by_the_observer() -> None:
   const node = status.childNodes[0];
   out.rewritten = [await calls(() => { node.data = "zz 9 coins of B"; }), status.textContent];
   out.devMode = [await calls(() => { $("#devResult").textContent = HI; }), shownText("#devResult")];
-  out.coin = [await calls(() => setBatchCoins(["DATA"])), chips()];
+  out.coin = [await calls(() => setChosenCoins(["DATA"])), chips()];
   out.idle = await calls(() => {});
   return out;
 """,
@@ -191,8 +191,8 @@ def test_without_an_observer_or_a_body_nothing_is_watched_and_the_page_still_sta
 def test_the_watch_starts_before_the_first_render() -> None:
     boot = SOURCE[SOURCE.rindex("\nwatchVietnamese();") :]
     assert SOURCE.count("\nwatchVietnamese();") == 1
-    assert boot.index("watchVietnamese();") < boot.index("setBatchCoins(")
-    assert boot.index("setBatchCoins(") < boot.index("renderTimeframePlaceholders(singleResult);")
+    assert boot.index("watchVietnamese();") < boot.index("showBoardWords();")
+    assert boot.index("showBoardWords();") < boot.index("setChosenCoins(")
 
 
 @pytest.mark.parametrize(
@@ -200,13 +200,10 @@ def test_the_watch_starts_before_the_first_render() -> None:
     [
         ("#sessionStatus", "Locked"),
         ("#persistenceStatusBadge", "Storage, last checked: Storage status unknown"),
-        ("#lastRefreshed", "last refreshed: never"),
-        ("#refreshButton", "Re-analyze"),
         ("#recentStatus", "Recent analyses not loaded yet."),
         ("#recentSymbolFilter", "All symbols"),
         ("#recentTimeframeFilter", "All timeframes"),
         ("#recentModeFilter", "All modes"),
-        (".heat-label", "Signal heat — not risk"),
     ],
 )
 def test_index_html_reads_as_the_page_does_after_a_sign_out(selector: str, english: str) -> None:
@@ -231,8 +228,7 @@ def test_the_page_after_signing_out_reads_as_it_first_did() -> None:
     parts = (
         "#sessionStatus",
         "#persistenceStatusBadge",
-        "#lastRefreshed",
-        "#refreshButton",
+        "#again",
         "#recentStatus",
         "nav",
     )

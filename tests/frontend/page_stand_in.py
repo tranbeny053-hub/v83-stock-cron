@@ -94,6 +94,10 @@ Object.defineProperties(FakeElement.prototype, {
   nodeType: { value: 1 },
   childNodes: { get() { return this.children; } },
   parentElement: { get() { return this.parent; } },
+  id: {
+    get() { return this.attributes.id ?? ""; },
+    set(value) { this.attributes.id = String(value); },
+  },
 });
 FakeElement.prototype.matches = function (selector) {
   return selector.split(",").some((one) => {
@@ -112,9 +116,6 @@ FakeElement.prototype.matches = function (selector) {
 FakeElement.prototype.closest = function (selector) {
   for (let node = this; node; node = node.parent) if (node.matches(selector)) return node;
   return null;
-};
-FakeElement.prototype.addEventListener = function (type, listener) {
-  ((this.listeners ??= {})[type] ??= []).push(listener);
 };
 FakeElement.prototype.after = function (node) {
   const at = this.parent.children.indexOf(this);
@@ -247,14 +248,14 @@ globalThis.fetch = async (path, options = {}) => {
 const analyses = () => requests.filter((one) => one.path.startsWith("/v1/analyze"));
 const $ = (selector) => page.querySelector(selector);
 const shownText = (selector) => $(selector).textContent.replace(/\s+/g, " ").trim();
-const chips = () => $("#coinChips").querySelectorAll("span").map((name) => name.textContent);
+const chips = () => $("#tokens").querySelectorAll("span").map((name) => name.textContent);
 const type = (selector, text) => { $(selector).value = text; return fire($(selector), "input"); };
 const paste = (text, how = { inputType: "insertFromPaste" }) => {
   $("#radarText").focus();
   $("#radarText").value = text;
   return fire($("#radarText"), "input", how);
 };
-const hidden = (selector) => $(selector).classList.contains("hidden");
+const hidden = (selector) => Boolean($(selector).hidden);
 """
 
 

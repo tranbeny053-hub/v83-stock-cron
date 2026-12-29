@@ -1,4 +1,4 @@
-"""From a Radar message, or the page's address, to the batch's coin list.
+"""From a Radar message, or the page's address, to the list of chosen coins.
 
 Both only fill the list: a person presses the button, and only then is anything sent. The whole of
 app.js runs on the real index.html (page_stand_in.py).
@@ -276,7 +276,7 @@ def test_an_empty_table_is_normal_and_nothing_is_said_of_it() -> None:
     assert result == [
         {
             "chips": ["SUI", "TAO", "AT"],
-            "said": None,
+            "shown": False,
             "offered": [],
             "shut": False,
             "status": "App tìm thấy 3 coin (nhiều nhất 5).",
@@ -294,22 +294,16 @@ def test_a_message_without_that_section_gives_what_it_always_gave() -> None:
 
 
 _OFFERS = """
-  const block = () => {
-    const after = $("#coinChips").parent.childNodes.filter((one) => one instanceof FakeElement);
-    const next = after[after.indexOf($("#coinChips")) + 1];
-    return next === $("#coinForm") ? null : next;
-  };
-  const offers = () => block()?.querySelectorAll("button") ?? [];
+  const offers = () => $("#others").hidden ? [] : $("#othersTokens").querySelectorAll("button");
   const see = () => ({
     chips: chips(),
-    said: block()?.querySelector("p").textContent ?? null,
+    shown: !$("#others").hidden,
     offered: offers().map((one) => one.textContent),
     shut: offers().some((one) => one.disabled),
-    status: shownText("#radarStatus"),
+    status: shownText("#radarSaid"),
     sent: analyses().length,
   });
 """
-OFFER = "Cổ phiếu và vàng trong tin, chưa chọn:"
 
 
 def test_stocks_and_gold_are_offered_under_the_list_and_never_chosen_by_themselves() -> None:
@@ -320,12 +314,12 @@ def test_stocks_and_gold_are_offered_under_the_list_and_never_chosen_by_themselv
   await paste(message);
   out.pasted = see();
   out.labels = offers().map((one) => [one.type, one.className, one.getAttribute("aria-label"),
-    one.getAttribute("data-keep-text")]);
+    one.closest("[data-keep-text]") !== null]);
   await fire(offers()[1], "click");
   out.pressed = see();
   out.focused = focused?.textContent;
   // Taken out of the list again, it is offered again.
-  await fire($("#coinChips").querySelectorAll(".coin-remove")[1], "click");
+  await fire($("#tokens").querySelectorAll("button")[1], "click");
   out.removed = see();
   await type("#radarText", "không có mã nào");
   out.gone = see();
@@ -340,20 +334,19 @@ def test_stocks_and_gold_are_offered_under_the_list_and_never_chosen_by_themselv
     )
     pasted = {
         "chips": ["HOME"],
-        "said": OFFER,
-        "offered": STOCKS,
+        "shown": True,
+        "offered": [f"+ {name}" for name in STOCKS],
         "shut": False,
-        "status": "App tìm thấy 1 coin (nhiều nhất 5). Tin còn có 4 mã cổ phiếu hoặc vàng, app "
-        "chưa chọn.",
+        "status": "App tìm thấy 1 coin (nhiều nhất 5).",
         "sent": 0,
     }
     assert result["pasted"] == pasted
-    assert result["labels"] == [["button", "ghost", f"Thêm {name}", ""] for name in STOCKS]
-    others = ["SNDKB", "CRCLB", "PAXG"]
+    assert result["labels"] == [["button", "", f"Thêm {name}", True] for name in STOCKS]
+    others = ["+ SNDKB", "+ CRCLB", "+ PAXG"]
     assert result["pressed"] == {**pasted, "chips": ["HOME", "MSTRB"], "offered": others}
-    assert result["focused"] == "CRCLB", "a keyboard goes on from the next one"
+    assert result["focused"] == "+ CRCLB", "a keyboard goes on from the next one"
     assert result["removed"] == pasted
-    nothing = {"said": None, "offered": []}
+    nothing = {"shown": False, "offered": []}
     assert result["gone"] == {
         **pasted,
         **nothing,
@@ -362,8 +355,7 @@ def test_stocks_and_gold_are_offered_under_the_list_and_never_chosen_by_themselv
     # A message of stocks and gold alone puts nothing into the list, and says so.
     assert result["onlyOthers"] == {
         **pasted,
-        "status": "Tin này không có coin, chỉ có 4 mã cổ phiếu hoặc vàng. App không tự chọn mã "
-        "nào.",
+        "status": "Tin này không có coin, chỉ có cổ phiếu hoặc vàng.",
     }
     assert result["empty"] == {**pasted, **nothing, "status": ""}
 
@@ -374,9 +366,9 @@ def test_no_stock_takes_a_sixth_place() -> None:
         + """
   await paste(message);
   const out = [see()];
-  await fire($("#coinChips").querySelectorAll(".coin-remove")[0], "click");
+  await fire($("#tokens").querySelectorAll("button")[0], "click");
   await fire(offers()[0], "click");
-  out.push(see(), focused === $("#coinChips"));
+  out.push(see(), focused === $("#tokens"));
   await fire(offers()[0], "click");
   out.push(see());
   return out;
@@ -386,27 +378,58 @@ def test_no_stock_takes_a_sixth_place() -> None:
     first, second, on_the_list, third = result
     assert first["chips"] == ["A1", "B2", "C3", "D4", "E5"] and first["shut"] is True
     assert first["status"] == (
-        "Tin có 7 coin. App chỉ lấy 5 coin đầu. Tin còn có 2 mã cổ phiếu hoặc vàng, app chưa chọn."
+        "Tin có 7 coin. App chỉ lấy 5 coin đầu."
     )
     assert second["chips"] == ["B2", "C3", "D4", "E5", "X1"]
-    assert (second["offered"], second["shut"], on_the_list) == (["X2"], True, True)
+    assert (second["offered"], second["shut"], on_the_list) == (["+ X2"], True, True)
     assert third == second, "a press without room adds nothing"
 
 
-def test_the_coins_of_an_address_are_whole_names_and_at_most_five() -> None:
+def test_the_followed_coins_are_offered_too_and_a_press_only_adds_one() -> None:
+    result = run_page(
+        """
+  const list = ["AVAX/USDT", "BLOCK/USDT", "STRK/USDT"];
+  serve = (path) => ({ status: 200, body: path === "/v1/watchlist"
+    ? { symbols: list, persistence_status: "OK" } : {} });
+  await type("#radarText", "STRK/USDT");
+  await fire($("#loginForm"), "submit");
+  const offers = () => $("#usualTokens").querySelectorAll("button");
+  const see = () => [!$("#usual").hidden, offers().map((one) => one.textContent), chips()];
+  const out = [see()];
+  await fire(offers()[0], "click");
+  out.push(see());
+  await fire(offers()[0], "click");
+  out.push(see(), analyses().length);
+  // The next person who signs in does not see this list before their own.
+  serve = () => ({ status: 200, body: {} });
+  await fire($("#logoutButton"), "click");
+  await fire($("#tokens").querySelectorAll("button")[0], "click");
+  return [...out, see()[0]];
+"""
+    )
+    assert result == [
+        [True, ["+ AVAX", "+ BLOCK"], ["STRK"]],
+        [True, ["+ BLOCK"], ["STRK", "AVAX"]],
+        [False, [], ["STRK", "AVAX", "BLOCK"]],
+        *(0, False),
+    ]
+
+
+def test_the_coins_of_an_address_are_whole_names() -> None:
     cases = {
         "?coins=STRK,HOME": ["STRK", "HOME"],
         "?coins=strk+home%20avax,,+sol": ["STRK", "HOME", "AVAX", "SOL"],
         "?coins=STRK/USDT,home%2Fusdt": ["STRK", "HOME"],
         "?coins=BTC,btc,BTC/USDT": ["BTC"],
         # The pair's name is the coin's, before repeats go and before the five are counted.
-        "?coins=BTC,BTCUSDT,btc-usdt,BTC/USDT,ethusdt,A,B,C,D": ["BTC", "ETH", "A", "B", "C"],
+        "?coins=BTC,BTCUSDT,btc-usdt,BTC/USDT,ethusdt,A,B,C": ["BTC", "ETH", "A", "B", "C"],
         "?coins=ABCDEFGHIJKLUSDT,1000SATSUSDT": ["ABCDEFGHIJKL", "1000SATS"],
         # USDT alone stays what it is; what is left of a pair must be a coin's name.
         "?coins=USDT": ["USDT"],
         "?coins=usdtusdt": ["USDT"],
         "?coins=BTC//USDT,-USDT,BTC_USDT,USDT/BTC,BTCUSDTX": ["BTCUSDTX"],
-        "?coins=A,B,C,D,E,F,G": ["A", "B", "C", "D", "E"],
+        # What is over five is said beside the list, not lost here.
+        "?coins=A,B,C,D,E,F,G": ["A", "B", "C", "D", "E", "F", "G"],
         "?x=1&coins=STRK&y=2": ["STRK"],
         "?coins=STRK&coins=HOME": ["STRK"],
         # Anything that is not a whole coin name is left out, whatever stands beside it.
@@ -427,12 +450,10 @@ def test_the_coins_of_an_address_are_whole_names_and_at_most_five() -> None:
 
 
 def test_the_part_after_the_hash_is_read_the_same_way_and_wins() -> None:
-    five = ["A", "B", "C", "D", "E"]
     cases = {
         ("", "#coins=STRK,HOME"): ["STRK", "HOME"],
         ("", "coins=strk+home%20avax"): ["STRK", "HOME", "AVAX"],
         ("", "#coins=STRK%2FUSDT%2Chome/usdt"): ["STRK", "HOME"],
-        ("", "#coins=A,B,C,D,E,F,G"): five,
         ("", "#x=1&coins=STRK"): ["STRK"],
         ("?coins=BTC,ETH", "#coins=STRK"): ["STRK"],
         # Nothing readable after #: what the address says before it stands.
@@ -455,10 +476,10 @@ def test_the_part_after_the_hash_is_read_the_same_way_and_wins() -> None:
 _STATE = """
   const state = () => ({
     chips: chips(),
-    field: $("#batchSymbols").value,
-    button: shownText("#batchSubmit"),
-    disabled: Boolean($("#batchSubmit").disabled),
-    status: shownText("#radarStatus"),
+    count: shownText("#coinCount"),
+    button: shownText("#start"),
+    disabled: Boolean($("#start").disabled),
+    status: shownText("#radarSaid"),
     note: shownText("#coinNote"),
     addClosed: [Boolean($("#coinInput").disabled), Boolean($("#coinAddButton").disabled)],
     sent: analyses().length,
@@ -489,11 +510,11 @@ def test_the_list_starts_empty_and_a_paste_fills_it_and_sends_nothing() -> None:
     )
     open_field = {"addClosed": [False, False], "sent": 0}
     assert result["start"] == {
-        **{"chips": [], "field": "", "button": "Phân tích", "disabled": True},
+        **{"chips": [], "count": "Đã chọn 0/5", "button": "Phân tích", "disabled": True},
         **{"status": "", "note": "", **open_field},
     }
     pasted = {
-        **{"chips": ["STRK", "HOME", "AVAX"], "field": "STRK\nHOME\nAVAX"},
+        **{"chips": ["STRK", "HOME", "AVAX"], "count": "Đã chọn 3/5"},
         **{"button": "Phân tích 3 coin", "disabled": False, "note": "", **open_field},
     }
     assert result["pasted"] == {**pasted, "status": "App tìm thấy 3 coin (nhiều nhất 5)."}
@@ -503,7 +524,7 @@ def test_the_list_starts_empty_and_a_paste_fills_it_and_sends_nothing() -> None:
         "status": "Không thấy coin nào trong tin này. App tìm chữ dạng STRK/USDT.",
     }
     full = {
-        **{"chips": ["A1", "B2", "C3", "D4", "E5"], "field": "A1\nB2\nC3\nD4\nE5"},
+        **{"chips": ["A1", "B2", "C3", "D4", "E5"], "count": "Đã chọn 5/5"},
         **{"button": "Phân tích 5 coin", "disabled": False, "note": "Đã đủ 5 coin."},
         **{"addClosed": [True, True], "sent": 0},
     }
@@ -524,7 +545,7 @@ def test_coins_are_added_and_taken_away_by_hand_and_enter_sends_nothing() -> Non
     const event = await fire($("#coinForm"), "submit");
     return { ...state(), left: $("#coinInput").value, stopped: event.defaultPrevented };
   };
-  const buttons = () => $("#coinChips").querySelectorAll(".coin-remove");
+  const buttons = () => $("#tokens").querySelectorAll("button");
   const out = {};
   out.one = await add("strk");
   out.again = await add(" STRK/USDT ");
@@ -540,7 +561,7 @@ def test_coins_are_added_and_taken_away_by_hand_and_enter_sends_nothing() -> Non
   out.over = await add("A B C D E");
   for (let left = 5; left; left -= 1) await fire(buttons()[left - 1], "click");
   out.none = state();
-  out.focusedList = focused === $("#coinChips");
+  out.focusedList = focused === $("#tokens");
   return out;
 """
     )
@@ -552,12 +573,13 @@ def test_coins_are_added_and_taken_away_by_hand_and_enter_sends_nothing() -> Non
     assert result["wrong"]["note"] == "Tên coin chỉ gồm chữ không dấu và số, ví dụ STRK."
     assert result["empty"]["chips"] == result["pair"]["chips"] == ["STRK"]
     assert result["two"]["chips"] == ["STRK", "HOME", "AVAX"] and result["two"]["note"] == ""
-    assert result["labels"] == [["button", f"Bỏ {name}", "×"] for name in ("STRK", "HOME", "AVAX")]
+    assert result["labels"] == [["button", f"Bỏ {name}", "✕"] for name in ("STRK", "HOME", "AVAX")]
     assert result["removed"]["chips"] == ["STRK", "AVAX"]
-    assert result["removed"]["field"] == "STRK\nAVAX"
+    assert result["removed"]["count"] == "Đã chọn 2/5"
     assert result["focused"] == "Bỏ AVAX", "a keyboard goes on from the next coin"
     assert result["over"]["chips"] == ["STRK", "AVAX", "A", "B", "C"]
-    assert result["over"]["note"] == "Đã đủ 5 coin." and result["over"]["addClosed"] == [True, True]
+    assert result["over"]["note"] == "Đã đủ 5 coin. Chưa lấy: D, E."
+    assert result["over"]["addClosed"] == [True, True]
     assert result["none"]["chips"] == [] and result["none"]["disabled"] is True
     assert result["none"]["button"] == "Phân tích" and result["none"]["note"] == ""
     assert result["focusedList"] is True
@@ -566,52 +588,52 @@ def test_coins_are_added_and_taken_away_by_hand_and_enter_sends_nothing() -> Non
         assert result[name]["sent"] == 0, name
 
 
-def test_the_add_field_and_the_paste_box_stand_outside_the_batch_form() -> None:
-    """Enter submits the form a field belongs to: the add field belongs to a form of its own, so
-    it cannot send the batch on any keyboard. The paste box has no name, so no form sends it."""
+def test_no_key_in_a_field_can_start_an_analysis() -> None:
+    """Enter submits the form a field belongs to: the add field belongs to a form of its own, the
+    paste box to none, and the button that starts an analysis is no form's."""
 
     found = run_page(
         """
-  return ["#coinInput", "#coinAddButton", "#radarText", "#batchSymbols", "#batchSubmit"].map(
-    (one) => [$(one).closest("form")?.attributes.id ?? null, $(one).attributes.name ?? null]);
+  return ["#coinInput", "#coinAddButton", "#radarText", "#news", "#start"].map(
+    (one) => [$(one).closest("form")?.attributes.id ?? null, $(one).attributes.type ?? null]);
 """
     )
     assert found == [
         ["coinForm", None],
-        ["coinForm", None],
-        [None, None],
-        ["batchForm", "symbols"],
-        ["batchForm", None],
+        ["coinForm", "submit"],
+        *([None, None], [None, None], [None, "button"]),
     ]
     html = INDEX.read_text(encoding="utf-8")
-    assert re.search(r'<label for="radarText">Dán tin RADAR vào đây</label>', html)
-    assert "App chỉ điền giúp bạn. Bấm nút thì app mới phân tích." in html
-    assert "BTC&#10;ETH" not in html, "no coin is chosen for the user"
+    assert re.search(r'<label class="hint" for="radarText">Dán tin RADAR vào đây</label>', html)
+    assert 'placeholder="' not in html, "no coin is chosen for the user, or looks chosen"
 
 
-def test_the_button_sends_the_list_as_it_stands_with_the_four_hour_frame() -> None:
+def test_the_button_analyses_the_list_as_it_stands_in_all_six_timeframes() -> None:
     result = run_page(
         """
-  serve = () => ({ status: 200, body: { results: [], errors: [], items: [] } });
+  const out = [];
   await type("#radarText", radar);
-  const before = analyses().length;
-  await fire($("#batchForm"), "submit");
-  return { before, sent: analyses() };
+  out.push(shownText("#startHint"), analyses().length);
+  $("#news").value = "NEWS_ADDON";
+  await fire($("#news"), "change");
+  out.push(shownText("#startHint"), analyses().length);
+  // Every answer is a refusal here: what counts is what was asked for, and in which order.
+  serve = () => ({ status: 500, body: {} });
+  await fire($("#start"), "click");
+  return [...out, analyses()];
 """,
         radar=RADAR,
     )
-    assert result["before"] == 0
-    assert result["sent"] == [
+    hint = "Bấm nút thì app mới phân tích: mỗi coin cả sáu khung giờ, {} đọc tin tức."
+    assert result[:4] == [hint.format("không"), 0, hint.format("có"), 0]
+    assert result[4] == [
         {
-            "path": "/v1/analyze_batch",
+            "path": "/v1/analyze",
             "method": "POST",
-            "body": {
-                "requests": [
-                    {"symbol": name, "analysis_mode": "METRICS_ONLY", "timeframe": "4H"}
-                    for name in ("STRK", "HOME", "AVAX")
-                ]
-            },
+            "body": {"symbol": name, "analysis_mode": "NEWS_ADDON", "timeframe": timeframe},
         }
+        for name in ("STRK", "HOME", "AVAX")
+        for timeframe in ("15m", "1H", "4H", "1D", "1W", "1M")
     ]
 
 
@@ -620,8 +642,9 @@ _SIGN_IN = """
     ? { status: 200, body: { system: { persistence_status: "OK" } } }
     : { status: 200, body: {} };
   const see = () => ({ chips: chips(), tab: $("nav").querySelectorAll("[aria-current]")
-    .map((one) => one.dataset.tab), workspace: !hidden("#workspace"), panel: !hidden("#batchPanel"),
-    sent: analyses().length });
+    .map((one) => one.dataset.tab), workspace: !hidden("#workspace"),
+    panel: !hidden("#tab-board") && !hidden("#slot"), sent: analyses().length });
+  const tab = (at) => fire($("nav").querySelectorAll("button")[at], "click");
 """
 
 
@@ -638,7 +661,7 @@ def test_the_address_fills_the_list_over_the_sign_in_and_sends_nothing() -> None
   out.signedIn = see();
   // The session ends while the page is open: the coins wait for the next sign-in.
   serve = () => ({ status: 401, body: { detail: {} } });
-  await fire($("nav").querySelectorAll(".tab")[3], "click");
+  await tab(2);
   out.expired = { ...see(), message: loginStatus.textContent };
   serve = signedIn;
   await fire($("#loginForm"), "submit");
@@ -647,13 +670,39 @@ def test_the_address_fills_the_list_over_the_sign_in_and_sends_nothing() -> None
 """,
         address="?coins=strk,HOME/USDT",
     )
-    coins = {"chips": ["STRK", "HOME"], "tab": ["batch"], "panel": True, "sent": 0}
+    coins = {"chips": ["STRK", "HOME"], "tab": ["board"], "panel": True, "sent": 0}
     assert result["locked"] == result["refused"] == {**coins, "workspace": False}
     assert result["signedIn"] == {**coins, "workspace": True}
     message = result["expired"].pop("message")
     assert message == "Your session expired. Please sign in again."
     assert result["expired"] == {**coins, "workspace": False}
     assert result["again"] == {**coins, "workspace": True}
+
+
+def test_an_address_with_more_than_five_coins_says_which_were_left_out() -> None:
+    many = [f"C{at}" for at in range(16)]
+    result = run_page(
+        """
+  const see = () => [chips(), shownText("#coinNote"), $("#coinInput").disabled];
+  const out = [see()];
+  await openLink("#coins=A,B,C,D,E");
+  out.push(see());
+  await openLink("#coins=A,B");
+  out.push(see());
+  await openLink(`#coins=${many.join(",")}`);
+  return [...out, see()];
+""",
+        fragment="#coins=A,B,C,D,E,ABC,F",
+        many=many,
+        observed=True,
+    )
+    five = ["A", "B", "C", "D", "E"]
+    assert result == [
+        [five, "Đã đủ 5 coin. Chưa lấy: ABC, F.", True],
+        [five, "Đã đủ 5 coin.", True],
+        [["A", "B"], "", False],
+        [many[:5], f"Đã đủ 5 coin. Chưa lấy: {', '.join(many[5:15])}…", True],
+    ]
 
 
 def test_the_coins_after_the_hash_wait_for_the_sign_in_too() -> None:
@@ -665,14 +714,14 @@ def test_the_coins_after_the_hash_wait_for_the_sign_in_too() -> None:
   await fire($("#loginForm"), "submit");
   out.signedIn = see();
   serve = () => ({ status: 401, body: { detail: {} } });
-  await fire($("nav").querySelectorAll(".tab")[3], "click");
+  await tab(2);
   out.expired = see();
   return out;
 """,
         address="?coins=BTC",
         fragment="#coins=strk,HOME%2FUSDT",
     )
-    coins = {"chips": ["STRK", "HOME"], "tab": ["batch"], "panel": True, "sent": 0}
+    coins = {"chips": ["STRK", "HOME"], "tab": ["board"], "panel": True, "sent": 0}
     assert result["locked"] == result["expired"] == {**coins, "workspace": False}
     assert result["signedIn"] == {**coins, "workspace": True}
 
@@ -691,7 +740,7 @@ def test_a_second_link_in_the_same_tab_fills_the_list_again_and_starts_nothing()
     out.push(see());
   }
   // From another part of the app: the coins stand on this tab, so it is opened.
-  await fire($("nav").querySelectorAll(".tab")[1], "click");
+  await tab(1);
   await openLink("#coins=");
   out.push(see());
   await openLink("#coins=ADA");
@@ -701,11 +750,11 @@ def test_a_second_link_in_the_same_tab_fills_the_list_again_and_starts_nothing()
 """,
         fragment="#coins=STRK",
     )
-    batch = {"tab": ["batch"], "workspace": True, "panel": True, "sent": 0}
-    assert result[0] == {**batch, "chips": ["SOL"], "workspace": False}
-    assert result[1:5] == [{**batch, "chips": ["AVAX", "XRP"]}] * 4, "a link without a coin: none"
-    assert result[5] == {**batch, "chips": ["AVAX", "XRP"], "tab": ["single"], "panel": False}
-    assert result[6] == {**batch, "chips": ["ADA"]}
+    board = {"tab": ["board"], "workspace": True, "panel": True, "sent": 0}
+    assert result[0] == {**board, "chips": ["SOL"], "workspace": False}
+    assert result[1:5] == [{**board, "chips": ["AVAX", "XRP"]}] * 4, "a link without a coin: none"
+    assert result[5] == {**board, "chips": ["AVAX", "XRP"], "tab": ["follow"], "panel": False}
+    assert result[6] == {**board, "chips": ["ADA"]}
     assert result[7] == ["/v1/auth/login"], "no analysis was asked for"
 
 
@@ -728,7 +777,7 @@ def test_a_session_that_is_still_open_shows_the_addresss_coins_at_once() -> None
     before = "serve = () => ({ status: 200, body: {} });"
     result = run_page(_SIGN_IN + "return see();", address="?coins=AVAX", before=before)
     assert result == {
-        **{"chips": ["AVAX"], "tab": ["batch"], "workspace": True, "panel": True, "sent": 0}
+        **{"chips": ["AVAX"], "tab": ["board"], "workspace": True, "panel": True, "sent": 0}
     }
 
 
@@ -740,10 +789,10 @@ const markup = [];
 Object.defineProperty(FakeElement.prototype, "innerHTML", { set(value) { markup.push(value); } });
 """
     result = run_page(
-        "return { markup, chips: chips(), field: $('#batchSymbols').value };",
+        "return { markup, chips: chips(), shown: shownText('#tokens') };",
         before=before,
         **{part: ("?" if part == "address" else "#") + "coins=" + names},
     )
     assert all("alert" not in one and "<script" not in one for one in result["markup"])
     assert result["chips"] == (["BTC"] if "BTC" in names else [])
-    assert result["field"] == "".join(result["chips"])
+    assert result["shown"] == "".join(f"{name}✕" for name in result["chips"])

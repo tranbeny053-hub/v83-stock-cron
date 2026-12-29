@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+import fullscreen_goldens as goldens
 import pytest
 from app_source import app_code
 from page_stand_in import INDEX, run_page
@@ -21,10 +22,10 @@ KEY = "ucpe_money_rain"
 
 # Every call it may ever get, and the one place that makes it.
 CALLS = {
-    'decor.setMode("work");': ["restoreSession", "#loginForm"],
+    'decor.setMode("work");': ["enterWorkspace"],
     'decor.setMode("login");': ["resetToLoggedOut"],
     "decor.setOn(on);": ["setMoneyRain"],
-    "decor.burst(coin.left + coin.width / 2, coin.top + coin.height / 2);": ["#brand"],
+    "decor.burst(name.left + name.width / 2, name.top + name.height / 2);": ["#brand"],
 }
 
 
@@ -55,7 +56,7 @@ def test_nothing_that_shows_a_result_may_call_the_decoration() -> None:
     others = [line.strip() for line in lines.splitlines() if re.search(r"\bdecor\b(?!\.)", line)]
     assert others == [
         "let decor = { setMode() {}, setOn() {}, burst() {} };",
-        'decor = createDecor(document.querySelector("#decor"));',
+        'decor = createDecor(document.querySelector("#decor"), {',
     ]
     assert REST.count("createDecor(") == 1 and "decor-front" not in REST
     # setMoneyRain: the page's start and the switch, nothing else.
@@ -65,31 +66,37 @@ def test_nothing_that_shows_a_result_may_call_the_decoration() -> None:
 
 def test_the_block_reads_nothing_of_the_app() -> None:
     assert CODE.count(BEGIN) == CODE.count(END) == 1
-    assert BLOCK.index("function createDecor(canvas) {") < 400
+    assert BLOCK.index("function createDecor(canvas, place = {}) {") < 900
     code = re.sub(r"//.*$", "", BLOCK, flags=re.MULTILINE)
     for name in (
         *("fetch", "api(", "sessionApi", "payload", "localStorage", "sessionStorage", "cookie"),
         *("querySelector", "getElementById", "textContent", "innerHTML", "innerText", "dataset"),
-        *("batchCoins", "singlePayloads", "decision_view", "risk_line", "first_screen"),
+        *("chosenCoins", "overviewPayloads", "decision_view", "risk_line", "first_screen"),
         *("location", "XMLHttpRequest", "WebSocket", "sendBeacon", "import", "eval", "new Image"),
     ):
         assert name not in code, name
-    # Of the page it uses its own canvas, the window's size and clock, and a layer it adds.
+    # Of the page it uses the canvases it is given, the two blocks of the sign-in it keeps clear of,
+    # the window's size and clock, whether the letters have come, and a layer it adds.
     assert set(re.findall(r"\bdocument\.(\w+)", code)) <= {
-        *("createElement", "body", "hidden", "addEventListener"),
+        *("createElement", "body", "hidden", "addEventListener", "fonts"),
     }
+    assert set(re.findall(r"\bplace\.(\w+)", code)) <= {"glass", "sign", "door"}
     assert re.findall(r'createElement\("(\w+)"\)', code).count("canvas") == code.count(
         "createElement("
     )
-    # Motion can be refused, and a hidden tab draws nothing.
-    assert "prefers-reduced-motion: reduce" in code and "if (document.hidden) return;" in code
+    # Motion can be refused, and a hidden tab gets one picture and no more. Once a person is in the
+    # app it rests as well: only the coins they throw themselves still fall.
+    assert "prefers-reduced-motion: reduce" in code
+    assert "if (document.hidden) { paint(); return; }" in code
+    assert 'if (calm.matches || (mode !== "login" && !thrown.length)) {' in code
 
 
 # A recorder in the decoration's place: app.js's function is replaced before app.js starts.
 _RECORD = """
 const told = [];
-createDecor = (canvas) => {
-  told.push(["start", canvas.tagName, canvas.attributes.id]);
+createDecor = (canvas, place) => {
+  told.push(["start", canvas.tagName, canvas.attributes.id,
+    ...Object.entries(place).map(([name, node]) => `${name}: ${node.attributes.id}`)]);
   return {
     setMode: (mode) => told.push(["mode", mode]),
     setOn: (on) => told.push(["on", on]),
@@ -106,19 +113,18 @@ def test_it_follows_the_sign_in_and_the_taps_and_no_analysis() -> None:
     result = run_page(
         """
   const out = { start: told.splice(0) };
-  let code = 200;
-  serve = (path) => path === "/v1/analyze_batch" ? { status: code, body: code === 200
-    ? { results: [], errors: [], items: [{ status: "ERROR", symbol: "A" }, { status: "ERROR" }] }
-    : {} } : { status: 200, body: {} };
+  let answer = () => ({ status: 200, body: payload });
+  serve = (path) => path === "/v1/analyze" ? answer() : { status: 200, body: {} };
   await fire($("#loginForm"), "submit");
   out.signedIn = told.splice(0);
   await type("#radarText", "A/USDT B/USDT");
-  await fire($("#batchForm"), "submit");
-  code = 500;
-  await fire($("#batchForm"), "submit");
-  for (const tab of $("nav").querySelectorAll(".tab")) await fire(tab, "click");
-  await fire($("#singleForm"), "submit");
-  await openDetail({ run_id: "run_x" });
+  await fire($("#start"), "click");
+  await fire($("#cell-A-1H"), "click");
+  refreshReadyAt = 0;
+  answer = () => ({ status: 500, body: {} });
+  await fire($("#start"), "click");
+  await fire($("#cell-A-1H"), "click");
+  for (const tab of $("nav").querySelectorAll("button")) await fire(tab, "click");
   out.used = told.splice(0);
   await fire($("#brand"), "click");
   out.tapped = told.splice(0);
@@ -127,11 +133,13 @@ def test_it_follows_the_sign_in_and_the_taps_and_no_analysis() -> None:
   return out;
 """,
         before=_RECORD,
+        payload=goldens._analysis(tail=True),
     )
-    assert result["start"] == [["start", "CANVAS", "decor"], ["on", True]]
+    places = ["sign: sign", "door: loginForm", "glass: glass"]
+    assert result["start"] == [["start", "CANVAS", "decor", *places], ["on", True]]
     assert result["signedIn"] == [["mode", "work"]]
-    assert result["used"] == [], "no result, error, tab or detail reaches it"
-    assert result["tapped"] == [["burst", 32, 42]], "from the middle of the coin"
+    assert result["used"] == [], "no result, error, part of the page or detail reaches it"
+    assert result["tapped"] == [["burst", 32, 42]], "from the middle of the name"
     assert result["signedOut"] == [["mode", "login"]]
 
 
@@ -200,4 +208,6 @@ def test_the_canvas_is_the_first_thing_behind_the_page_and_no_one_reads_it_out()
     html = INDEX.read_text(encoding="utf-8")
     body = html.split("<body>\n")[1]
     assert body.startswith('    <canvas id="decor" aria-hidden="true"></canvas>\n')
-    assert html.count("<canvas") == 1
+    # And one more, in the header: a strip of the same scene that never moves.
+    assert html.count("<canvas") == 2
+    assert '<canvas class="glass" id="glass" aria-hidden="true"></canvas>' in html

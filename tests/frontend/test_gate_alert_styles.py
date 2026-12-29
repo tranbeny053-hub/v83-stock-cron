@@ -1,19 +1,21 @@
-"""Alert styles and the Decision view's layout (owner rulings X1 and X2, the release-prep lane).
+"""Alert styles of the gate result (owner rulings X1 and X2, the release-prep lane).
 
-Colour is a signal too. Every card used to lead with a red "BLOCK / Hard gates" banner, and the
-stack's blocking checks were red, even when only the evidence gate was active. The style of every
-banner, pill and status that restates the gate result is now ONE CSS class, picked by app.js from
-the kinds the backend's gate view names (`decision_view.gates.kinds`; `saved_run_view.gates.kinds`
-for a reopened run):
+Colour is a signal too. The style of every pill and line that restates the gate result is ONE CSS
+class, picked by app.js from the kinds the backend's gate view names (`decision_view.gates.kinds`;
+`saved_run_view.gates.kinds` for a reopened run):
 
-- gate-alert-risk     a risk gate with a measured finding (the red there was);
-- gate-alert-safety   a system or data gate and no risk gate (a dashed border of its own hue);
+- gate-alert-risk     a risk gate with a measured finding (red);
+- gate-alert-safety   a system or data gate and no risk gate (a dashed bar, the colour of what is
+                      missing);
 - gate-alert-neutral  everything else: the evidence gate alone, a liquidity gate whose stored
                       measurement a reopened run cannot read, no gate, no view. Never red or amber.
 
+The board carries none of the three: it is red where a risk gate reports a finding, and nowhere
+else (its bolt and its corner).
+
 The goldens are text, so the class is pinned here: for every scenario of the whole-screen generator
 and every surface, by rendering the real app.js and reading the classes off the elements. The
-stylesheet's rules for the three classes, and for the Decision view's own lines, are pinned too.
+stylesheet's rules for the three classes are pinned too.
 """
 
 from __future__ import annotations
@@ -75,20 +77,27 @@ _COLLECT = """
   const panel = async (payload, detail) => {
     calibrationDiagnosticsCache = null;
     calibrationDiagnosticsCachedAt = 0;
-    renderStructuredDetail(payload, detail);
+    showDetail(payload, detail);
     for (let tick = 0; tick < 5; tick += 1) await new Promise((done) => setTimeout(done, 0));
     return collect(detailPanel);
   };
+  // What is red on the board: the bolt of a cell, its corner, the words of the coin's own line.
+  const all = (node) => (node.children || []).filter((one) => one instanceof FakeElement)
+    .flatMap((one) => [one, ...all(one)]);
+  const reds = (band) => all(band).map((node) => String(node.className || ""))
+    .filter((name) => /\\b(bolt|thin|alarm)\\b/.test(name)).sort();
   const out = {};
   for (const [name, payload] of Object.entries(cases)) {
+    const band = showOnTheBoard(payload).band;
     out[name] = {
-      single: collect(fakeElement("div", "", [horizonCard(payload)])),
-      batch: collect(fakeElement("div", "", [overviewCard(payload)])),
+      board: collect(band),
+      reds: reds(band),
       detail: await panel(payload, details[name]),
     };
   }
   for (const [name, item] of Object.entries(reopened)) {
     out[name] = { ...(out[name] || {}), history: await panel(item.row, item.detail) };
+    out[name].marks = detailPanel.querySelectorAll(".mark").map((mark) => mark.className);
   }
   process.stdout.write(JSON.stringify(out), () => process.exit(0));
 })();
@@ -166,41 +175,36 @@ def test_the_alert_class_of_every_surface_is_the_backends_kind(
     cases: dict, drawn: dict, name: str
 ) -> None:
     """Owner ruling X2, pinned per scenario and surface. Every element that restates the gate
-    result carries exactly one alert class, and it is the scenario's: the Single card's banner
-    and its BLOCK pill, the gate summary and its framing on every surface, and on the detail
-    panel every check of the stack that blocks, with its pill. Nothing else is restyled: a check
-    that passes, warns or informs keeps its own style and carries no alert class."""
+    result carries exactly one alert class, and it is the scenario's: the gate summary and its
+    framing, and in the technical part every check of the stack that blocks, with its pill.
+    Nothing else is restyled: a check that passes, warns or informs keeps its own style."""
 
     expected = EXPECTED[name]
-    screen = cases[name].get("first_screen")
-    translated = screen and screen["no_trade"]
-    surfaces = drawn[name]
-    assert set(surfaces) == {"single", "batch", "detail"} | (
+    surfaces = dict(drawn[name])
+    reds, marks = surfaces.pop("reds"), surfaces.pop("marks", None)
+    assert bool(reds) is (expected == RISK), f"{name}: red on the board only for a finding"
+    assert set(surfaces) == {"board", "detail"} | (
         {"history"} if name in goldens.HISTORY else set()
     )
+    assert surfaces.pop("board") == [], "the board says it in words, a bolt and a corner"
     for surface, elements in surfaces.items():
         carrying = [element for element in elements if element["alert"]]
-        if translated and surface in ("single", "batch"):
-            assert not carrying, (name, surface)
-            continue
         assert carrying, (name, surface)
         for element in carrying:
             assert element["alert"] == [expected], (name, surface, element)
         roles = [element["role"] for element in carrying]
+        if surface == "history":
+            # The summary, in the technical part. What a record opens on carries no bar: each gate
+            # has the sign of its kind, red for a finding and for nothing else.
+            assert roles == ["decision-gates"], name
+            assert marks and ("mark on" in marks) is (expected == RISK), (name, marks)
+            continue
         # The summary and its framing are one group: both, once, with the same class.
-        pairs = 2 if screen and not translated and surface == "detail" else 1
-        assert roles.count("decision-gates") == pairs, (name, surface)
-        assert roles.count("decision-gate-framing") == pairs, (name, surface)
-        for at, role in enumerate(roles):
-            if role == "decision-gates":
-                assert roles[at + 1] == "decision-gate-framing", "directly under it"
-    blocked = name != "permission_SYNTHETIC"
-    banner = [e for e in surfaces["single"] if e["role"] == "matrix-block-banner"]
-    assert len(banner) == (1 if blocked and not screen else 0), name
-    pills = [e for e in surfaces["single"] if e["role"] == "decision-badge decision-badge-block"]
-    assert [pill["alert"] for pill in pills] == ([[expected]] if blocked and not screen else [])
-    assert all(pill["text"] == "BLOCK" for pill in pills), "the word on the pill is what it was"
-    # The detail panel's stack: every check that blocks, and only those.
+        assert roles.count("decision-gates") == 1, (name, surface)
+        assert roles.count("decision-gate-framing") == 1, (name, surface)
+        at = roles.index("decision-gates")
+        assert roles[at + 1] == "decision-gate-framing", "directly under it"
+    # The detail's stack: every check that blocks, and only those.
     rows = [e for e in surfaces["detail"] if e["role"].startswith("actionability-row ")]
     assert len(rows) == 11, f"{name}: the stack's eleven checks"
     for row in rows:
@@ -211,10 +215,7 @@ def test_the_alert_class_of_every_surface_is_the_backends_kind(
         blocks = badge["role"] == "decision-badge decision-badge-block"
         assert badge["alert"] == ([expected] if blocks else []), (name, badge)
         assert (badge["text"] == "BLOCK") is blocks, badge
-    assert any(row["alert"] for row in rows) is blocked, name
-    # The cards of the batch screen have no banner and no pill: the summary alone.
-    roles = set() if translated else {"decision-gates", "decision-gate-framing"}
-    assert {e["role"] for e in surfaces["batch"] if e["alert"]} == roles
+    assert any(row["alert"] for row in rows) is (name != "permission_SYNTHETIC"), name
 
 
 def test_a_screen_with_nothing_to_read_is_neutral_and_never_the_risk_style(
@@ -253,12 +254,10 @@ def test_a_screen_with_nothing_to_read_is_neutral_and_never_the_risk_style(
     live = {"no_view": no_view, "other_version": other_version}
     drawn = styled(live, damaged, details={name: {"run_id": "x"} for name in live})
     for name in ("no_view", "other_version"):
-        for surface, elements in drawn[name].items():
+        for surface in ("board", "detail"):
+            elements = drawn[name][surface]
             alerts = {tuple(element["alert"]) for element in elements if element["alert"]}
             assert alerts <= {(NEUTRAL,)}, (name, surface, alerts)
-        banner = [e for e in drawn[name]["single"] if e["role"] == "matrix-block-banner"]
-        has_banner = name == "no_view" or "first_screen" not in base
-        assert [e["alert"] for e in banner] == ([[NEUTRAL]] if has_banner else []), name
         blocking = [
             e for e in drawn[name]["detail"] if e["role"] == "actionability-row actionability-block"
         ]
@@ -277,7 +276,9 @@ def test_a_screen_with_nothing_to_read_is_neutral_and_never_the_risk_style(
     unreadable = damaged["liquidity_not_readable"]["detail"]["saved_run_view"]["gates"]
     assert unreadable["kinds"] == ["EVIDENCE", "NOT_READABLE"]
     alerts = [e["alert"] for e in drawn["liquidity_not_readable"]["history"] if e["alert"]]
-    assert alerts == [[NEUTRAL], [NEUTRAL]], "the summary and its framing, neutral"
+    assert alerts == [[NEUTRAL]], "the summary, neutral"
+    assert drawn["liquidity_not_readable"]["marks"] == ["mark miss", "mark"], "no finding"
+    assert drawn["gate_empty"]["marks"] == []
 
 
 def test_the_class_is_read_from_the_kinds_and_risk_wins_over_safety_over_evidence() -> None:
@@ -355,11 +356,9 @@ def test_a_risk_gate_beside_a_system_gate_is_drawn_in_the_risk_style(reopened: d
         both[name + "_legacy"] = harness._without(payload, "first_screen")
     drawn = styled(both, {})
     for name, surfaces in drawn.items():
-        for surface, elements in surfaces.items():
-            alerts = {tuple(element["alert"]) for element in elements if element["alert"]}
-            trade = both[name].get("first_screen", {}).get("no_trade")
-            expected = set() if trade and surface != "detail" else {(RISK,)}
-            assert alerts == expected, (name, surface, alerts)
+        assert surfaces["board"] == [] and "bolt" in surfaces["reds"], name
+        alerts = {tuple(one["alert"]) for one in surfaces["detail"] if one["alert"]}
+        assert alerts == {(RISK,)}, (name, alerts)
 
 
 def _rules(css: str) -> dict[str, str]:
@@ -376,98 +375,46 @@ def _rules(css: str) -> dict[str, str]:
 
 
 def test_the_neutral_style_is_neutral_and_the_three_differ_without_colour() -> None:
-    """Colour is a signal. The neutral style uses the page's grey and text colours only: no red,
-    no amber, no glow. The three are told apart by their border alone: thin and solid (neutral),
-    thick and solid (risk), dashed (safety/data), so no reader depends on telling hues apart.
-    The safety/data hue is its own: not the danger red, the warning amber, or any status colour."""
+    """Red is a warning the server reports, amber what is missing: the neutral style has neither.
+    The three are told apart by their bar alone (thick, dashed, thin), so no reader depends on
+    telling hues apart. No rule adds a word, hides a line or moves one."""
 
     css = (ROOT / "frontend" / "styles.css").read_text(encoding="utf-8")
     rules = _rules(css)
+    assert "border-left: 6px solid var(--red);" in rules[f".{RISK}"]
+    assert "border-left: 3px dashed var(--amber);" in rules[f".{SAFETY}"]
+    assert "border-left: 3px solid #57406f;" in rules[f".{NEUTRAL}"]
+    for selector, body in rules.items():
+        if "gate-alert-" not in selector and "decision-" not in selector:
+            continue
+        for forbidden in ("content:", "display: none", "visibility:", "order:", "opacity"):
+            assert forbidden not in body.replace("border:", ""), (selector, forbidden)
+        if NEUTRAL in selector:
+            assert not re.search(r"--red|--amber|--yellow|--cyan", body), selector
     root = rules[":root"]
     colours = dict(re.findall(r"--([a-z]+): (#[0-9a-f]{6});", root))
-    assert colours["safety"] == "#a9b8ff"
-    assert (
-        len({colours[name] for name in ("safety", "danger", "warning", "cyan", "green", "muted")})
-        == 6
-    )
-    alarm = ("--danger", "--warning", "255, 77, 77", "255, 209, 102", "#ff4d4d", "#ffd166")
-    surfaces = (".matrix-block-banner", ".decision-badge-block", ".actionability-block")
-    for surface in surfaces:
-        neutral, safety = rules[f"{surface}.{NEUTRAL}"], rules[f"{surface}.{SAFETY}"]
-        for colour in alarm:
-            assert colour not in neutral, (surface, colour)
-            assert colour not in safety, (surface, colour)
-        assert re.search(r"border: 1px solid var\(--(line|muted)\);", neutral), surface
-        assert "dashed var(--safety)" in safety, surface
-        assert f"{surface}.{RISK}" not in rules, "the risk style is the style there was"
-        assert "var(--danger)" in rules[surface], surface
-    # No glow on the neutral or the safety banner and check; the risk ones keep theirs.
-    for surface in (".matrix-block-banner", ".actionability-block"):
-        assert "box-shadow: none;" in rules[f"{surface}.{NEUTRAL}"]
-        assert "box-shadow: none;" in rules[f"{surface}.{SAFETY}"]
-        assert "box-shadow: 0 0" in rules[surface]
-    assert "border: 2px solid var(--danger);" in rules[".matrix-block-banner"]
-    assert "border-width: 2px;" in rules[".actionability-block"]
-    # The summary and its framing: one bar down the left edge, in the class's own style.
-    for line in (".decision-gates", ".decision-gate-framing"):
-        assert rules[f"{line}.{NEUTRAL}"] == "border-left: 3px solid var(--line);"
-        assert rules[f"{line}.{RISK}"] == "border-left: 3px solid var(--danger);"
-        assert rules[f"{line}.{SAFETY}"] == "border-left: 3px dashed var(--safety);"
-    # The note of a reopened run whose gate result cannot be read: the neutral bar, the page's
-    # text colour, and no alarm colour (minor M-4). It has no risk or safety style at all.
-    note = rules[".decision-gate-note"] + rules[f".decision-gate-note.{NEUTRAL}"]
-    for colour in alarm:
-        assert colour not in note, colour
-    assert "border-left: 3px solid var(--line);" in rules[".decision-gate-note"]
-    assert "color: var(--text);" in rules[".decision-gate-note"]
-    assert rules[f".decision-gate-note.{NEUTRAL}"] == "border-left: 3px solid var(--line);"
-    styled_notes = {name for name in rules if name.startswith(".decision-gate-note.gate-alert-")}
-    assert styled_notes == {f".decision-gate-note.{NEUTRAL}"}
-    # Readable on the dark page: the neutral and safety pills are light text on a faint fill.
-    assert "color: var(--text);" in rules[f".decision-badge-block.{NEUTRAL}"]
-    assert "color: var(--safety);" in rules[f".decision-badge-block.{SAFETY}"]
+    assert len({colours[name] for name in ("red", "amber", "yellow", "cyan", "text")}) == 5
     assert "color-scheme: dark;" in root
+    # Nothing in the sheet is green: a green word was read as "this coin is good".
+    greens = [
+        colour
+        for colour in re.findall(r"#([0-9a-f]{6})\b", css)
+        if int(colour[2:4], 16) > max(int(colour[:2], 16), int(colour[4:], 16)) + 40
+    ]
+    assert greens == []
 
 
-def test_the_decision_views_lines_have_a_layout_of_their_own() -> None:
-    """Owner ruling X1. In a browser the view's headline, its sentence, the gate summary, the
-    framing and the gate list ran together as one block of same-weight text: none of those
-    classes had a rule. Each now has one, and app.js gives every such line its class. Layout
-    only: no rule adds text (`content:`), hides a line or reorders one."""
+def test_the_lines_of_the_gate_result_have_a_class_each() -> None:
+    """Owner ruling X1: the view's headline, its sentence, the gate summary, the framing and the
+    gate list never run together as one block of same-weight text."""
 
-    css = (ROOT / "frontend" / "styles.css").read_text(encoding="utf-8")
     js = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
-    rules = _rules(css)
-    headline = rules[".decision-headline"]
-    assert "font-weight: 700;" in headline and "font-size: 15px;" in headline
-    sentence = rules[".decision-detail"]
-    assert "margin: 0 0 12px;" in sentence and "font-size: 13px;" in sentence
-    summary, framing = rules[".decision-gates"], rules[".decision-gate-framing"]
-    assert "border-left: 3px solid var(--line);" in summary, "the bar they share"
-    assert "margin: 0;" in summary and "margin-bottom: 12px;" in framing, "no gap between the two"
-    assert "font-weight: 700;" in summary and "color: var(--muted);" in framing
-    listed = rules[".decision-gate-list"]
-    assert "list-style: disc outside;" in listed and "padding-left: 22px;" in listed
-    assert "margin: 0 0 6px;" in rules[".decision-gate-list li"]
-    for selector in (
-        ".decision-headline",
-        ".decision-detail",
-        ".decision-gates",
-        ".decision-gate-list li",
-    ):
-        assert "overflow-wrap: anywhere;" in rules[selector], f"{selector}: nothing overflows"
-    assert (
-        "overflow-wrap: anywhere;" in rules[".detail-kv dd"]
-        and "min-width: 0;" in rules[".detail-kv dt"]
-    )
-    added = re.sub(
-        r"/\*.*?\*/", "", css[css.index("/* The Decision view's own lines") :], flags=re.S
-    )
-    for forbidden in ("content:", "display: none", "visibility:", "::before", "::after"):
-        assert forbidden not in added, forbidden
-    assert not re.search(r"(?<![-\w])order:", added), "no line is reordered"
-    # Every line of the view is given its class by app.js, on the cards and on the panel.
-    assert js.count('"decision-headline"') == 4 and js.count('"decision-detail"') >= 3
+    rules = _rules((ROOT / "frontend" / "styles.css").read_text(encoding="utf-8"))
+    assert "font-weight: 700;" in rules[".decision-headline"]
+    assert "gap: 8px;" in rules[".detail-section"], "every line is a paragraph of its own"
+    assert "list-style: disc;" in rules[".detail-list"]
+    assert "overflow-wrap: anywhere;" in rules[".fold"], "nothing overflows"
     assert "`decision-gates ${alert}`" in js and "`decision-gate-framing ${alert}`" in js
     assert 'list.classList.add("decision-gate-list");' in js
+    assert 'textBlock("p", view.headline, "decision-headline"),' in js
     assert 'textBlock("p", view.detail, "decision-detail"),' in js

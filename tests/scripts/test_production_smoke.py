@@ -43,6 +43,9 @@ def _calibration() -> dict:
     }
 
 
+SERVED_SCRIPT = " ".join(production_smoke.REQUIRED_FRONTEND_MARKERS)
+
+
 def _handler(request: httpx.Request) -> httpx.Response:
     path = request.url.path
     if path == "/healthcheck":
@@ -53,7 +56,7 @@ def _handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, text='<script src="/assets/app.js?v=fixture"></script>')
     if path == "/assets/app.js":
         assert request.url.query == b"v=fixture"
-        return httpx.Response(200, text="prob_up_pct prob_down_pct prob_timeout_pct")
+        return httpx.Response(200, text=SERVED_SCRIPT)
     if path in {"/v1/system_status", "/v1/calibration"}:
         return httpx.Response(401, json=_unauthorized())
     raise AssertionError(f"unexpected request: {request.method} {request.url}")
@@ -112,9 +115,22 @@ def test_phase_a_passes_healthy_fixture(tmp_path: Path, capsys) -> None:
     output = capsys.readouterr().out
     assert "build fingerprint: UCPE LIVE BUILD fixture" in output
     assert output.endswith("PASS: production smoke phases A\n")
-    assert (tmp_path / "phase-a-app-js.body").read_bytes() == (
-        b"prob_up_pct prob_down_pct prob_timeout_pct"
-    )
+    assert (tmp_path / "phase-a-app-js.body").read_bytes() == SERVED_SCRIPT.encode()
+
+
+@pytest.mark.parametrize("missing", production_smoke.REQUIRED_FRONTEND_MARKERS)
+def test_phase_a_fails_on_a_page_without_one_of_the_markers(
+    tmp_path: Path, capsys, missing: str
+) -> None:
+    """An older page among them: none before this one reads board-display.v1."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/assets/app.js":
+            return httpx.Response(200, text=SERVED_SCRIPT.replace(missing, ""))
+        return _handler(request)
+
+    assert _run(tmp_path, handler) == 1
+    assert f"served app.js missing {missing}" in capsys.readouterr().out
 
 
 def test_phase_a_fails_on_stale_served_bundle(tmp_path: Path, capsys) -> None:
@@ -125,7 +141,7 @@ def test_phase_a_fails_on_stale_served_bundle(tmp_path: Path, capsys) -> None:
         if request.url.path == "/assets/app.js":
             return httpx.Response(
                 200,
-                text=f"prob_up_pct prob_down_pct prob_timeout_pct {stale}",
+                text=f"{SERVED_SCRIPT} {stale}",
             )
         return response
 
@@ -341,8 +357,9 @@ def test_mocked_session_cookie_matches_the_real_app_cookie_attributes() -> None:
     assert "HttpOnly" in set_cookie
 
 
-def test_stale_marker_tuple_matches_manual_smoke() -> None:
+def test_marker_tuples_match_manual_smoke() -> None:
     assert production_smoke.STALE_FRONTEND_MARKERS == manual_smoke.STALE_FRONTEND_MARKERS
+    assert production_smoke.REQUIRED_FRONTEND_MARKERS == manual_smoke.REQUIRED_FRONTEND_MARKERS
 
 
 def test_module_is_read_only_except_single_login() -> None:

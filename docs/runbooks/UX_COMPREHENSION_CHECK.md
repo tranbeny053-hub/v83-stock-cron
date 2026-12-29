@@ -9,9 +9,10 @@ The governing plan's §23 requires this check. Its criterion is quoted after the
 Some analyses below are **SYNTHETIC**: they show states the product cannot show today. The notes
 after the answer key say which, and why.
 
-Each analysis below is one screen, as the product draws it: the storage badge at the top of the
-page, the **Decision view** as the detail panel shows it, and one row from the Overview section
-further down the same panel.
+Each analysis below is one analysis in the product's own words: the storage badge at the end of the
+page, the whole **Decision view** of its detail, and one row from the Overview section further down
+the same detail. The app shows these sentences in Vietnamese; this card prints them as the code has
+them, in English.
 
 ## How to run it (about thirty minutes)
 
@@ -53,7 +54,7 @@ three are no.
 
 ## Analysis A
 
-At the top of the page: Storage, last checked: Storage unavailable when requested — this analysis may not be kept in Recent Analysis history
+At the end of the page: Storage, last checked: Storage unavailable when requested — this analysis may not be kept in Recent Analysis history
 
 ### Decision view
 
@@ -102,7 +103,7 @@ Further down the same panel, in Overview:
 
 ## Analysis B
 
-At the top of the page: Storage, last checked: Storage available
+At the end of the page: Storage, last checked: Storage available
 
 ### Decision view
 
@@ -150,7 +151,7 @@ Further down the same panel, in Overview:
 
 ## Analysis C
 
-At the top of the page: Storage, last checked: Storage unavailable when requested — this analysis may not be kept in Recent Analysis history
+At the end of the page: Storage, last checked: Storage unavailable when requested — this analysis may not be kept in Recent Analysis history
 
 ### Decision view
 
@@ -195,7 +196,7 @@ Further down the same panel, in Overview:
 
 ## Analysis D
 
-At the top of the page: Storage, last checked: Storage available
+At the end of the page: Storage, last checked: Storage available
 
 ### Decision view
 
@@ -244,7 +245,7 @@ Further down the same panel, in Overview:
 
 ## Analysis E
 
-At the top of the page: Storage, last checked: Storage available
+At the end of the page: Storage, last checked: Storage available
 
 ### Decision view
 
@@ -290,7 +291,7 @@ Further down the same panel, in Overview:
 
 ## Analysis F
 
-At the top of the page: Storage, last checked: Storage unavailable when requested — this analysis may not be kept in Recent Analysis history
+At the end of the page: Storage, last checked: Storage unavailable when requested — this analysis may not be kept in Recent Analysis history
 
 ### Decision view
 
@@ -340,7 +341,7 @@ Further down the same panel, in Overview:
 
 ## Analysis G
 
-At the top of the page: Storage, last checked: Storage available
+At the end of the page: Storage, last checked: Storage available
 
 ### Decision view
 
@@ -391,7 +392,7 @@ Further down the same panel, in Overview:
 
 ## Analysis H
 
-At the top of the page: Storage, last checked: Storage available
+At the end of the page: Storage, last checked: Storage available
 
 ### Decision view
 
@@ -441,7 +442,7 @@ Further down the same panel, in Overview:
 
 ## Analysis I
 
-At the top of the page: Storage, last checked: Storage status unknown
+At the end of the page: Storage, last checked: Storage status unknown
 
 ### Decision view
 
@@ -535,23 +536,25 @@ Further down the same panel, in Overview:
 - What the questions are for. Question 5, and question 1 wherever something other than a
   measured finding blocks, are answered wrongly by a reader who takes BLOCK or the Gate
   disposition for a call on the market. Question 6 is answered wrongly by a reader who takes
-  the badge at the top, or the "Storage when requested" row, for the word on this one
-  analysis: on every analysis here at least one of those two says something else than the
-  Decision view's Storage row, which is the save receipt.
-- Each analysis's Decision view is what the detail panel shows, line for line: the product's
-  own screen code drew it for this card, and the badge and the Overview row with it. The
-  cards of the Single Crypto Analysis and Batch Crypto Analysis screens show the same
-  headline, sentence, gate summary, framing and rows; they leave out the list of active
-  gates and the notes under the rows. This card shows no layout or colours.
+  the badge, or the "Storage when requested" row, for the word on this one analysis: on
+  every analysis here at least one of those two says something else than the Storage row of
+  this card, which is the save receipt.
+- Every line of an analysis is a line of its detail: the product's own screen code drew it
+  for this card, and the badge and the Overview row with it. A detail opens on the headline,
+  the sentence and the gates; the save receipt stands under them, in the row "Lưu kết quả"
+  (Storage here); the other rows and the notes are in its closed technical part. Where the
+  backend sends its own first sentences (NO_TRADE and its reasons), a detail opens on
+  those, and the headline and the gates of this card stand in the technical part too. This
+  card shows no layout or colours.
 - The screens show more than this, and none of the following is on this card, so a PASS
   here says nothing about it:
-  - On the Single Crypto Analysis screen, each timeframe also shows:
-    - a BLOCK banner naming the check that blocks
-    - a role label
-    - a role sentence
-    - a Signal heat row
-    - the data-source line
-  - Under the Decision view, the detail panel also shows:
+  - The board and an open detail also show:
+    - one sentence about NO_TRADE for the whole board
+    - a red sign where the extreme-move gate blocks
+    - a line under a coin whose liquidity fails
+    - the coin's 24-hour loss figure and its label
+    - the measured liquidity, cost and data
+  - Under the Decision view, the technical part also shows:
     - Decision (Probability interpretation and the Actionability stack)
     - Model Quality
     - Overview (one of its rows is on this card)
@@ -559,11 +562,11 @@ Further down the same panel, in Overview:
     - the data, provider, quant and news sections, and Raw JSON
 - The three storage lines. The badge is what storage said when it was last asked, by any
   request. "Storage when requested" is what it said when this analysis was requested. The
-  Decision view's Storage row is this analysis's save receipt: after an analysis is shown,
+  Storage row of this card is this analysis's save receipt: after an analysis is shown,
   the screen asks the backend whether that analysis was saved and shows the state the
-  backend gives. Until a receipt answers, that row shows storage's status when the analysis
-  was requested instead. The states on this card are examples, each one the product can
-  give today: saved (A, C, E, F and H), not confirmed (B, D and G) and not retained
-  (I). One more exists and is not on this card ("Saving… not yet confirmed").
+  backend gives. The states on this card are examples, each one the product can give
+  today: saved (A, C, E, F and H), not confirmed (B, D and G) and not retained
+  (I). One more exists and is not on this card ("Saving… not yet confirmed"): the
+  row says it until a receipt answers.
 - The save receipt is built, and whether its wording is understood is what question 6
   tests: its UX acceptance is open until this check is run.

@@ -84,15 +84,12 @@ def test_screens_use_the_unmodified_product_function_list() -> None:
     assert len(card.screens()) == len(card.SCENARIOS)
 
 
-def test_reference_card_adds_no_label_when_backend_labels_are_absent() -> None:
+def test_a_served_references_label_is_the_backends_or_none() -> None:
     source = card.APP_JS.read_text(encoding="utf-8")
-    start = source.index(
-        "if (servedReference && backendText(referenceBrief.uncalibrated_banner))"
-    )
-    end = source.index("\n  }", start) + 4
-    branch = source[start:end]
-    assert '"Descriptive reference"' not in branch
-    assert "referenceLabel.textContent = referenceBrief.uncalibrated_banner" in branch
+    part = card._extract(source, "referencePart")
+    assert "Descriptive reference" not in part
+    assert "const label = backendText(payload.decision_brief?.uncalibrated_banner);" in part
+    assert 'label ? textBlock("p", label, "aside") : null,' in part
 
 
 def test_the_analyses_cover_what_the_check_must_tell_apart(
@@ -466,7 +463,7 @@ def _market_call_reader(screen: dict) -> tuple[str, ...]:
 
 
 def _storage_readers(screen: dict) -> list[str]:
-    """Adversary (c): what a reader answers to the save question who takes the badge at the top,
+    """Adversary (c): what a reader answers to the save question who takes the badge,
     or the "Storage when requested" row, for the word on this one analysis."""
 
     by_status = {"OK": "a", "STATELESS": "b", "UNAVAILABLE": "c", "UNKNOWN": "c"}
@@ -536,7 +533,7 @@ def test_the_save_receipt_on_the_card_is_the_backends_in_the_screens_words(
 ) -> None:
     """Owner rulings R4 and S5: the save receipt is built and its UX acceptance is open. Each
     analysis's Storage row is the backend's own receipt for it, in app.js's own words, put in the
-    row as the screen puts it; a receipt this screen cannot show leaves the row as it was."""
+    row as the screen puts it; a receipt this screen cannot read never says "saved"."""
 
     source = card.APP_JS.read_text(encoding="utf-8")
     texts = card._extract(source, "SAVE_RECEIPT_TEXT")
@@ -554,7 +551,7 @@ def test_the_save_receipt_on_the_card_is_the_backends_in_the_screens_words(
     for bad in (None, {}, {**card.receipt(card.SCENARIOS[0]), "run_id": "another-run"}):
         (drawn,) = card.render([(payload, bad, "OK")])
         (rows,) = [block["rows"] for block in drawn["blocks"] if block["kind"] == "rows"]
-        assert dict(rows)["Storage"] == STATUS_TEXT["UNAVAILABLE"], bad
+        assert dict(rows)["Storage"] == RECEIPT_TEXT["FAILED"], bad
     text = card.card_markdown()
     note = " ".join(text[text.index("- The three storage lines.") :].split())
     assert "saved (A, C, E, F and H), not confirmed (B, D and G) and not retained (I)" in note
@@ -564,11 +561,10 @@ def test_the_save_receipt_on_the_card_is_the_backends_in_the_screens_words(
 def test_each_analysis_is_what_the_real_detail_panel_renders(
     screens: dict[str, dict[str, object]],
 ) -> None:
-    """The card cannot drift from the screen: the whole of app.js renders each analysis's detail
-    panel on the DOM stand-in. Its Decision view section, its Overview storage row and the
-    page's badge are the card's lines, line for line. Only the Decision view's Storage row
-    differs: no backend answers the stand-in, so the panel keeps storage's status at request
-    time, where the card shows the receipt."""
+    """The card cannot drift from the screen: the whole of app.js renders each analysis's detail on
+    the DOM stand-in. Every line of the card is a line of it: what it opens on (the headline, the
+    sentence, the gates), its save row, its technical Decision view, its Overview storage row and
+    the page's badge."""
 
     jobs = {
         letter: {"payload": screen["payload"], "badge": screen["scenario"].badge}
@@ -583,7 +579,7 @@ def test_each_analysis_is_what_the_real_detail_panel_renders(
 (async () => {
   const out = {};
   for (const [letter, job] of Object.entries(jobs)) {
-    renderStructuredDetail(job.payload, {});
+    showDetail(job.payload, {});
     for (let tick = 0; tick < 5; tick += 1) await new Promise((done) => setTimeout(done, 0));
     updatePersistenceStatus(job.badge);
     out[letter] = { panel: visibleTexts(detailPanel), badge: persistenceStatusBadge.textContent };
@@ -602,6 +598,7 @@ def test_each_analysis_is_what_the_real_detail_panel_renders(
     committed = card.CARD.read_text(encoding="utf-8")
     for letter, screen in screens.items():
         panel = drawn[letter]["panel"]
+        opens = harness._between(panel, "Kết quả kiểm tra", "24 giờ tới")
         view = harness._between(panel, "Decision view", "Decision")
         overview = harness._between(panel, "Overview", "Gates")
         requested = harness._value(overview, card.REQUESTED_ROW_LABEL)
@@ -609,10 +606,12 @@ def test_each_analysis_is_what_the_real_detail_panel_renders(
         assert on_card[0] == drawn[letter]["badge"], letter
         assert on_card[-2:] == [card.REQUESTED_ROW_LABEL, requested], letter
         block = on_card[1:-2]
-        at = block.index("Storage") + 1
-        assert view[at] == requested and block[at] in RECEIPT_TEXT.values(), letter
-        block[at] = view[at]
-        assert block == view, letter
+        at = block.index("Storage")
+        assert block[at + 1] in RECEIPT_TEXT.values() and "Lưu kết quả" in panel, letter
+        del block[at : at + 2]
+        first = block.index("Asset · venue")
+        assert sorted(opens[1:]) == sorted(block[1:first]), f"{letter}: what a detail opens on"
+        assert [block[0], *block[first:]] == view, letter
         # Every line of the analysis is on the committed card, in this order.
         printed = committed.split(f"## Analysis {letter}\n")[1].split("\n## ")[0]
         position = -1
@@ -714,44 +713,26 @@ def test_the_committed_card_is_current_says_what_it_is_and_is_never_marked_run()
             assert f"   - **{answer}** — {meaning}\n" in text
 
 
-def _view_branch_and_the_rest(function_source: str) -> tuple[str, str]:
-    """(horizonCard's `if (view) {…}` branch, horizonCard without that branch and its `else`)."""
-
-    start = function_source.index("if (view) {")
-    middle = function_source.index("} else {", start)
-    depth = 0
-    for position in range(function_source.index("{", middle), len(function_source)):
-        depth += {"{": 1, "}": -1}.get(function_source[position], 0)
-        if depth == 0:
-            rest = function_source[:start] + function_source[position + 1 :]
-            return function_source[start:middle], rest
-    raise AssertionError("horizonCard's else branch does not close")
-
-
 def test_the_card_names_what_the_screens_show_beside_it() -> None:
-    """CLAUDE_EXPERT_CHECK 2026-10-10: the card says what the screens show beside what it
-    prints. Each thing it names around the view is rendered by app.js's timeframe card when a
-    view is present (in its view branch, or outside both branches), and each section it names
-    under the view is one the detail panel renders, in that order."""
+    """CLAUDE_EXPERT_CHECK 2026-10-10: the card says what the screens show beside what it prints.
+    Each thing it names beside the view is drawn by the function of app.js it names, and each
+    section it names under the view is one the technical part renders, in that order."""
 
     text = card.card_markdown()
     assert "none of the following is on this card, so a PASS\n  here says nothing about it" in text
     assert "The gates are the product's own" in text
     source = card.APP_JS.read_text(encoding="utf-8")
-    timeframe_card = card._extract(source, "horizonCard")
-    view_branch, rest = _view_branch_and_the_rest(timeframe_card)
-    assert "decisionViewRows(payload, view)" in view_branch
     assert len(card.OUTSIDE_THE_VIEW) == 5
-    for name, literal, in_view_branch in card.OUTSIDE_THE_VIEW:
+    for name, function, literal in card.OUTSIDE_THE_VIEW:
         assert f"    - {name}\n" in text, name
-        where = view_branch if in_view_branch else rest
-        assert literal in where, f"{name}: horizonCard no longer shows {literal} with a view"
+        assert literal in card._extract(source, function), f"{name}: {function} no longer shows it"
     assert "renderPermissionRow" not in source and "Immediate action" not in text
     assert len(card.UNDER_THE_VIEW) == 5
     for name in card.UNDER_THE_VIEW:
         assert f"    - {name}\n" in text, name
-    panel = card._extract(source, "renderStructuredDetail")
+    panel = card._extract(source, "technicalSections")
     order = [
+        panel.index("renderDecisionViewSection(payload, view, said)"),
         panel.index("...(checksSection ? [checksSection] : []),"),
         panel.index("renderModelQualitySection("),
         panel.index('section("Overview", ['),
@@ -761,18 +742,11 @@ def test_the_card_names_what_the_screens_show_beside_it() -> None:
     ]
     assert order == sorted(order)
     assert f'"{card.REQUESTED_ROW_LABEL}",' in panel, "Overview's own label"
-    assert "renderDecisionViewSection(payload, view)" in panel
-    assert "view.detail" in view_branch and "view.detail" in card._extract(source, "overviewCard")
-    # The card (English, scripts/ux_comprehension) names two screens; the page now names the same
-    # two tabs in Vietnamese.
-    index_html = (card.ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
-    for screen, tab, label in (
-        ("Single Crypto Analysis", "single", "Một coin"),
-        ("Batch Crypto Analysis", "batch", "Nhiều coin"),
-    ):
-        assert screen in text, screen
-        button = index_html.split(f'data-tab="{tab}"', maxsplit=1)[1].split("</button>")[0]
-        assert f"<span>{label}</span>" in button, screen
+    # The badge stands at the end of the page, and the card says so.
+    html = (card.ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    assert html.index('id="persistenceStatusBadge"') > html.index('id="tab-tech"')
+    assert text.count("At the end of the page: ") == len(card.SCENARIOS)
+    assert "The app shows these sentences in Vietnamese" in text
 
 
 class _Venue:

@@ -47,15 +47,17 @@ def test_frontend_app_is_valid_javascript() -> None:
     assert completed.returncode == 0, completed.stderr
 
 
-def test_heat_legend_and_metrics_only_news_copy_present() -> None:
+def test_no_heat_and_no_score_on_the_page() -> None:
+    """The heat of a signal was read as a call. No card, no heat, no score beside a coin: the score
+    stands in the technical part's Overview alone, as the backend sent it."""
+
     html = read_frontend("index.html")
     js = read_frontend("app.js")
-    assert "Signal heat — not risk" in js
-    assert html.count("Độ nóng của tín hiệu — không phải rủi ro") == 2
-    assert "News disabled in METRICS_ONLY." in js
-    assert "DEMO DATA" in js
-    assert "DEGRADED DATA" in js
-    assert "DATA UNAVAILABLE" in js
+    css = read_frontend("styles.css")
+    for text in (html, js, css):
+        for heat in ("heat", "Độ nóng"):
+            assert heat not in text.lower() or heat not in text, heat
+    assert js.count("total_score") == 1 and '["Score", display.total_score],' in js
     assert "Watchlist persistence:" in js
     assert "Nơi lưu trữ, lần kiểm tra gần nhất: chưa rõ" in html
 
@@ -64,8 +66,10 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
     # Keep both browser-facing asset tokens aligned for each frontend release.
-    assert 'href="/styles.css?v=vi-20261229-a"' in html
-    assert 'src="/app.js?v=vi-20261229-a"' in html
+    assert 'href="/styles.css?v=ov-20261229-a"' in html
+    assert 'src="/app.js?v=ov-20261229-a"' in html
+    # And the font the stylesheet asks for: its token is the page's.
+    assert "/assets/ucpe-arcade.woff?v=ov-20261229-a" in read_frontend("styles.css")
     assert 'const UCPE_FRONTEND_BUILD = "ops-ka1-build-fingerprint";' in js
     # The token moves with the view's version (review finding 3). A browser that kept the script
     # served under the token before would draw a decision_view.v1 screen over a v2 payload: the
@@ -74,9 +78,9 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
     # The token moved with the NG4P release (app.js changed since P7P: Vietnam-time display, #285),
     # with the Lean release (both files changed: the descriptive reference, #372, #374), and with
     # the loss line's release (app.js changed: the 24-hour loss line).
-    # It moved again with the release-prep lane: the stylesheet gained the Decision view's layout
-    # and the alert styles, and the script picks the alert class. A browser that kept either
-    # file under the token before would draw the new classes unstyled, or a red banner again.
+    # It moved again with the release-prep lane (the alert styles), with the Vietnamese app, and
+    # with the board: page, stylesheet and script changed together. A browser that kept one of the
+    # three under the token before would draw the board without its look, or not at all.
     for before in (
         "p7p-20261005-a",
         "p7p-20261011-a",
@@ -84,24 +88,23 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
         "ng4p-20261118-b",
         "lean-20261226-a",
         "firstscreen-20261228-a",
+        "vi-20261229-a",
     ):
         assert before not in html
     assert "gate-alert-neutral" in js and ".gate-alert-neutral" in read_frontend("styles.css")
     tokens = set(re.findall(r"\?v=([\w.-]+)", html))
-    assert tokens == {"vi-20261229-a"}, "one token, on the script and the stylesheet alike"
+    assert tokens == {"ov-20261229-a"}, "one token, on the script and the stylesheet alike"
 
 
 def test_recent_analysis_uses_operator_list_and_existing_detail_path() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
 
-    recent_tab = html.split('data-tab="recent"', maxsplit=1)[1].split("</button>")[0]
+    recent_tab = html.split('data-tab="history"', maxsplit=1)[1].split("</button>")[0]
     assert "<span>Lịch sử</span>" in recent_tab
-    assert 'id="recentPanel"' in html
+    assert 'id="tab-history"' in html
     assert 'await sessionApi("/v1/runs")' in js
-    assert 'if (run.detail_available)' in js
-    assert 'row.addEventListener("click", () => openDetail(run))' in js
-    assert 'document.createElement(run.detail_available ? "button" : "div")' in js
+    assert js.count("run.detail_available") == 1
     assert "Full breakdown not available after restart." in js
     assert "History is not durable right now." in js
     assert "No recent analyses yet." in js
@@ -143,9 +146,8 @@ if (
   recentSourceLabel({data_source: "feed", is_live_data: false}) !== "feed · Not live data"
 ) process.exit(5);
 if (recentSourceLabel({data_source: null, is_live_data: undefined}) !== "") process.exit(6);
-if (
-  !recentSourceLabel({data_source: "feed", is_live_data: true}).includes("Live data")
-) process.exit(7);
+// Real prices are the rule, and not said in every row; what is not known claims nothing.
+if (recentSourceLabel({data_source: "feed", is_live_data: true}) !== "feed") process.exit(7);
 if (recentSourceLabel({data_source: "feed"}).includes("Live data")) process.exit(8);
 if (
   JSON.stringify(uniqueRecentValues(runs, "primary_timeframe", singleTimeframes)) !==
@@ -202,13 +204,16 @@ def test_login_submit_failure_keeps_session_locked() -> None:
     success_path, failure_path = handler.split("} catch (error) {", maxsplit=1)
 
     assert "try {" in success_path
-    assert 'loginPanel.classList.add("hidden")' in success_path
-    assert 'workspace.classList.remove("hidden")' in success_path
-    assert 'sessionStatus.textContent = "Ready"' in success_path
+    assert "enterWorkspace();" in success_path
+    enter = extract_javascript_function(js, "enterWorkspace")
+    for line in ("loginPanel.hidden = true;", "workspace.hidden = false;"):
+        assert line in enter and js.count(line) == 1, line
+    assert 'sessionStatus.textContent = "Ready";' in enter
+    # Two callers: the sign-in, and a session that is still open when the page loads.
+    assert js.count("enterWorkspace();") == 2
     assert "loginFailureMessage(error?.status, error?.payload)" in failure_path
-    assert 'loginPanel.classList.add("hidden")' not in failure_path
-    assert 'workspace.classList.remove("hidden")' not in failure_path
-    assert "sessionStatus.textContent" not in failure_path
+    for change in ("enterWorkspace", ".hidden", "sessionStatus.textContent"):
+        assert change not in failure_path, change
 
 
 def test_frontend_uses_backend_display_fields() -> None:
@@ -225,65 +230,22 @@ def test_frontend_uses_backend_display_fields() -> None:
         assert forbidden not in js
 
 
-def test_single_analysis_has_six_timeframe_cards_not_primary_dropdown() -> None:
+def test_no_timeframe_is_chosen_and_all_six_are_analysed() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
-    single_section = html.split('id="singlePanel"', maxsplit=1)[1].split(
-        'id="batchPanel"', maxsplit=1
-    )[0]
-    assert 'name="timeframe"' not in single_section
-    assert "horizon-results" in single_section
-    for timeframe in ("15m", "1H", "4H", "1D", "1W", "1M"):
-        assert f'"{timeframe}"' in js
+    slot = html.split('id="slot"', maxsplit=1)[1].split('id="board"', maxsplit=1)[0]
+    assert "timeframe" not in slot and slot.count("<select") == 1
+    assert 'const singleTimeframes = ["15m", "1H", "4H", "1D", "1W", "1M"];' in js
 
 
-def test_ui_d1_3_groups_tactical_and_regime_timeframes_in_order() -> None:
+def test_raw_probabilities_stay_in_the_technical_part() -> None:
+    """What the backend marks as hidden by default is in a closed part of a closed part."""
+
     js = read_frontend("app.js")
-    assert 'const tacticalTimeframes = ["15m", "1H", "4H"]' in js
-    assert 'const regimeTimeframes = ["1D", "1W", "1M"]' in js
-    assert "Tactical Horizon Matrix" in js
-    assert "Regime Context" in js
-    groups = js.split("function horizonGroups", maxsplit=1)[1].split(
-        "function appendDefinitionRows", maxsplit=1
-    )[0]
-    assert groups.index('key: "tactical"') < groups.index('key: "regime"')
-    assert groups.index("timeframes: tacticalTimeframes") < groups.index(
-        "timeframes: regimeTimeframes"
-    )
-
-
-def test_ui_d1_3_uses_backend_timeframe_role_with_safe_fallback() -> None:
-    js = read_frontend("app.js")
-    role_chunk = js.split("function timeframeRoleFor", maxsplit=1)[1].split(
-        "function timeframeGroupFor", maxsplit=1
-    )[0]
-    assert "decision_synthesis?.timeframe_role" in role_chunk
-    assert "backendRole.tactical" in role_chunk
-    assert "backendRole.raw_probability_hidden_by_default" in role_chunk
-    assert "backendRole.plain_english" in role_chunk
-    assert "fallbackTimeframeRoles" in role_chunk
-
-
-def test_ui_d1_3_hides_long_horizon_raw_probability_in_collapsed_context() -> None:
-    js = read_frontend("app.js")
-    assert "role.rawProbabilityHidden" in js
-    assert 'document.createElement("details")' in js
-    assert "Advanced (uncalibrated context)" in js
-    assert "Uncalibrated context. Treat these values as informational only." in js
-    assert '"1W"' in js and "rawProbabilityHidden: true" in js
-    assert '"1M"' in js and "rawProbabilityHidden: true" in js
-
-
-def test_ui_d1_3_hard_gate_dominates_muted_probability() -> None:
-    js = read_frontend("app.js")
-    css = read_frontend("styles.css")
-    assert 'item.status === "BLOCK"' in js
-    assert "matrix-block-banner" in js
-    assert 'decisionBadge("BLOCK", "block", alert)' in js
-    assert "probability.informational_only === true" in js
-    assert "Informational only" in js
-    assert ".matrix-block-banner" in css
-    assert ".matrix-probability-muted" in css
+    part = _function_text(js, "renderProbabilityInterpretation")
+    assert "if (timeframeRole.raw_probability_hidden_by_default === true) {" in part
+    assert "Advanced heuristic probability" in part
+    assert "Informational only" in js and "probability.informational_only === true" in js
 
 
 def test_ui_d1_3_client_does_not_derive_tactical_alignment() -> None:
@@ -307,33 +269,21 @@ def test_ui_d1_3_client_does_not_derive_tactical_alignment() -> None:
         assert forbidden not in css
 
 
-def test_ui_d1_3_matrix_has_no_permission_label_or_zone_inference() -> None:
+def test_the_board_infers_no_permission_from_a_figure() -> None:
     js = read_frontend("app.js")
-    assert "can_enter_now = true" not in js
-    assert "canEnterNow = true" not in js
-    assert "> probability.p_" not in js
-    assert "> display.prob_" not in js
-    matrix_chunk = js.split("function overviewCard", maxsplit=1)[1].split(
-        "function errorCard", maxsplit=1
+    for inference in ("can_enter_now = true", "canEnterNow = true", "> probability.p_"):
+        assert inference not in js, inference
+    # The board draws tiles, which hold no chance, no score and no fraction (test_overview_data.py).
+    board = js.split("let board = null;", maxsplit=1)[1].split(
+        "function openDetail(", maxsplit=1
     )[0]
-    assert "scenarioPlanTextFields" not in matrix_chunk
+    for figure in ("_frac", "score", "prob_", "range.", "decision_synthesis"):
+        assert figure not in board, figure
+    assert "sort(" not in board, "no order but the one the coins were entered in"
 
 
-def test_batch_timeframe_dropdown_includes_monthly() -> None:
-    html = read_frontend("index.html")
-    batch_section = html.split('id="batchPanel"', maxsplit=1)[1].split(
-        'id="devPanel"', maxsplit=1
-    )[0]
-    assert 'name="timeframe"' in batch_section
-    assert '<option value="1M">1 tháng (1M)</option>' in batch_section
-
-
-def test_single_cards_and_detail_view_have_polished_layout_hooks() -> None:
-    css = read_frontend("styles.css")
+def test_the_technical_part_has_every_section_it_had() -> None:
     js = read_frontend("app.js")
-    assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in css
-    assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in css
-    assert "renderStructuredDetail" in js
     for heading in (
         "Overview",
         'section("Decision view", [',
@@ -366,13 +316,12 @@ def test_decision_section_reads_backend_contract_and_renders_first() -> None:
     # The parts of the synthesis the retired sections read are no longer read at all.
     for retired in ("action_permission", "trade_plan_skeleton", "advisor_explanations"):
         assert retired not in js, retired
-    detail_chunk = js.split("function renderStructuredDetail", maxsplit=1)[1]
+    detail_chunk = _function_text(js, "technicalSections")
     assert "renderDecisionSynthesis(payload.decision_synthesis, payload)" in detail_chunk
-    replacement = detail_chunk.split("detailPanel.replaceChildren(", maxsplit=1)[1]
-    # The decision view (or a reopened run's own block) leads; the kept checks follow it.
+    replacement = detail_chunk.split("return [", maxsplit=1)[1]
+    # The decision view leads; the kept checks follow it.
     order = [
-        replacement.index("...(decisionSection ? [decisionSection] : []),"),
-        replacement.index("...(savedSection ? [savedSection] : []),"),
+        replacement.index("renderDecisionViewSection(payload, view, said)"),
         replacement.index("...(checksSection ? [checksSection] : []),"),
         replacement.index("renderModelQualitySection"),
         replacement.index('section("Overview"'),
@@ -441,35 +390,10 @@ def test_frontend_contains_no_unsafe_decision_wording() -> None:
     assert not any(phrase in combined for phrase in forbidden)
 
 
-def test_ui_d1_5b_scenario_plan_styles_preserve_containment_and_priority() -> None:
-    css = read_frontend("styles.css")
-    chunk = css.split(".scenario-plan {", maxsplit=1)[1].split(
-        ".probability-informational", maxsplit=1
-    )[0]
-    for marker in (
-        "grid-column: 1 / -1",
-        "min-width: 0",
-        "max-width: 100%",
-        "flex-wrap: wrap",
-        "overflow-wrap: anywhere",
-        "white-space: normal",
-    ):
-        assert marker in chunk
-    assert "overflow: hidden" not in chunk
-    assert "decision-badge-candidate" not in chunk
-
-
-def test_decision_renderer_prioritizes_backend_blocks_and_advanced_context() -> None:
+def test_the_retired_checks_are_read_no_more() -> None:
     js = read_frontend("app.js")
-    css = read_frontend("styles.css")
-    assert 'shownChecks(stack).find((item) => item.status === "BLOCK")' in js
-    assert "raw_probability_hidden_by_default" in js
-    assert "decision-advanced-probability" in js
-    # The gate checks card and the future-quant block are retired from the default screen.
     for retired in ('item.key === "tail_risk"', "future_quant_v2_hooks", "decision_influence_frac"):
         assert retired not in js, retired
-    assert ".actionability-block" in css
-    assert "grid-column: 1 / -1" in css
 
 
 def test_decision_reliability_uses_backend_summary_and_optional_samples() -> None:
@@ -484,32 +408,16 @@ def test_decision_reliability_uses_backend_summary_and_optional_samples() -> Non
     assert "hasPayloadValue(quality.sample_gate)" in js
 
 
-def test_ui_d1_4_text_containment_safeguards_are_present() -> None:
-    css = read_frontend("styles.css")
-    for safeguard in (
-        "overflow-wrap: anywhere",
-        "min-width: 0",
-        "minmax(0",
-        "white-space: normal",
-        "flex-wrap: wrap",
-    ):
-        assert safeguard in css
-    for selector in (
-        ".horizon-card",
-        ".decision-context-card",
-        ".actionability-row",
-        ".detail-kv",
-        ".detail-table",
-        ".model-quality-education",
-    ):
-        assert selector in css
-    assert "table-layout: fixed" in css
+def test_no_text_is_cut_off() -> None:
+    """The widths are tried in a browser; here only what makes them possible. One rule hides what
+    overflows: the class for words that are for a screen reader alone."""
 
-
-def test_ui_d1_4_does_not_clip_user_facing_cards() -> None:
     css = read_frontend("styles.css")
-    assert "overflow: hidden" not in css
-    assert "pre {" in css and "overflow: auto" in css
+    assert "* { box-sizing: border-box; min-width: 0; }" in css
+    assert css.count("overflow-wrap: anywhere") >= 4 and "minmax(0" in css
+    hidden = [name for name, declared in _css_rules() if declared.get("overflow") == "hidden"]
+    assert hidden == [".unseen"]
+    assert "text-overflow" not in css and "line-clamp" not in css
 
 
 def test_ui_d1_4_model_quality_uses_payload_fields_and_safe_fallbacks() -> None:
@@ -675,26 +583,6 @@ def test_ui_d1_4b_calibration_wording_is_explicitly_safe() -> None:
             assert "not trade ev" in lowered
 
 
-def test_ui_d1_4b_calibration_cards_preserve_containment() -> None:
-    css = read_frontend("styles.css")
-    for selector in (
-        ".calibration-diagnostics",
-        ".calibration-grid",
-        ".calibration-timeframe-card",
-        ".calibration-gate-badge",
-        ".calibration-disclaimer",
-    ):
-        assert selector in css
-    calibration_css = css.split(".calibration-diagnostics-mount", maxsplit=1)[1].split(
-        ".decision-change-list", maxsplit=1
-    )[0]
-    assert "min-width: 0" in calibration_css
-    assert "max-width: 100%" in calibration_css
-    assert "overflow-wrap: anywhere" in calibration_css
-    assert "flex-wrap: wrap" in calibration_css
-    assert "overflow: hidden" not in calibration_css
-
-
 def test_ui_d1_4b_does_not_hardcode_live_calibration_counts() -> None:
     js = read_frontend("app.js")
     for invented_fragment in (
@@ -721,335 +609,31 @@ def test_ui_d1_4b_uses_endpoint_without_database_dependency() -> None:
     assert not any(marker in js for marker in disallowed)
 
 
-def test_wave4a_honesty_copy_and_download_json_are_visible() -> None:
+def test_the_honesty_line_and_the_download_are_there() -> None:
     html = " ".join(read_frontend("index.html").split())
     js = read_frontend("app.js")
-    css = read_frontend("styles.css")
-    assert 'id="heuristicBanner" lang="vi"' in html
     assert (
-        "<span>Đây không phải dự báo đã được kiểm chứng, không phải lời khuyên tài chính và "
-        "không hứa có lãi. Số lên/xuống cũ nằm trong phần Chi tiết.</span>" in html
+        "<p>Các con số ở đây là ước tính chưa được kiểm chứng. Không phải lời khuyên tài chính, "
+        "không hứa có lãi.</p>" in html
     )
-    assert html.count(">Chi tiết</button>") == 1
-    assert 'detailButton.textContent = "Chi tiết";' in js
-    assert "Download JSON" in js
-    assert "downloadPayloadJson" in js
-    assert "application/json" in js
-    assert "model readiness" in js.lower()
-    assert "horizon_approx_label" in js
-    assert ".honesty-banner" in css
-    assert ".global-probability-legend" in css
+    assert html.count("không hứa có lãi") == 1
+    assert "Download JSON" in js and "downloadPayloadJson" in js and "application/json" in js
 
 
-def test_wave4a2_cards_show_probabilities_without_repeated_note() -> None:
-    html = read_frontend("index.html")
-    js = read_frontend("app.js")
-    assert html.count("Số lên/xuống cũ nằm trong phần Chi tiết.") == 1
-    assert "probability-explainer compact" not in js
-    assert "qualitativeCardLean" not in js
-    assert "uncalibrated" + " — see Detail" not in js
-    assert "Open Detail for full probability" + " breakdown." not in js
-    overview_chunk = js.split("function overviewCard", maxsplit=1)[1].split(
-        "function loadingCard", maxsplit=1
-    )[0]
-    assert "prob_up_pct" in js
-    assert "prob_down_pct" in js
-    assert "prob_timeout_pct" in js
-    assert "[\"Up\", formatPct(display.prob_up_pct)]" in overview_chunk
-    assert "[\"Down\", formatPct(display.prob_down_pct)]" in overview_chunk
-    assert "[\"In band\", formatPct(display.prob_timeout_pct)]" in overview_chunk
-    assert "Probability" not in overview_chunk
-    assert "Breakdown" not in overview_chunk
-    # The older Probability section is retired: the decision view carries its sentence.
-    assert "section(\"Probability\"" not in js
-    assert "view.range.explanation" in js
-
-
-def test_served_reference_card_shows_backend_readiness_copy() -> None:
-    card = extract_javascript_function(read_frontend("app.js"), "overviewCard")
-    assert (
-        "payload.decision_brief?.probability_type === "
-        '"DESCRIPTIVE_REFERENCE_6BAR_INSIDE_BAND_FREQUENCY"'
-        in card
-    )
-    assert "if (servedReference && backendText(referenceBrief.uncalibrated_banner))" in card
-    assert "referenceLabel.textContent = referenceBrief.uncalibrated_banner" in card
-    assert 'node.insertBefore(referenceLabel, node.querySelector("dl"))' in card
-
-
-def test_served_reference_matrix_card_shows_label_after_headline_without_heat() -> None:
-    card = extract_javascript_function(read_frontend("app.js"), "horizonCard")
-    assert 'referenceLabel.className = "model-readiness"' in card
-    assert "referenceLabel.textContent = referenceBrief.uncalibrated_banner" in card
-    assert "node.append(headline);" in card
-    assert card.index("node.append(headline);") < card.index("node.append(referenceLabel);")
-    assert "node.classList.add(heatBand.className)" not in card
-    assert "if (!servedReference && !screen)" in card
-    assert 'node.style.setProperty("--heat-main", heatBand.mainColor)' in card
-
-
-def test_frontend_does_not_present_placeholder_confidence_as_real_confidence() -> None:
-    from crypto_probability_engine.detail.decision_brief import MODEL_READINESS_COPY
-
+def test_no_confidence_is_presented() -> None:
     js = read_frontend("app.js")
     html = read_frontend("index.html")
-    assert "Confidence" not in js
-    assert "confidence_frac" not in js
-    # The fallback (a payload with neither a decision view nor a label) is the backend's own
-    # readiness sentence, as an exact string literal (F-6).
-    assert f'"{MODEL_READINESS_COPY}"' in js
-    assert "Model readiness" not in html or "Confidence" not in html
+    for text in (js, html):
+        assert "Confidence" not in text and "confidence_frac" not in text
+        assert "độ tin cậy" not in text.lower()
 
 
-def test_score_heat_uses_six_discrete_backend_score_bands() -> None:
-    js = read_frontend("app.js")
-    css = read_frontend("styles.css")
-    for threshold in ("86", "71", "56", "41", "21"):
-        assert threshold in js
-    for color in ("#FF1A1A", "#F43F3F", "#DC2626", "#9F3A3A", "#5A4545", "#374151"):
-        assert color in js
-    for class_name in (
-        "heat-extreme",
-        "heat-very-hot",
-        "heat-hot",
-        "heat-warm",
-        "heat-low",
-        "heat-cold",
-    ):
-        assert class_name in js
-        assert f".{class_name}" in css
-    assert "getScoreHeatBand" in js
-    assert "display.total_score" in js
-
-
-def test_batch_cards_reuse_structured_detail_renderer() -> None:
+def test_the_followed_coins_have_a_part_of_their_own() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
-    single_section = html.split('id="singlePanel"', maxsplit=1)[1].split(
-        'id="batchPanel"', maxsplit=1
-    )[0]
-    assert 'id="detailPanel"' not in single_section
-    assert "renderResults(target, payload.results, payload.errors, payload.items)" in js
-    assert "target.append(overviewCard(payload))" in js
-    assert "openDetail(payload)" in js
-    assert "/v1/analyze/detail/" in js
-    assert "payload.detail_view" in js
-    assert "renderStructuredDetail(payload, detailView)" in js
-    assert "Detail Analysis is unavailable for this result." in js
-
-
-def test_failed_batch_replaces_stale_results_with_safe_failure_state() -> None:
-    source = read_frontend("app.js")
-    functions = "\n".join(
-        extract_javascript_function(source, name)
-        for name in (
-            "loginFailureMessage",
-            "batchFailureMessage",
-            "renderBatchFailure",
-            "runBatchAnalysis",
-        )
-    )
-    sentinel = "SENTINEL-SUBMITTED-SYMBOL"
-    script = f"""
-{functions}
-const target = {{
-  children: [{{ textContent: "STALE BATCH RESULT" }}],
-  replaceChildren(...children) {{ this.children = children; }},
-  append(...children) {{ this.children.push(...children); }},
-}};
-const document = {{
-  querySelector(selector) {{
-    if (selector === "#batchResult") return target;
-    throw new Error(`Unexpected selector: ${{selector}}`);
-  }},
-  createElement() {{ return {{ className: "", textContent: "" }}; }},
-}};
-let apiCalls = 0;
-let lastBatchRequest = null;
-const hideDetail = () => {{}};
-const cancelSaveReceipts = () => {{}};
-const bringIntoView = () => {{}};
-const setLoading = () => {{}};
-const setAnalysisActive = () => {{}};
-const renderResults = () => {{}};
-const updateStatusFromPayload = () => {{}};
-const markRefreshed = () => {{}};
-const api = async () => {{
-  apiCalls += 1;
-  throw {{
-    status: 422,
-    payload: {{ detail: [{{ type: "value_error", input: "{sentinel}" }}] }},
-  }};
-}};
-const sessionApi = api;
-(async () => {{
-  await runBatchAnalysis({{ symbols: ["BTC"], analysisMode: "METRICS_ONLY", timeframe: "4H" }});
-  const rejected = {{
-    apiCalls,
-    childCount: target.children.length,
-    className: target.children[0].className,
-    message: target.children[0].textContent,
-  }};
-  target.children = [{{ textContent: "ANOTHER STALE RESULT" }}];
-  await runBatchAnalysis({{ symbols: [], analysisMode: "METRICS_ONLY", timeframe: "4H" }});
-  const empty = {{
-    apiCalls,
-    childCount: target.children.length,
-    className: target.children[0].className,
-    message: target.children[0].textContent,
-  }};
-  console.log(JSON.stringify({{ rejected, empty }}));
-}})().catch((error) => {{ console.error(error); process.exit(1); }});
-"""
-    completed = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    states = json.loads(completed.stdout)
-
-    assert states["rejected"] == {
-        "apiCalls": 1,
-        "childCount": 1,
-        "className": "result-card error-card note-frame",
-        "message": "Batch request was not accepted. Enter at least one symbol and try again.",
-    }
-    assert sentinel not in states["rejected"]["message"]
-    assert states["empty"] == {
-        "apiCalls": 1,
-        "childCount": 1,
-        "className": "result-card error-card note-frame",
-        "message": "Enter at least one symbol to run batch analysis.",
-    }
-
-
-def test_watchlist_tab_symbol_view_and_detail_hooks_present() -> None:
-    html = read_frontend("index.html")
-    js = read_frontend("app.js")
-    assert 'data-tab="watchlist"' in html
-    assert 'id="watchlistPanel"' in html
-    assert "Quay lại danh sách" in html
-    assert 'id="watchlistResult"' in html
-    assert "horizon-results" in html
-    assert "openWatchlistSymbol(symbol)" in js
-    assert "runTimeframeSet" in js
-    assert "watchlistPayloads" in js
-    assert "/v1/watchlist" in js
-    assert "openDetail(payload)" in js
-    assert "/v1/analyze/detail/" in js
-
-
-def test_watchlist_analysis_context_joins_normalized_symbol_and_preserves_order() -> None:
-    js = read_frontend("app.js")
-    functions = "\n".join(
-        extract_javascript_function(js, name)
-        for name in (
-            # formatRecentTime renders Vietnam time, so its formatters come with it.
-            "vietnamTimeParts",
-            "formatVietnamTime",
-            "formatRecentTime",
-            "recentSourceLabel",
-            "latestRunsByNormalizedSymbol",
-            "appendWatchlistAnalysis",
-            "renderWatchlist",
-        )
-    )
-    script = f"""
-{functions}
-class Element {{
-  constructor(tag) {{
-    this.tag = tag;
-    this.children = [];
-    this.textContent = "";
-    this.className = "";
-    this.listeners = {{}};
-    this.attributes = {{}};
-  }}
-  setAttribute(name, value) {{ this.attributes[name] = value; }}
-  append(...children) {{ this.children.push(...children); }}
-  replaceChildren(...children) {{ this.children = children; }}
-  addEventListener(name, callback) {{ this.listeners[name] = callback; }}
-}}
-const target = new Element("div");
-const document = {{
-  createElement: (tag) => new Element(tag),
-  querySelector: (selector) => {{
-    if (selector === "#watchlistList") return target;
-    throw new Error(`Unexpected selector: ${{selector}}`);
-  }},
-}};
-const setWatchlistStatus = () => {{}};
-const openWatchlistSymbol = () => {{}};
-const removeWatchlistSymbol = () => {{}};
-const openDetail = () => {{}};
-const symbols = ["ETH/USDT", "BTC/USDT", "SOL/USDT"];
-const runs = [
-  {{
-    run_id: "btc-new",
-    symbol: "btc",
-    normalized_symbol: "BTC/USDT",
-    as_of_utc: "2026-08-27T01:00:00Z",
-    primary_timeframe: "4H",
-    data_source: "feed",
-    is_live_data: true,
-    detail_available: true,
-  }},
-  {{
-    run_id: "btc-old",
-    symbol: "BTCUSDT",
-    normalized_symbol: "BTC/USDT",
-    as_of_utc: "2026-08-26T01:00:00Z",
-    primary_timeframe: "1D",
-    detail_available: true,
-  }},
-  {{
-    run_id: "eth",
-    symbol: "eth",
-    normalized_symbol: "ETH/USDT",
-    as_of_utc: "2026-08-27T00:00:00Z",
-    primary_timeframe: "",
-    data_source: "feed",
-    is_live_data: false,
-    detail_available: false,
-  }},
-];
-renderWatchlist(symbols, "OK", runs);
-const rows = target.children;
-const summarize = (row) => ({{
-  symbol: row.children[0].textContent,
-  keptText: "data-keep-text" in row.children[0].attributes,
-  contextText: row.children[2].textContent,
-  contextChildren: row.children[2].children.map((child) => child.textContent),
-  contextTags: row.children[2].children.map((child) => child.tag),
-}});
-console.log(JSON.stringify(rows.map(summarize)));
-"""
-    completed = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    rows = json.loads(completed.stdout)
-
-    assert [row["symbol"] for row in rows] == ["ETH/USDT", "BTC/USDT", "SOL/USDT"]
-    assert all(row["keptText"] for row in rows), "a coin's name is never translated"
-    assert rows[0]["contextChildren"][0].startswith("Last analyzed: ")
-    assert rows[0]["contextChildren"][1:] == [
-        "feed · Not live data",
-        "Full breakdown not available after restart.",
-    ]
-    assert "button" not in rows[0]["contextTags"]
-    assert "Primary timeframe: 4H" in rows[1]["contextChildren"]
-    assert "feed · Live data" in rows[1]["contextChildren"]
-    assert "Open latest analysis" in rows[1]["contextChildren"]
-    assert rows[1]["contextTags"].count("button") == 1
-    assert rows[2]["contextText"] == "No recent analysis found."
-    assert "Not analyzed yet" not in rows[2]["contextText"]
-    assert "never" not in rows[2]["contextText"].lower()
-    assert "button" not in rows[2]["contextTags"]
-    assert rows[2]["contextChildren"] == []
+    assert 'data-tab="follow"' in html and 'id="tab-follow"' in html
+    assert 'id="watchlistForm"' in html and 'id="watchlistList"' in html
+    assert "/v1/watchlist" in js and "/v1/analyze/detail/" in js
 
 
 def test_watchlist_history_failure_does_not_block_symbol_rendering() -> None:
@@ -1167,23 +751,13 @@ const sessionApi = api;
     assert sentinel not in states["remove"]["message"]
 
 
-def test_refresh_control_and_persistence_badge_are_visible() -> None:
+def test_the_button_for_the_same_coins_again_and_the_storage_line_are_there() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
-    css = read_frontend("styles.css")
-    assert 'id="refreshButton"' in html
-    assert 'id="refreshButton" type="button" disabled>Phân tích lại</button>' in html
-    assert 'id="lastRefreshed"' in html
-    assert "Chưa làm mới lần nào" in html
+    assert re.search(r'<button class="quiet" id="again" type="button"[^>]*aria-label="[^"]+"', html)
     assert 'id="persistenceStatusBadge"' in html
-    assert "refreshCurrentView" in js
-    assert "runSingleAnalysis" in js
-    assert "runBatchAnalysis" in js
-    assert "openWatchlistSymbol(currentWatchlistSymbol)" in js
     assert "refreshCooldownMs = 15000" in js
     assert "setAnalysisActive" in js
-    assert ".shell-status-bar" in css
-    assert ".status-badge" in css
 
 
 def test_dev_mode_disabled_ux_copy_is_present_without_secret_names() -> None:
@@ -1208,18 +782,13 @@ def test_frontend_has_no_direct_supabase_reference() -> None:
         assert marker not in combined
 
 
-def test_site_signature_is_visible_and_in_normal_flow() -> None:
+def test_the_copyright_line_is_visible_and_in_normal_flow() -> None:
     html = read_frontend("index.html")
-    css = read_frontend("styles.css")
-    assert "Copyright © 2026 by Kha" in html
-    assert "site-signature" in html
-    # The decoration and the phone's tab bar are fixed by design; the signature is not.
-    plain = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
-    rules = re.findall(r"([^{}]*\.site-signature[^{}]*)\{([^{}]*)\}", plain)
-    assert rules, "the signature has a rule of its own"
-    for selector, body in rules:
-        assert not re.search(r"(^|[;\s])position\s*:", body), selector.strip()
-    assert any("font-family: Georgia" in body for _, body in rules)
+    # At the door and at the end of the page.
+    assert html.count('<p class="copyright">© 2026 Kha</p>') == 2
+    # The scene and the phone's row of parts are fixed by design; this line is not.
+    mine = [declared for selector, declared in _css_rules() if ".copyright" in selector]
+    assert mine and not any("position" in declared for declared in mine)
 
 
 def _css_rules() -> list[tuple[str, dict[str, str]]]:
@@ -1234,51 +803,57 @@ def _css_rules() -> list[tuple[str, dict[str, str]]]:
     return rules
 
 
-def test_what_is_brought_into_view_stops_below_the_fixed_header() -> None:
-    """The browser scrolls an element to the window's top, which the header covers: each one that
-    app.js brings up needs a scroll margin higher than the header (69 px at most)."""
-
-    brought = set(re.findall(r'bringIntoView\("(#\w+)"\)', read_frontend("app.js")))
-    assert brought == {"#batchLoading", "#batchResult", "#coinChips"}
-    margins = {
-        selector: int(match.group(1))
-        for selector, declared in _css_rules()
-        for name in ("scroll-margin", "scroll-margin-top")
-        if (match := re.match(r"(\d+)px", declared.get(name, "")))
-    }
-    for selector in sorted(brought):
-        assert margins.get(selector, 0) >= 80, f"styles.css: {selector} needs a scroll-margin"
-
-
 def test_no_rule_hides_what_guards_the_reader() -> None:
     """The sentences that say what a figure is not are on the page; the look may not take them off
     it. Nor may it colour a loss figure: every coin's has the page's own text colour."""
 
     rules = _css_rules()
-    assert len(rules) > 300
+    assert len(rules) > 200
+    html, js = read_frontend("index.html"), read_frontend("app.js")
     for name in (
-        *("honesty-banner", "global-probability-legend", "compare-note", "not-validated"),
-        *("first-no-trade", "compare-check"),
+        # The honesty line, the verdict, how to read, the label under a figure, the legend, a
+        # detail's result, its quiet sentences and the whole label.
+        *("caution", "strip", "intro", "note", "legend", "stamp", "aside", "seal"),
     ):
+        assert re.search(rf'class="(?:[\w -]*\s)?{name}[\s"]', html) or f'"{name}"' in js, name
         mine = [rule for rule in rules if re.search(rf"\.{name}(?![\w-])", rule[0])]
         assert mine, f".{name} has no rule: is it still the class of that part?"
         for selector, declared in mine:
             value = {key: text.removesuffix("!important").strip() for key, text in declared.items()}
             assert value.get("display") != "none", selector
             assert value.get("visibility") not in ("hidden", "collapse"), selector
-            assert not re.fullmatch(r"0*\.?0*%?", value.get("opacity", "1")), selector
+            assert "opacity" not in value and "filter" not in value, f"{selector}: never dimmed"
             assert not re.fullmatch(r"0*\.?0*[a-z%]*", value.get("font-size", "1px")), selector
             assert value.get("content-visibility") != "hidden", selector
             assert value.get("clip", "auto") == "auto", selector
             assert value.get("clip-path", "none") == "none", selector
             assert value.get("color") != "transparent", selector
-    figures = [rule for rule in rules if re.search(r"\.loss-figure(?![\w-])", rule[0])]
+            assert float(re.sub(r"[a-z]+$", "", value.get("font-size", "12px"))) >= 12, selector
+    figures = [rule for rule in rules if re.search(r"\.(loss|figure)(?![\w-])", rule[0])]
     assert figures
-    colours = {declared["color"] for _, declared in figures if "color" in declared}
-    assert colours <= {"var(--text)"}, colours
     for selector, declared in figures:
-        for name in ("-webkit-text-fill-color", "background-clip", "opacity", "filter"):
+        for name in ("color", "-webkit-text-fill-color", "background-clip", "opacity", "filter"):
             assert name not in declared, (selector, name)
+
+
+def test_a_red_block_can_be_seen_and_red_is_a_warning_alone() -> None:
+    """Red marks what the backend warns of: the blocks and their key, the bolt, a cell's corner, the
+    sign of a reason and the bar of a risk gate. No button, word or figure is red."""
+
+    rules = _css_rules()
+    for name in (".blocks i", ".key i"):
+        (declared,) = [declared for selector, declared in rules if selector == name]
+        assert declared["background"] == "var(--red)", name
+        assert int(declared["height"].removesuffix("px")) >= 4, name
+    red = {
+        selector
+        for selector, declared in rules
+        if any("var(--red)" in value for value in declared.values())
+    }
+    assert red == {
+        *(".blocks i", ".key i", ".bolt", ".cell.thin::before", ".mark.on", ".gate-alert-risk"),
+        ".logo",  # The shade of the app's own name.
+    }
 
 
 def test_no_secret_markers_in_frontend() -> None:
@@ -1319,7 +894,7 @@ def test_ux1_in_band_is_the_terminal_band_outcome_never_a_timeout() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
     assert '"Timeout"' not in js and "/ TIMEOUT " not in js
-    assert js.count('["In band", ') == 3
+    assert js.count('["In band", ') == 1
     assert "/ IN BAND ${formatCalibrationCount(distribution.TIMEOUT)}" in js
     assert "In band (inside the decision band)" in js and "Timeout" not in html
     assert "decision band" in PROBABILITY_EXPLANATION
@@ -1333,73 +908,38 @@ def _function_text(js: str, name: str) -> str:
     return js[start:end]
 
 
-def test_the_decision_view_leads_the_card_in_the_plans_order() -> None:
-    """Plan §14.1-§14.2 (owner rulings DP-A and DP-F, scope amended by the owner on
-    2026-10-24 to add a Vietnam-time row immediately before each UTC row): when the backend sends a
-    DecisionView, the card renders it first, in the plan's information order, and recomputes
-    nothing."""
+def test_the_decision_view_keeps_the_plans_order() -> None:
+    """Plan §14.1-§14.2 (owner rulings DP-A and DP-F, scope amended by the owner on 2026-10-24 to
+    add a Vietnam-time row immediately before each UTC row): the view's rows stand in the plan's
+    information order (test_decision_view_rendering.py renders them), and nothing is recomputed."""
 
     js = read_frontend("app.js")
     rows = _function_text(js, "decisionViewRows")
-    order = [
-        '"Asset · venue"',
-        '"Reference close (Vietnam)"',
-        '"Reference close (UTC)"',
-        '"Horizon end (Vietnam)"',
-        '"Horizon end (UTC)"',
-        '"Data"',
-        '"Storage"',
-        '"In band (inside the decision band)"',
-        '"Up (above the band)"',
-        '"Down (below the band)"',
-        '"Evidence level"',
-        '"Round-trip cost"',
-        '"Evidence"',
-        "dispositionLabel(view)",
-    ]
-    positions = [rows.index(label) for label in order]
-    assert positions == sorted(positions)
     assert "* 100" not in rows and "100 *" not in rows, "the backend's fractions are only formatted"
-    card = _function_text(js, "overviewCard")
-    assert "const values = view ? [...decisionViewRows(payload, view), ...viewHeat] : [" in card
-    assert (
-        "const viewHeat = notAssessedByView(payload) || servedReference ? [] : [heatRow];" in card
-    )
-    # Owner ruling CLASS-B-4=A: each card carries the view's own sentence under its headline.
-    assert "sentence.textContent = view.detail;" in card
-    assert 'textBlock("p", view.detail, "decision-detail")' in _function_text(js, "horizonCard")
-    assert "view ? decisionDataBanner(view.data) : dataBannerText(display)" in card
-    assert 'headline.dataset.decisionState = view.state;' in card
     assert 'view.schema_version === "decision_view.v2"' in _function_text(js, "decisionViewOf")
+    # Owner ruling CLASS-B-4=A: the view's own sentence stands under its headline, wherever that is.
+    for name in ("renderDecisionViewSection", "resultPart"):
+        part = _function_text(js, name)
+        assert part.index("view.headline") < part.index("view.detail"), name
 
 
-def test_a_degraded_view_is_never_shown_as_live_ok() -> None:
+def test_the_state_of_the_data_is_the_views_everywhere() -> None:
     js = read_frontend("app.js")
-    banner = _function_text(js, "decisionDataBanner")
-    assert 'if (data.state === "OK")' in banner
-    assert "DEGRADED DATA - " in banner
-    detail = _function_text(js, "renderStructuredDetail")
+    detail = _function_text(js, "technicalSections")
     assert 'section("Decision view", [' in _function_text(js, "renderDecisionViewSection")
-    assert "view ? renderDecisionViewSection(payload, view) : null;" in detail
-    assert "...(decisionSection ? [decisionSection] : [])," in detail
+    assert "...(view ? [renderDecisionViewSection(payload, view, said)] : [])," in detail
+    # The open part: the backend's word and sentence; nothing but its own tone makes it plain.
+    data = _function_text(js, "dataPart")
+    assert 'data.tone === "ok" ? "" : "poor"' in data
+    assert "LIVE" not in data and "is_live_data" not in data
 
 
-def test_every_surface_defers_to_the_decision_view() -> None:
-    """Review 1 of lane P, finding 1: the Single and Watchlist card (horizonCard) and the detail
-    panel follow the view too, so no surface shows LIVE or a percentage the view does not."""
+def test_every_part_of_a_detail_defers_to_the_decision_view() -> None:
+    """Review 1 of lane P, finding 1: the technical part follows the view too, so no part shows
+    LIVE or a percentage the view does not."""
 
     js = read_frontend("app.js")
-    horizon = _function_text(js, "horizonCard")
-    assert "const view = decisionViewOf(payload);\n  if (view) {\n" in horizon
-    assert "...decisionViewRows(payload, view)," in horizon
-    assert 'textBlock("p", dataBannerFor(payload), "demo-banner")' in horizon
-    assert "dataBannerText(display)" not in horizon
-    view_branch, legacy_branch = horizon.split("} else {", 1)
-    for legacy in ('"Interpretation"', '"Directional edge"', "matrixProbabilityBlock("):
-        assert legacy not in view_branch and legacy in legacy_branch
-    for directional in ("decisionLabelCopy", "matrixRawProbability(", "interpretation_label"):
-        assert directional not in view_branch
-    detail = _function_text(js, "renderStructuredDetail")
+    detail = _function_text(js, "technicalSections")
     assert 'view\n          ? ["Data", decisionDataText(view.data)]' in detail
     assert (
         ': ["Live data", keptValue(saved, display.is_live_data, kept.data?.is_live_data)],'
@@ -1497,18 +1037,24 @@ def test_the_older_decision_sections_are_retired_from_the_default_screen() -> No
     # The stack's copy of the decision card's label is not listed, and raises no banner.
     assert 'const RETIRED_CHECKS = ["final_decision"];' in js
     assert "const ordered = shownChecks(items);" in _function_text(js, "renderActionabilityStack")
-    assert "shownChecks(stack).find(" in _function_text(js, "matrixBlockingItem")
-    # The timeframe card: no permission row beside the view, and none without one.
-    horizon = _function_text(js, "horizonCard")
-    assert "permission" not in horizon.lower() and "decision.label" not in horizon
+    # An open detail: no permission row beside the view, and none without one.
+    # (Read one by one: test_vietnam_time_display.py takes a list of names for a cut-list.)
+    for part in map(
+        lambda name: _function_text(js, name),
+        "liveDetail resultPart dataPart storedDetail drawCell drawLine".split(),
+    ):
+        assert "permission" not in part.lower() and "decision.label" not in part, part[:40]
     # The gate authority is displayed, never worded: one place reads its two sentences.
     blocks = _function_text(js, "gateFramingBlocks")
     assert "if (!hasGateFraming(gates)) return [];" in blocks
     assert blocks.index("gates.summary") < blocks.index("gates.framing")
-    assert js.count("gates.framing") == 2 and js.count("gates.summary") == 2
+    # That place, the check that both are there, and a stored run's two parts (OV-FE-3b).
+    assert js.count("gates.framing") == 3 and js.count("gates.summary") == 4
+    stored = _function_text(js, "storedResultPart") + _function_text(js, "renderSavedRun")
+    assert stored.count("gates.framing") == 1 and stored.count("gates.summary") == 2
     # Without an accepted directional permission the disposition never reads as a market call.
     assert "not a market call" in _function_text(js, "dispositionLabel")
-    assert 'section("Gates", [' in _function_text(js, "renderStructuredDetail")
+    assert 'section("Gates", [' in _function_text(js, "technicalSections")
 
 
 def test_an_accepted_permission_and_accepted_evidence_show_their_state() -> None:

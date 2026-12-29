@@ -61,6 +61,8 @@ def test_default_off_and_whole_response_unchanged(monkeypatch, symbol):
     assert "risk_line" not in off
     baseline = off.copy()
     assert baseline.pop("first_screen")["schema"] == "first-screen.v1"
+    board = baseline.pop("board_display")
+    assert board["schema"] == "board-display.v1" and board["example"] is None
     canonical = json.dumps(baseline, sort_keys=True, separators=(",", ":")).encode()
     assert hashlib.sha256(canonical).hexdigest() == BASE_RESPONSE_SHA256[symbol]
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
@@ -70,6 +72,9 @@ def test_default_off_and_whole_response_unchanged(monkeypatch, symbol):
     assert on["decision_brief"]["action"] == "NO_TRADE"
     assert on["gate_result"]["hard_blocks"]
     assert on.pop("risk_line")["status"] == "AVAILABLE"
+    # The board's example in money is the line's own figure; nothing else follows from it.
+    assert on["board_display"].pop("example")["amount_vnd"] == 1_000_000
+    assert off["board_display"].pop("example") is None
     assert on == off
 
 
@@ -91,6 +96,8 @@ def test_persistence_work_and_held_payload_unchanged(monkeypatch, symbol):
     on, held_on, work_on = run()
     assert work_on == work_off
     assert held_on.pop("risk_line") == on.pop("risk_line")
+    for payload in (held_on, held_off, on, off):
+        payload["board_display"].pop("example")
     assert held_on == held_off
     assert on == off
 
@@ -146,6 +153,7 @@ def test_provider_degraded_does_not_change_the_line_or_gates(monkeypatch):
     on = _analyze(symbol="XRP")
     assert on["provider_state"]["status"] == "PROVIDER_DEGRADED"
     assert on.pop("risk_line")["status"] == "AVAILABLE"
+    assert on["board_display"].pop("example") and off["board_display"].pop("example") is None
     assert on == off
 
 
@@ -167,6 +175,7 @@ def test_out_of_scope_has_no_key(monkeypatch, kwargs):
     assert "risk_line" not in response
     if "timeframe" not in kwargs:
         assert "first_screen" not in response
+        assert "board_display" not in response
 
 
 def test_non_usdt_quote(monkeypatch):
@@ -195,6 +204,7 @@ def test_oos_arm(monkeypatch, frozen_market):
     response = _analyze(origin="SCHEDULED_SHADOW_EVIDENCE", pair_context=pair, arm=OOSArm.BASELINE)
     assert "risk_line" not in response
     assert "first_screen" not in response
+    assert "board_display" not in response
 
 
 def test_radar_evidence_is_byte_identical(monkeypatch):
@@ -204,6 +214,7 @@ def test_radar_evidence_is_byte_identical(monkeypatch):
         analysis = _analyze(isolated=True)
         assert "risk_line" not in analysis
         assert "first_screen" not in analysis
+        assert "board_display" not in analysis
         evidence = build_radar_evidence(
             analysis,
             request=RadarEvidenceRequest(
@@ -342,7 +353,7 @@ def test_all_writes_and_reopened_detail_exclude_risk_line(monkeypatch, symbol, u
         assert store.bodies
     assert_absent((writes, store.bodies, detail.json()), block)
 
-    assert "first_screen" not in detail.json()
+    assert "first_screen" not in detail.json() and "board_display" not in detail.json()
     assert payload.pop("first_screen")["schema"] == "first-screen.v1"
 
     # Same frozen run through a fresh repository, with only the optional builder absent.

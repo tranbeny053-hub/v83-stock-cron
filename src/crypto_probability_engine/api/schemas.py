@@ -876,6 +876,39 @@ class FirstScreen(BaseModel):
     old_chances: OldChancesDisplay | None
 
 
+class BoardFalls(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    blocks: int = Field(ge=0, le=5)
+    averaged: int = Field(ge=1)
+    span: str
+    fall: str | None
+    level: str
+    line: str
+
+    @model_validator(mode="after")
+    def no_block_without_a_fall(self) -> BoardFalls:
+        if self.blocks and self.fall is None:
+            raise ValueError("red blocks need a fall")
+        return self
+
+
+class BoardExample(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    amount_vnd: Literal[1_000_000]
+    loss_over_vnd: int = Field(ge=1_000, lt=1_000_000, multiple_of=1_000)
+    line: str
+
+
+class BoardDisplay(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, serialize_by_alias=True)
+
+    schema_name: Literal["board-display.v1"] = Field(alias="schema")
+    falls: BoardFalls | None
+    example: BoardExample | None
+
+
 class AnalysisResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -926,6 +959,7 @@ class AnalysisResponse(BaseModel):
     reference_state: LeanReferenceState | None = None
     risk_line: RiskLine | None = None
     first_screen: FirstScreen | None = None
+    board_display: BoardDisplay | None = None
     debug: JsonObject
     analysis_hash: str
 

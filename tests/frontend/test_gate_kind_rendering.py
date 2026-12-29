@@ -5,8 +5,8 @@ test_accepted_state_rendering.py): today's ordinary one, where only the evidence
 one with a real risk gate (a tail-risk breach); and one with the kill switch. On every surface:
 - the evidence gate is never shown as elevated risk (plan §14.1: missing evidence must never render
   as a negative market signal), and a real risk gate is shown as one;
-- the two cannot be confused on either card;
-- both cards carry the view's own sentence under its headline;
+- the two cannot be confused in a detail, and on the board a system block has a word of its own;
+- the detail carries the view's own sentence under its headline;
 - every gate token is what it was.
 """
 
@@ -25,7 +25,6 @@ from crypto_probability_engine.detail import decision_view
 from crypto_probability_engine.detail.decision_view import STATE_COPY
 from crypto_probability_engine.quant import pipeline
 
-SURFACES = ("matrix", "overview", "detail")
 EVIDENCE_SENTENCE = (
     "Evidence gate: directional skill is not established for this model and timeframe. No risk "
     "gate is active."
@@ -144,7 +143,7 @@ def test_the_evidence_gate_is_never_shown_as_elevated_risk(cases: dict, rendered
     printed it are retired. The backend's own sentences still carry it in the payload, with the
     note that no risk gate forced it."""
 
-    for surface in SURFACES:
+    for surface in ("board", "detail"):
         for text in rendered["evidence"][surface]:
             if ELEVATED_RISK_WORDS.search(text):
                 raise AssertionError(f"{surface}: {text}")
@@ -164,68 +163,59 @@ def test_a_real_risk_gate_is_shown_as_one(cases: dict, rendered: dict) -> None:
     assert payload["decision_brief"]["state_summary"].endswith(
         "backend disposition is ELEVATED_RISK_AVOID."
     )
-    for surface in SURFACES:
-        texts = rendered["risk"][surface]
-        assert RISK_SENTENCE in texts, surface
-        assert not any(NOT_A_RISK_FINDING in text for text in texts), surface
-        assert not any("No risk gate is active" in text for text in texts), surface
-        # The retired sections' own sentence about the plan is on no screen either.
-        assert plan["disabled_reason"] not in texts, surface
+    texts = rendered["risk"]["detail"]
+    assert RISK_SENTENCE in texts
+    assert not any(NOT_A_RISK_FINDING in text for text in texts)
+    assert not any("No risk gate is active" in text for text in texts)
+    # The retired sections' own sentence about the plan is on no screen either.
+    assert plan["disabled_reason"] not in texts
+    # On the board it is said as a warning, and only there: no other analysis has one.
+    said = {name: " ".join(rendered[name]["board"]) for name in ("evidence", "risk", "kill")}
+    warned = "; có cảnh báo biến động cực mạnh; "
+    assert [name for name, text in said.items() if warned in text] == ["risk"]
 
 
 @pytest.mark.parametrize(
     ("name", "sentence"),
     [("evidence", EVIDENCE_SENTENCE), ("risk", RISK_SENTENCE), ("kill", KILL_SENTENCE)],
 )
-def test_each_card_says_which_kind_of_gate_blocks_with_its_framing_directly_under_it(
+def test_the_detail_says_which_kind_of_gate_blocks_with_its_framing_directly_under_it(
     cases: dict, rendered: dict, name: str, sentence: str
 ) -> None:
-    """Review finding D1: the gate summary sat in the timeframe card's banner, away from its
-    framing. It now sits in the view, on both cards as in the detail panel, and the framing is
-    the line under it. The banner names the check that blocks."""
+    """Review finding D1: the gate summary once sat away from its framing. It stands in what a
+    detail opens on, and the framing is the line under it, once."""
 
     framing = cases[name]["decision_view"]["gates"]["framing"]
     assert cases[name]["decision_view"]["gates"]["summary"] == sentence
-    for surface in SURFACES:
-        texts = rendered[name][surface]
-        assert texts[texts.index(sentence) + 1] == framing, (name, surface)
-        assert texts.count(framing) == 1, (name, surface)
-    for surface in ("matrix", "overview"):
-        assert rendered[name][surface].count(sentence) == 1, (name, surface)
-    assert rendered[name]["matrix"][:2] == ["BLOCK", "Hard gates"]
+    texts = rendered[name]["detail"]
+    at = texts.index(sentence)
+    assert texts[at + 1] == framing and at < texts.index("24 giờ tới"), name
+    assert texts.count(framing) == 1, name
 
 
-def test_missing_evidence_and_a_real_block_cannot_be_confused_on_either_card(
-    rendered: dict,
-) -> None:
-    for surface in ("matrix", "overview"):
-        cards = {name: tuple(rendered[name][surface]) for name in ("evidence", "risk", "kill")}
-        assert len(set(cards.values())) == 3, surface
-        assert EVIDENCE_SENTENCE in cards["evidence"], surface
-        assert RISK_SENTENCE in cards["risk"] and KILL_SENTENCE in cards["kill"], surface
-        assert not any("No risk gate is active" in text for text in cards["risk"]), surface
+def test_missing_evidence_and_a_real_block_cannot_be_confused(rendered: dict) -> None:
+    details = {name: tuple(rendered[name]["detail"]) for name in ("evidence", "risk", "kill")}
+    cells = {name: tuple(rendered[name]["board"]) for name in details}
+    assert len(set(details.values())) == len(set(cells.values())) == 3
+    assert EVIDENCE_SENTENCE in details["evidence"]
+    assert RISK_SENTENCE in details["risk"] and KILL_SENTENCE in details["kill"]
+    assert not any("No risk gate is active" in text for text in details["risk"])
+    assert "Dừng khẩn cấp ở khung 1 giờ" in cells["kill"]
 
 
-@pytest.mark.parametrize("surface", ["matrix", "overview"])
-def test_both_cards_carry_the_views_sentence_under_its_headline(
-    rendered: dict, surface: str
-) -> None:
+def test_the_detail_carries_the_views_sentence_under_its_headline(rendered: dict) -> None:
     headline, sentence = STATE_COPY["NO_ACCEPTED_CLAIM"]
     assert "not a reason to act or to avoid acting" in sentence
     under_risk = decision_view.NO_ACCEPTED_CLAIM_UNDER_A_RISK_GATE
     assert "act or to avoid acting" not in under_risk
     for name in ("evidence", "risk", "kill"):
         expected = under_risk if name == "risk" else sentence
-        texts = rendered[name][surface]
-        assert texts[texts.index(headline) + 1] == expected, (name, surface)
-        assert texts.count(expected) == 1, (name, surface)
+        texts = rendered[name]["detail"]
+        assert texts[texts.index(headline) + 1] == expected, name
+        assert texts.count(expected) == 1, name
 
 
 def test_no_directional_reading_is_shown_where_the_view_assesses_nothing(rendered: dict) -> None:
-    heat = "Signal heat (not risk)"
-    for surface in ("matrix", "overview"):
-        assert heat in rendered["evidence"][surface], surface
-        assert heat not in rendered["not_assessed"][surface], surface
     interpretation = harness._between(
         rendered["evidence"]["detail"], "Probability interpretation", "Timeframe role"
     )

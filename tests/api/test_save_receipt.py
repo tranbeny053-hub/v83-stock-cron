@@ -734,7 +734,8 @@ def test_the_analyze_response_is_what_it_was_before_the_receipt_existed(
     route's response still hashes to them, and it carries no receipt."""
 
     payload = frozen_analysis(monkeypatch, None).json()
-    # Both presentation blocks postdate the frozen response.
+    # The three presentation blocks postdate the frozen response.
+    assert payload.pop("board_display")["schema"] == "board-display.v1"
     assert payload.pop("first_screen")["schema"] == "first-screen.v1"
     assert payload.pop("risk_line")["schema"] == "risk-line.v1"
 

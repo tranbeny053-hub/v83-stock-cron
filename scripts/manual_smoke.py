@@ -14,6 +14,14 @@ STALE_FRONTEND_MARKERS = (
     "uncalibrated" + " — see Detail",
     "Open Detail for full probability" + " breakdown",
 )
+# The same markers as scripts/production_smoke.py, for the same reasons.
+REQUIRED_FRONTEND_MARKERS = (
+    "board-display.v1",
+    "first-screen.v1",
+    "risk-line.v1",
+    "app không báo mua hay bán",
+    "Not validated by UCPE (UCPE chưa kiểm chứng)",
+)
 
 
 def assert_served_frontend_bundle(client: TestClient) -> str:
@@ -25,7 +33,7 @@ def assert_served_frontend_bundle(client: TestClient) -> str:
     app_js_response = client.get(app_js_path)
     assert app_js_response.status_code == 200, app_js_response.text
     served_js = app_js_response.text
-    for marker in ("prob_up_pct", "prob_down_pct", "prob_timeout_pct"):
+    for marker in REQUIRED_FRONTEND_MARKERS:
         assert marker in served_js, f"served app.js missing {marker}"
     for stale_marker in STALE_FRONTEND_MARKERS:
         assert stale_marker not in served_js, f"served app.js contains stale marker: {stale_marker}"

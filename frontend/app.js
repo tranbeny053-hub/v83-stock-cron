@@ -2,83 +2,23 @@ const sessionStatus = document.querySelector("#sessionStatus");
 const loginPanel = document.querySelector("#loginPanel");
 const loginStatus = document.querySelector("#loginStatus");
 const workspace = document.querySelector("#workspace");
-const overviewTemplate = document.querySelector("#overviewTemplate");
-const singleResult = document.querySelector("#singleResult");
-const detailPanel = document.querySelector("#detailPanel");
-const refreshButton = document.querySelector("#refreshButton");
-const lastRefreshed = document.querySelector("#lastRefreshed");
+const slot = document.querySelector("#slot");
 const persistenceStatusBadge = document.querySelector("#persistenceStatusBadge");
 const devModeStatus = document.querySelector("#devModeStatus");
 const watchlistStorageKey = "ucpe_watchlist_symbols";
-const heatLegend = "Signal heat — not risk";
-const modelReadinessCopy =
-  "Model readiness: Heuristic (uncalibrated) — not validated.";
 const UCPE_FRONTEND_BUILD = "ops-ka1-build-fingerprint";
 const calibrationDiagnosticsCacheTtlMs = 60000;
 const singleTimeframes = ["15m", "1H", "4H", "1D", "1W", "1M"];
-const tacticalTimeframes = ["15m", "1H", "4H"];
-const regimeTimeframes = ["1D", "1W", "1M"];
-const fallbackTimeframeRoles = {
-  "15m": {
-    role: "TACTICAL_TIMING",
-    tactical: true,
-    rawProbabilityHidden: false,
-  },
-  "1H": {
-    role: "TACTICAL_SWING_BRIDGE",
-    tactical: true,
-    rawProbabilityHidden: false,
-  },
-  "4H": {
-    role: "SETUP_QUALITY",
-    tactical: true,
-    rawProbabilityHidden: false,
-  },
-  "1D": {
-    role: "SWING_CONTEXT",
-    tactical: false,
-    rawProbabilityHidden: false,
-  },
-  "1W": {
-    role: "REGIME_CONTEXT",
-    tactical: false,
-    rawProbabilityHidden: true,
-  },
-  "1M": {
-    role: "MACRO_BACKDROP",
-    tactical: false,
-    rawProbabilityHidden: true,
-  },
-};
-const singlePayloads = new Map();
-const watchlistPayloads = new Map();
 const refreshCooldownMs = 15000;
 let refreshReadyAt = 0;
 let refreshTimer = null;
 let analysisActive = false;
-let lastBatchRequest = null;
-let currentWatchlistSymbol = null;
 let calibrationDiagnosticsCache = null;
 let calibrationDiagnosticsCachedAt = 0;
 let calibrationDiagnosticsRequest = null;
 let recentRuns = [];
 let recentRunsSource = null;
 let sessionGeneration = 0;
-const scoreHeatBands = [
-  {
-    min: 86,
-    max: 100,
-    level: "Extreme / Burning",
-    mainColor: "#FF1A1A",
-    className: "heat-extreme",
-  },
-  { min: 71, max: 85, level: "Very Hot", mainColor: "#F43F3F", className: "heat-very-hot" },
-  { min: 56, max: 70, level: "Hot", mainColor: "#DC2626", className: "heat-hot" },
-  { min: 41, max: 55, level: "Warm", mainColor: "#9F3A3A", className: "heat-warm" },
-  { min: 21, max: 40, level: "Low", mainColor: "#5A4545", className: "heat-low" },
-  { min: 0, max: 20, level: "Cold / Neutral", mainColor: "#374151", className: "heat-cold" },
-];
-
 // The page in Vietnamese. The sentences and labels in this file, and the backend's, keep their
 // exact words; what a person reads is looked up in this one table, on the page alone. The table is
 // written and swapped whole, between its two marks.
@@ -135,16 +75,6 @@ const VI_TEXTS = {
   View: "Xem",
   OK: "Bình thường",
 
-  // How hot a reading is. Not a risk level.
-  "Signal heat — not risk": "Độ nóng của tín hiệu — không phải rủi ro",
-  "Signal heat (not risk)": "Độ nóng của tín hiệu (không phải rủi ro)",
-  "Extreme / Burning": "Cực nóng",
-  "Very Hot": "Rất nóng",
-  Hot: "Nóng",
-  Warm: "Ấm",
-  Low: "Thấp",
-  "Cold / Neutral": "Lạnh hoặc trung tính",
-
   // What the view says about the forecast.
   "No accepted forecast": "Chưa có dự báo nào được công nhận",
   "No forecast-quality claim has been accepted for this model and timeframe. The percentages are uncalibrated reference context: not a forecast, not a market signal, and not a reason to act or to avoid acting.":
@@ -196,7 +126,7 @@ const VI_TEXTS = {
   "Directional skill is not established for this model and timeframe.":
     "Chưa xác lập được khả năng đoán hướng giá cho công thức và khung giờ này.",
   "Directional skill is not established for this model and timeframe. Its verdict and counts are not kept in saved history.":
-    "Chưa xác lập được khả năng đoán hướng giá cho công thức và khung giờ này. Kết luận và số đếm của nó không được giữ trong lịch sử.",
+    "Chưa có bằng chứng app đoán đúng hướng giá ở khung này. Kết luận và số đếm của nó không được giữ trong lịch sử.",
   "Predictive performance has not been validated for this reference. Its evidence is not kept in saved history.":
     "Chưa kiểm chứng khả năng dự đoán của số tham khảo này. Bằng chứng của nó không được giữ trong lịch sử.",
   "Predictive performance has not been validated for this reference.":
@@ -222,7 +152,6 @@ const VI_TEXTS = {
     "Không đọc được kết quả kiểm tra từ lần phân tích đã lưu này, nên không hiện kết quả nào.",
   "This is a hard gate, but its description is unavailable.":
     "Đây là một bước kiểm tra bắt buộc, nhưng không có phần mô tả.",
-  Blocked: "Đang chặn",
   "Safety shutdown is active": "Công tắc dừng khẩn cấp đang bật",
   "Analysis is blocked because the system-wide safety shutdown is active.":
     "Bị chặn vì công tắc dừng khẩn cấp của toàn hệ thống đang bật.",
@@ -349,7 +278,6 @@ const VI_TEXTS = {
   Influence: "Ảnh hưởng",
   "0.0 advisory display only": "0.0: chỉ để xem, không ảnh hưởng tới kết quả",
   "Provider status": "Tình trạng nguồn tin",
-  "News disabled in METRICS_ONLY.": "Lần này không đọc tin tức.",
   "News analysis disabled for this run.": "Lần phân tích này không đọc tin tức.",
   METRICS_ONLY: "Không đọc tin tức",
   NEWS_ADDON: "Có đọc tin tức",
@@ -407,18 +335,13 @@ const VI_TEXTS = {
   "Directional balance": "Tỉ lệ lên trong phần lên + xuống",
   "Advanced probability": "Xem các phần trăm",
   "Advanced heuristic probability": "Xem các phần trăm ước chừng",
-  "Advanced (uncalibrated context)": "Xem thêm (số tham khảo chưa hiệu chuẩn)",
-  "Uncalibrated context. Treat these values as informational only.":
-    "Số tham khảo chưa hiệu chuẩn. Chỉ xem như thông tin tham khảo.",
   "Timeframe role": "Vai trò của khung giờ",
   Tactical: "Khung ngắn hạn",
   "Raw probability secondary": "Các phần trăm chỉ là phần phụ",
   Interpretation: "Cách đọc",
-  Setup: "Khung giờ",
   "Model readiness": "Mức sẵn sàng của công thức",
   Source: "Nguồn",
   Gate: "Bước kiểm tra",
-  Heat: "Độ nóng",
   "multi-bar horizon": "kỳ hạn nhiều cây nến",
   TACTICAL_TIMING: "Xem thời điểm trong ngắn hạn",
   TACTICAL_SWING_BRIDGE: "Nối ngắn hạn với vài ngày",
@@ -432,8 +355,6 @@ const VI_TEXTS = {
   "swing context": "bối cảnh vài ngày",
   "macro backdrop": "bối cảnh nhiều tháng",
   "unspecified context": "bối cảnh chung",
-  "role unavailable": "không có vai trò",
-  "Backend timeframe role description unavailable.": "Không có mô tả vai trò của khung giờ này.",
 
   // How good the formula is.
   "Model Quality": "Chất lượng của công thức",
@@ -529,23 +450,11 @@ const VI_TEXTS = {
   Locked: "Chưa đăng nhập",
   "Log out failed — you are still signed in.": "Đăng xuất không thành công, bạn vẫn đang đăng nhập.",
   "Your session expired. Please sign in again.": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
-  "Re-analyze": "Phân tích lại",
-  "Re-analyzing...": "Đang phân tích…",
-  Refresh: "Tải lại",
-  "Refresh status": "Tải lại tình trạng",
-  "Refresh failed": "Tải lại không thành công",
-  "last refreshed: never": "Chưa làm mới lần nào",
   Loading: "Đang tải",
-  "Awaiting backend analysis.": "Đang chờ kết quả phân tích.",
   Error: "Lỗi",
   "Analysis failed.": "Phân tích không thành công.",
   "Request failed": "Yêu cầu không thành công",
   "Response was not valid JSON.": "App trả lời sai định dạng. Hãy thử lại.",
-  "Tactical Horizon Matrix": "Các khung ngắn hạn",
-  "Backend timing and setup views.": "Cách app nhìn thời điểm và điều kiện trong ngắn hạn.",
-  "Regime Context": "Các khung dài hạn",
-  "Higher-horizon context, not an equal tactical forecast.":
-    "Bối cảnh dài hơn, không phải dự báo ngang hàng với khung ngắn.",
   "Time unavailable": "Không rõ giờ",
   "All symbols": "Tất cả coin",
   "All timeframes": "Tất cả khung giờ",
@@ -564,7 +473,6 @@ const VI_TEXTS = {
   "No symbols yet.": "Chưa có coin nào.",
   Remove: "Bỏ",
   "No recent analysis found.": "Chưa có lần phân tích nào gần đây.",
-  "Open latest analysis": "Mở lần phân tích gần nhất",
   "Watchlist unavailable": "Không tải được danh sách theo dõi",
 
   // Errors: the page's own sentences.
@@ -577,12 +485,6 @@ const VI_TEXTS = {
     "Không kết nối được với app. Hãy kiểm tra mạng rồi thử lại.",
   "Login is temporarily unavailable. Try again shortly.":
     "Tạm thời chưa đăng nhập được. Hãy thử lại sau ít phút.",
-  "Batch item could not be analyzed.": "Không phân tích được coin này.",
-  "Batch request was not accepted. Enter at least one symbol and try again.":
-    "Yêu cầu không được chấp nhận. Hãy nhập ít nhất một coin rồi thử lại.",
-  "Batch analysis is temporarily unavailable. Try again shortly.":
-    "Tạm thời chưa phân tích được. Hãy thử lại sau ít phút.",
-  "Enter at least one symbol to run batch analysis.": "Hãy nhập ít nhất một coin để phân tích.",
   "Your session is not authorized. Sign in and try the watchlist change again.":
     "Bạn chưa đăng nhập. Hãy đăng nhập rồi thử lại.",
   "The watchlist change was not accepted. Check the entry and try again.":
@@ -672,11 +574,6 @@ const VI_PATTERNS = [
     /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}:\d{2}) \(UTC\+07\)$/,
     (m) => `${m[4]} ngày ${m[3]}/${m[2]}/${m[1]}`,
   ],
-  [
-    /^(last refreshed|history reloaded|status refreshed) at (\d{2}:\d{2}:\d{2}) \(UTC\+07\)$/,
-    (m) =>
-      `${{ "last refreshed": "Làm mới", "history reloaded": "Đã tải lại lịch sử", "status refreshed": "Đã tải lại tình trạng" }[m[1]]} lúc ${m[2]} (giờ Việt Nam)`,
-  ],
   [/^(\d+)([mHDWM]) setup$/, (m) => `khung ${m[1]}${m[2]} (${viSpan(m[1], m[2])})`],
   [/^~(\d+)([mHDWM]) horizon$/, (m) => `khoảng ${viSpan(m[1], m[2])}`],
   [
@@ -700,11 +597,6 @@ const VI_PATTERNS = [
       return m[4] === undefined ? said : `${said} Nến mới nhất đóng cách lúc phân tích ${m[4]} giây.`;
     },
   ],
-  [
-    /^(LIVE DATA|DEMO DATA|DATA UNAVAILABLE|DEGRADED DATA) - (\S+)$/,
-    (m) =>
-      `${{ "LIVE DATA": "DỮ LIỆU THẬT", "DEMO DATA": "DỮ LIỆU THỬ", "DATA UNAVAILABLE": "KHÔNG CÓ DỮ LIỆU", "DEGRADED DATA": "DỮ LIỆU YẾU" }[m[1]]} - ${m[2]}`,
-  ],
   // Warnings of the exchanges' comparison, as the technical part lists them.
   [
     /^Single-provider live data; cross-provider confirmation unavailable\.(?:, Single-provider live data; cross-provider confirmation unavailable\.)+$/,
@@ -722,8 +614,8 @@ const VI_PATTERNS = [
   ],
   [/^Decision view: (.+)$/, (m) => `Kết luận của app: ${viPart(m[1])}`],
   [
-    /^([A-Z0-9_]+) · (Live data|Not live data)$/,
-    (m) => `${VI_SOURCES[m[1]] ?? m[1]} · ${viPart(m[2])}`,
+    /^(CROSS_PROVIDER|BINANCE_PUBLIC|OKX_PUBLIC|FIXTURE_DEMO)( · Not live data)?$/,
+    (m) => `${VI_SOURCES[m[1]]}${m[2] ? ` · ${viPart("Not live data")}` : ""}`,
   ],
 
   // Evidence: "INSUFFICIENT_EVIDENCE · 0 resolved outcomes · INSUFFICIENT_SAMPLE"
@@ -831,10 +723,6 @@ const VI_PATTERNS = [
     (m) => `Nơi lưu trữ, lần kiểm tra gần nhất: ${VI_STORAGE[m[1]] ?? viPart(m[1])}`,
   ],
   [
-    /^(Re-analyze|Refresh|Refresh status) \((\d+)s\)$/,
-    (m) => `${viPart(m[1])} (chờ ${m[2]} giây)`,
-  ],
-  [
     /^(\d+) recent (?:analysis|analyses)\.( History is not durable right now\.)?$/,
     (m) =>
       `${m[1]} lần phân tích gần đây.${m[2] ? ` ${viPart("History is not durable right now.")}` : ""}`,
@@ -863,16 +751,6 @@ const VI_PATTERNS = [
   [
     /^Watchlist persistence: \S+\. Browser fallback is active\.$/,
     () => "Nơi lưu trữ của app không trả lời: danh sách theo dõi đang giữ tạm trong trình duyệt này.",
-  ],
-  [/^Last analyzed: (.+)$/, (m) => `Phân tích gần nhất: ${viPart(m[1])}`],
-  [/^Primary timeframe: (\S+)$/, (m) => `Khung giờ: ${m[1]}`],
-  [/^(\S+) Watchlist Symbol View$/, (m) => `${m[1]}: cả sáu khung giờ`],
-  [
-    /^(?:Item (\d+)|Batch item)(?: \((.+?)\))?: (.+?)(?: \(Code: ([A-Z0-9_]+)\))?$/,
-    (m) => {
-      const which = m[1] === undefined ? "Coin" : `Coin số ${m[1]}`;
-      return `${which}${m[2] ? ` (${m[2]})` : ""}: ${viPart(m[3])}${m[4] ? ` (Mã lỗi: ${m[4]})` : ""}`;
-    },
   ],
   [/^(.+\.) Try again in (\d+) seconds\.$/, (m) => `${viPart(m[1])} Hãy thử lại sau ${m[2]} giây.`],
   [
@@ -1152,82 +1030,6 @@ async function loadSystemStatus() {
   }
 }
 
-function showPanel(name) {
-  for (const button of document.querySelectorAll(".tab")) {
-    const open = button.dataset.tab === name;
-    button.classList.toggle("active", open);
-    if (open) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
-  }
-  for (const panel of ["single", "batch", "watchlist", "recent", "dev"]) {
-    document.querySelector(`#${panel}Panel`).classList.toggle("hidden", panel !== name);
-  }
-  hideDetail();
-  if (name === "watchlist") {
-    loadWatchlist();
-  }
-  if (name === "recent") {
-    loadRecentRuns();
-  }
-  updateRefreshButton();
-}
-
-function setLoading(id, active) {
-  document.querySelector(id).classList.toggle("hidden", !active);
-}
-
-function setAnalysisActive(active) {
-  analysisActive = active;
-  updateRefreshButton();
-  updateSubmitButtons();
-}
-
-// One press, one run: while an analysis runs, neither form's button takes another (a double tap on
-// a phone would have every coin analysed, and stored, twice).
-function updateSubmitButtons() {
-  document.querySelector("#batchSubmit").disabled = analysisActive || !batchCoins.length;
-  document.querySelector("#singleForm button").disabled = analysisActive;
-}
-
-function refreshActionLabel() {
-  const tab = activeTabName();
-  if (tab === "recent") return "Refresh";
-  if (tab === "dev") return "Refresh status";
-  return "Re-analyze";
-}
-
-// The tabs that analyse have nothing to repeat before their first result (their own button starts
-// one), so the button is not shown there. On the other tabs it loads the list or the status again.
-const tabsToRepeat = new Set();
-
-function updateRefreshButton() {
-  const now = Date.now();
-  const tab = activeTabName();
-  const repeats = !["batch", "single"].includes(tab) || tabsToRepeat.has(tab);
-  refreshButton.classList.toggle("hidden", !repeats);
-  const cooldownActive = now < refreshReadyAt;
-  refreshButton.disabled = analysisActive || cooldownActive || workspace.classList.contains("hidden");
-  if (analysisActive) {
-    refreshButton.textContent = "Re-analyzing...";
-  } else if (cooldownActive) {
-    refreshButton.textContent = `${refreshActionLabel()} (${Math.ceil((refreshReadyAt - now) / 1000)}s)`;
-  } else {
-    refreshButton.textContent = refreshActionLabel();
-  }
-  if (refreshTimer) {
-    clearTimeout(refreshTimer);
-    refreshTimer = null;
-  }
-  if (cooldownActive) {
-    refreshTimer = setTimeout(updateRefreshButton, 1000);
-  }
-}
-
-function startRefreshCooldown() {
-  refreshReadyAt = Date.now() + refreshCooldownMs;
-  updateRefreshButton();
-}
-
 function vietnamTimeParts(value) {
   if (value == null || value === "") return null;
   // An instant, never a wall-clock reading: a string must carry Z or an explicit offset (a bare
@@ -1281,34 +1083,6 @@ function formatVietnamTime(value) {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second} (${parts.offset})`;
 }
 
-function formatVietnamClock(value) {
-  const parts = vietnamTimeParts(value);
-  if (!parts) return String(value ?? "");
-  return `${parts.hour}:${parts.minute}:${parts.second} (${parts.offset})`;
-}
-
-function markRefreshed(label = "last refreshed") {
-  lastRefreshed.textContent = `${label} at ${formatVietnamClock(new Date())}`;
-  startRefreshCooldown();
-}
-
-function activeTabName() {
-  return document.querySelector(".tab.active")?.dataset.tab || "single";
-}
-
-function dataBannerText(display = {}) {
-  if (display.is_live_data) {
-    return `LIVE DATA - ${display.data_source}`;
-  }
-  if (display.data_source === "FIXTURE_DEMO") {
-    return `DEMO DATA - ${display.data_source}`;
-  }
-  if (display.data_source === "UNAVAILABLE") {
-    return `DATA UNAVAILABLE - ${display.data_source}`;
-  }
-  return `DEGRADED DATA - ${display.data_source || "DEGRADED"}`;
-}
-
 function formatNumber(value, digits = 2) {
   if (typeof value !== "number" || Number.isNaN(value)) {
     return "n/a";
@@ -1346,33 +1120,60 @@ function formatValue(value) {
   return String(value);
 }
 
-function getScoreHeatBand(score) {
-  const value = typeof score === "number" && Number.isFinite(score) ? score : 0;
-  const safeScore = Math.max(0, Math.min(100, value));
-  return (
-    scoreHeatBands.find((band) => safeScore >= band.min && safeScore <= band.max) ||
-    scoreHeatBands[scoreHeatBands.length - 1]
-  );
+// ---- The parts of the page
+
+function shownTab() {
+  return document.querySelector(".tabs [aria-current]")?.dataset.tab;
 }
 
-function firstReason(payload) {
-  const display = payload.frontend_display || {};
-  const blockingReasons = Array.isArray(display.blocking_reasons)
-    ? display.blocking_reasons
-        .map((reason) => {
-          const headline = typeof reason?.headline === "string" ? reason.headline : "";
-          const detail = typeof reason?.detail === "string" ? reason.detail : "";
-          return [headline, detail].filter(Boolean).join(": ");
-        })
-        .filter(Boolean)
-    : [];
-  const candidates = [
-    ...(blockingReasons.length ? blockingReasons : display.key_reasons || []),
-    ...(display.data_quality_warnings || []),
-    ...(display.execution_warnings || []),
-    ...(display.news_warnings || []),
-  ];
-  return candidates.find(Boolean) || "OK";
+function showTab(name) {
+  for (const button of document.querySelectorAll(".tabs button")) {
+    if (button.dataset.tab === name) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+    document.querySelector(`#tab-${button.dataset.tab}`).hidden = button.dataset.tab !== name;
+  }
+  window.scrollTo({ top: 0 });
+  if (name === "follow") void loadWatchlist();
+  if (name === "history") void loadRecentRuns();
+  if (name === "tech") void loadSystemStatus();
+}
+
+for (const button of document.querySelectorAll(".tabs button")) {
+  button.addEventListener("click", () => showTab(button.dataset.tab));
+}
+
+function setAnalysisActive(active) {
+  analysisActive = active;
+  updateStartButtons();
+  // A failed cell can be asked for again only while nothing runs.
+  if (board) drawBoard();
+}
+
+// One press, one run: while an analysis runs, no button takes another (a double tap on a phone
+// would have every coin analysed, and stored, twice).
+function updateStartButtons() {
+  document.querySelector("#start").disabled = analysisActive || !chosenCoins.length;
+  for (const button of document.querySelectorAll("#watchlistList [data-analyses]")) {
+    button.disabled = analysisActive;
+  }
+}
+
+// The same coins again, a while after they were done.
+function updateAgainButton() {
+  const button = document.querySelector("#again");
+  const left = Math.ceil((refreshReadyAt - Date.now()) / 1000);
+  button.disabled = analysisActive || !board || left > 0;
+  const text = left > 0 ? `Phân tích lại (chờ ${left} giây)` : "Phân tích lại";
+  document.querySelector("#againSaid").textContent = text;
+  // On a phone the button is a sign alone.
+  button.setAttribute("aria-label", text);
+  clearTimeout(refreshTimer);
+  refreshTimer = left > 0 ? setTimeout(updateAgainButton, 1000) : null;
+}
+
+function startCooldown() {
+  refreshReadyAt = Date.now() + refreshCooldownMs;
+  updateAgainButton();
 }
 
 // The one authoritative view (plan §14.1-§14.3; owner rulings DP-A and DP-F). The backend builds it;
@@ -1488,31 +1289,11 @@ function gateDetailList(gates) {
   return [list];
 }
 
-function decisionDataBanner(data = {}) {
-  if (data.state === "OK") {
-    return `LIVE DATA - ${data.data_source}`;
-  }
-  if (data.state === "DEMO") {
-    return `DEMO DATA - ${data.data_source}`;
-  }
-  if (data.state === "UNAVAILABLE") {
-    return `DATA UNAVAILABLE - ${data.data_source || "UNAVAILABLE"}`;
-  }
-  return `DEGRADED DATA - ${data.data_source || "DEGRADED"}`;
-}
-
 function decisionDataText(data = {}) {
   const age = Number.isFinite(data.latest_candle_age_seconds)
     ? ` Latest candle ${data.latest_candle_age_seconds}s old.`
     : "";
   return data.summary ? `${data.state}: ${data.summary}${age}` : data.state || "n/a";
-}
-
-// Wherever the legacy display repeats data health or probabilities, it defers to the view: the
-// view's data banner, and no percentage at all when the view holds no assessment.
-function dataBannerFor(payload) {
-  const view = decisionViewOf(payload);
-  return view ? decisionDataBanner(view.data) : dataBannerText(payload?.frontend_display || {});
 }
 
 function notAssessedByView(payload) {
@@ -1565,8 +1346,7 @@ function decisionViewRows(payload, view, part = "all") {
       payload.debug?.persistence_status || payload.detail_view?.debug_lite?.persistence_status,
     ),
   ];
-  storage.receipt = "en";
-  const chances = part === "other" ? [] : [
+  const chances = [
     [
       "In band (inside the decision band)",
       notAssessed
@@ -1589,9 +1369,7 @@ function decisionViewRows(payload, view, part = "all") {
     ["Evidence", decisionEvidenceText(view.evidence)],
     [dispositionLabel(view), display.disposition],
   ];
-  return part === "other"
-    ? [...context, ...evidence]
-    : [...context, storage, ...chances, ...evidence];
+  return [...context, ...(part === "unsaved" ? [] : [storage]), ...chances, ...evidence];
 }
 
 // What the backend says about a cost it could not estimate in full (the view's `cost.caveat`, a
@@ -1667,7 +1445,8 @@ function savedValue(value, format = (kept) => kept) {
 }
 
 // The rows of a reopened run, under the labels a live analysis uses for the same values.
-function savedRunRows(payload, saved) {
+// `part`: every row, the three "chances", or the "rest" without them.
+function savedRunRows(payload, saved, part = "all") {
   const time = saved.time || {};
   const range = saved.range || {};
   const evidence = saved.evidence || {};
@@ -1676,7 +1455,7 @@ function savedRunRows(payload, saved) {
   const venue = savedValue(saved.venue, (kept) => VENUE_LABELS[kept] || kept);
   const band = range.decision_band_frac;
   const banded = band === null || band === undefined ? "" : ` (band ±${formatFractionPct(band)})`;
-  return [
+  const context = [
     // A value the record does not hold is said on a row of its own, never inside another value.
     ...(saved.venue
       ? [["Asset · venue", `${asset} · ${venue}`]]
@@ -1685,6 +1464,8 @@ function savedRunRows(payload, saved) {
     ["Reference close (UTC)", savedValue(time.reference_close_utc)],
     ["Horizon end (Vietnam)", savedValue(time.horizon_end_utc || null, formatVietnamTime)],
     ["Horizon end (UTC)", savedValue(time.horizon_end_utc)],
+  ];
+  const chances = [
     [
       "In band (inside the decision band)",
       notAssessed
@@ -1699,6 +1480,11 @@ function savedRunRows(payload, saved) {
       "Down (below the band)",
       notAssessed ? "Not assessed" : savedValue(range.down_frac, formatFractionPct),
     ],
+  ];
+  if (part === "chances") return chances;
+  return [
+    ...context,
+    ...(part === "rest" ? [] : chances),
     ["Evidence level", savedValue(evidence.level ?? evidence.probability_type)],
     ["Round-trip cost", savedValue(saved.cost?.round_trip_cost_frac, formatFractionPct)],
     ...costCaveatRows(saved.cost),
@@ -1719,32 +1505,31 @@ function savedRunRows(payload, saved) {
   ];
 }
 
-// The block of a reopened run: what its percentages are, its gate authority (built by the backend
-// when the run was read), then what the stored record holds. Every sentence is the backend's.
-function renderSavedRun(payload, saved) {
+// What a stored run holds beside its result, for the technical part of its detail. `above` says
+// what the detail already shows: the chances, and the sentences that explain them. The gates'
+// summary names in one sentence what the reasons above say one by one. Every sentence is the
+// backend's.
+function renderSavedRun(payload, saved, above = {}) {
   const gates = gateView(saved.gates);
   const range = saved.range || {};
-  const sentence = (text, className) => (backendText(text) ? [textBlock("p", text, className)] : []);
-  const referenceBlock = renderReferenceDisplay(saved.reference);
+  const sentence = (text, className) =>
+    backendText(text) ? [textBlock("p", text, className)] : [];
   return section("Saved analysis", [
-    ...sentence(range.explanation, "decision-detail"),
-    ...(referenceBlock ? [referenceBlock] : []),
-    // Without a readable gate result, the backend's note stands in the summary's place, in the
-    // neutral style: never the risk or the amber one (the release-prep review's minor M-4).
-    ...(gates
-      ? [...gateFramingBlocks(gates), ...gateDetailList(gates)]
-      : sentence(saved.gates_note, `decision-gate-note ${GATE_ALERT_CLASSES.NEUTRAL}`)),
-    keyValueTable(savedRunRows(payload, saved)),
-    ...sentence(range.meaning, "muted"),
+    ...(gates && storedReasons(gates).length
+      ? sentence(gates.summary, `decision-gates ${gateAlertClass(gates)}`)
+      : []),
+    keyValueTable(savedRunRows(payload, saved, above.chances ? "rest" : "all")),
+    ...(above.meaning
+      ? []
+      : [...sentence(range.explanation, "muted"), ...sentence(range.meaning, "muted")]),
     ...sentence(saved.cost?.label, "muted"),
   ]);
 }
 
 // The save receipt (owner ruling D4; plan §14.2 item 4). Whether an analysis was saved is known
-// only after its response. So once a live analysis is shown, the backend is asked for that
-// analysis's receipt, and the state it gives replaces the request-time text of the analysis's
-// Storage row. Nothing is worked out here: the row shows the backend's state, or stays as it was.
-// PROVISIONAL wording, pending the owner's approval.
+// only after its response. So the backend is asked for that analysis's receipt (the overview's one
+// walk over its saves), and the state it gives is shown on the board and in the detail. Nothing is
+// worked out here. PROVISIONAL wording, pending the owner's approval.
 const SAVE_RECEIPT_SCHEMA_VERSION = "save_receipt.v1";
 const SAVE_RECEIPT_TEXT = {
   SAVED: "Saved to Recent Analysis history",
@@ -1757,493 +1542,43 @@ const SAVE_RECEIPT_TEXT = {
     "restart",
   NOT_RETAINED: "Not retained: no storage is configured",
 };
-// While the backend says PENDING: one further try after each of these delays, and no more.
-const SAVE_RECEIPT_RETRY_DELAYS_MS = [1000, 2000, 4000];
-const CARD_RECEIPT_TEXT = {
-  SAVED: "Đã lưu",
-  PENDING: "Đang lưu, chưa xác nhận",
-  FAILED:
-    "CHƯA XÁC NHẬN ĐÃ LƯU. Kết quả này có thể mất khỏi lịch sử sau khi app khởi động lại.",
-  NOT_RETAINED: "Không lưu: chưa cài nơi lưu trữ",
-};
-// The comparison table's narrow column says a served reference's SAVED in short; its card and its
-// detail keep the backend's whole sentence. PROVISIONAL wording, pending the owner's approval.
-const TABLE_REFERENCE_SAVED_TEXT = "Giữ tạm trong phiên app này, có thể mất khi app khởi động lại.";
-// surface -> place -> watch. A surface is the element whose cards are replaced together. A place
-// is where one card sits in it (a timeframe, a run, the panel): it shows one analysis at a time.
-const saveReceiptWatches = new Map();
-
-// The text of a receipt the backend gave for this run, or null when the answer is not one this
-// screen can show: no answer, another schema version, another run's receipt, an unknown state.
-// `language` is the cell's own: "en" (the detail), "vi" (a card), "vi-table" (the comparison table).
-function saveReceiptText(receipt, runId, payload = {}, language = "en") {
-  if (
-    !receipt ||
-    receipt.schema_version !== SAVE_RECEIPT_SCHEMA_VERSION ||
-    receipt.run_id !== runId ||
-    typeof receipt.state !== "string" ||
-    !Object.prototype.hasOwnProperty.call(SAVE_RECEIPT_TEXT, receipt.state)
-  ) {
-    return null;
-  }
-  if (
-    receipt.state === "SAVED" &&
-    payload.reference_state?.status === "SERVED" &&
-    typeof payload.reference_state.display?.history_line === "string" &&
-    payload.reference_state.display.history_line.trim()
-  ) {
-    return language === "vi-table"
-      ? TABLE_REFERENCE_SAVED_TEXT
-      : payload.reference_state.display.history_line;
-  }
-  const vietnamese = language === "vi" || language === "vi-table";
-  return (vietnamese ? CARD_RECEIPT_TEXT : SAVE_RECEIPT_TEXT)[receipt.state];
+// The state of a receipt the backend gave for this run, or null when the answer is not one this
+// page can read: no answer, another schema version, another run's receipt, an unknown state.
+function saveReceiptState(receipt, runId) {
+  const readable =
+    receipt &&
+    receipt.schema_version === SAVE_RECEIPT_SCHEMA_VERSION &&
+    receipt.run_id === runId &&
+    typeof receipt.state === "string" &&
+    Object.prototype.hasOwnProperty.call(SAVE_RECEIPT_TEXT, receipt.state);
+  return readable ? receipt.state : null;
 }
 
-// The only place that asks for a receipt: for a card, for the detail and for the overview.
+// What a served reference's SAVED means, in the backend's own sentence; null for any other
+// analysis.
+function referenceHistoryLine(payload = {}) {
+  const reference = payload.reference_state;
+  return reference?.status === "SERVED" ? backendText(reference.display?.history_line) : null;
+}
+
+// A save's state in words. Without an answer that can be read a save is not confirmed.
+function saveStateText(state, payload = {}) {
+  if (state === "SAVED" || state === "SESSION") {
+    return referenceHistoryLine(payload) ?? SAVE_RECEIPT_TEXT.SAVED;
+  }
+  return SAVE_RECEIPT_TEXT[state] ?? SAVE_RECEIPT_TEXT.FAILED;
+}
+
+// The only place that asks for a receipt.
 function requestSaveReceipt(payload) {
   return sessionApi(`/v1/analyze/receipt/${encodeURIComponent(payload.run_id)}`);
 }
 
-// The value cell of the Storage row among the decision-view rows rendered under a node, or null.
-function storageValueCell(container) {
-  return container.querySelector("[data-save-receipt]");
-}
-
-// Stops the receipt watches of what is being replaced, one place of a surface or all of it: no
-// timer outlives its card, and an answer still on its way is ignored.
-function cancelSaveReceipts(surface, place = null) {
-  const watches = saveReceiptWatches.get(surface);
-  for (const [watched, watch] of [...(watches || [])]) {
-    if (place !== null && watched !== place) {
-      continue;
-    }
-    watch.stopped = true;
-    if (watch.timer !== null) {
-      clearTimeout(watch.timer);
-    }
-    watches.delete(watched);
-  }
-}
-
-// The same for every surface, when the operator's data is cleared.
-function cancelAllSaveReceipts() {
-  for (const surface of saveReceiptWatches.keys()) {
-    cancelSaveReceipts(surface);
-  }
-}
-
-// The receipts of the analyses a surface now shows as cards: each card asks for its own, and the
-// comparison table's cell for the same run shows the same answer without asking again.
-function watchSaveReceipts(surface, payloads) {
-  cancelSaveReceipts(surface);
-  for (const card of surface.querySelectorAll(".timeframe-card")) {
-    const payload = payloads.find((item) => item.run_id && item.run_id === card.dataset.runId);
-    if (payload) {
-      const compared = [...surface.querySelectorAll("[data-compare-run]")].filter(
-        (cell) => cell.getAttribute("data-compare-run") === payload.run_id,
-      );
-      watchSaveReceipt(surface, payload.run_id, payload, card, compared);
-    }
-  }
-}
-
-// Asks for the receipt of one analysis that is now shown, and shows its state in that analysis's
-// Storage row. Bounded: one request, and while the backend says PENDING one further try per entry
-// of SAVE_RECEIPT_RETRY_DELAYS_MS. Each try schedules at most the next; nothing polls. Without a
-// Storage row nothing is asked: a run reopened from history has no decision view, so no such row.
-// `compared` are further cells that show this analysis's receipt, each in its own language.
-function watchSaveReceipt(surface, place, payload, container, compared = []) {
-  // Whatever this place showed before is replaced: its watch ends.
-  cancelSaveReceipts(surface, place);
-  const storageCell = payload.run_id ? storageValueCell(container) : null;
-  if (!storageCell) {
-    return;
-  }
-  const watch = { timer: null, stopped: false };
-  if (!saveReceiptWatches.has(surface)) {
-    saveReceiptWatches.set(surface, new Map());
-  }
-  saveReceiptWatches.get(surface).set(place, watch);
-  const ask = async (attempt) => {
-    watch.timer = null;
-    let receipt = null;
-    try {
-      receipt = await requestSaveReceipt(payload);
-    } catch {
-      // The request failed or the run is unknown (404): there is no receipt to show.
-      receipt = null;
-    }
-    if (watch.stopped) {
-      return;
-    }
-    const known = saveReceiptText(receipt, payload.run_id, payload) !== null;
-    for (const cell of known ? [storageCell, ...compared] : []) {
-      const language = cell.getAttribute("data-save-receipt");
-      const text = saveReceiptText(receipt, payload.run_id, payload, language);
-      cell.textContent = text;
-    }
-    const delay = SAVE_RECEIPT_RETRY_DELAYS_MS[attempt];
-    if (!known || receipt.state !== "PENDING" || delay === undefined) {
-      saveReceiptWatches.get(surface).delete(place);
-      return;
-    }
-    watch.timer = setTimeout(() => void ask(attempt + 1), delay);
-  };
-  void ask(0);
-}
-
-function overviewCard(payload) {
-  const node = overviewTemplate.content.firstElementChild.cloneNode(true);
-  const display = payload.frontend_display;
-  const view = decisionViewOf(payload);
-  const timeframe = payload.timeframes?.primary || "n/a";
-  const heatBand = getScoreHeatBand(display.total_score);
-  const servedReference = payload.decision_brief?.probability_type === "DESCRIPTIVE_REFERENCE_6BAR_INSIDE_BAND_FREQUENCY";
-  node.classList.add("timeframe-card");
-  const screen = payload.first_screen && firstScreenOf(payload);
-  if (!screen && !servedReference) node.classList.add(heatBand.className);
-  node.dataset.timeframeCard = timeframe;
-  if (payload.run_id) {
-    // Whose card this is, so its save receipt reaches its own Storage row.
-    node.dataset.runId = payload.run_id;
-  }
-  if (!screen && !servedReference) {
-    node.style.setProperty("--heat-main", heatBand.mainColor);
-    node.style.setProperty("--heat-border", heatBand.mainColor);
-  }
-  node.querySelector("h2").textContent = `${payload.normalized_symbol} · ${
-    display.horizon_approx_label || timeframe
-  }`;
-  if (screen) {
-    node.replaceChildren(node.querySelector("header"));
-    return fillFirstCard(node, payload, screen, timeframeRoleFor(payload, timeframe), heatBand);
-  }
-  const demoBanner = document.createElement("p");
-  demoBanner.className = "demo-banner";
-  demoBanner.textContent = view ? decisionDataBanner(view.data) : dataBannerText(display);
-  node.insertBefore(demoBanner, node.querySelector("dl"));
-  const referenceBrief = payload.decision_brief;
-  if (servedReference && backendText(referenceBrief.uncalibrated_banner)) {
-    const referenceLabel = document.createElement("p");
-    referenceLabel.className = "model-readiness";
-    referenceLabel.textContent = referenceBrief.uncalibrated_banner;
-    if (referenceLabel.textContent) {
-      node.insertBefore(referenceLabel, node.querySelector("dl"));
-    }
-  }
-  if (view) {
-    const headline = document.createElement("p");
-    headline.className = "decision-headline";
-    headline.dataset.decisionState = view.state;
-    headline.textContent = view.headline;
-    node.insertBefore(headline, node.querySelector("dl"));
-    // The view's own sentence says what its state means (owner ruling CLASS-B-4=A).
-    const sentence = document.createElement("p");
-    sentence.className = "decision-detail";
-    sentence.textContent = view.detail;
-    node.insertBefore(sentence, node.querySelector("dl"));
-    for (const line of gateFramingBlocks(gateViewOf(payload))) {
-      node.insertBefore(line, node.querySelector("dl"));
-    }
-  }
-  const heatRow = ["Signal heat (not risk)", heatBand.level];
-  // The heat is a reading of the percentages: none is shown where the view assesses none.
-  const viewHeat = notAssessedByView(payload) || servedReference ? [] : [heatRow];
-  const values = view ? [...decisionViewRows(payload, view), ...viewHeat] : [
-    [dispositionLabel(null), display.disposition],
-    ["Score", display.total_score],
-    ["Setup", display.timeframe_label || timeframe],
-    ["Horizon", display.horizon_label || "multi-bar horizon"],
-    ["Up", formatPct(display.prob_up_pct)],
-    ["Down", formatPct(display.prob_down_pct)],
-    ["In band", formatPct(display.prob_timeout_pct)],
-    ["Model readiness", display.model_readiness_label || modelReadinessCopy],
-    ["Data", display.is_live_data ? "LIVE" : display.data_source],
-    ["Source", display.data_source],
-    ["Gate", firstReason(payload)],
-    ["Heat", heatBand.level],
-  ];
-  appendDefinitionRows(node.querySelector("dl"), values);
-  const note = node.querySelector(".news-note");
-  note.textContent =
-    payload.analysis_mode === "METRICS_ONLY"
-      ? "News disabled in METRICS_ONLY."
-      : payload.news_addon_state.status;
-  node.querySelector(".detail-button").addEventListener("click", () => openDetail(payload));
-  node.addEventListener("click", (event) => {
-    if (event.target.closest("button")) {
-      return;
-    }
-    openDetail(payload);
-  });
-  return node;
-}
-
-
-function loadingCard(timeframe) {
-  const node = document.createElement("article");
-  node.className = "result-card timeframe-card loading-card note-frame";
-  node.dataset.timeframeCard = timeframe;
-  node.innerHTML = `
-    <header><h2>${timeframe}</h2><span class="badge">Loading</span></header>
-    <p class="muted">Awaiting backend analysis.</p>
-    <p class="heat-mini">${heatLegend}</p>
-  `;
-  return node;
-}
-
-function errorCard(timeframe, error) {
-  const node = document.createElement("article");
-  node.className = "result-card timeframe-card error-card note-frame";
-  node.dataset.timeframeCard = timeframe;
-  const header = document.createElement("header");
-  const heading = document.createElement("h2");
-  const badge = document.createElement("span");
-  const message = document.createElement("p");
-  const heat = document.createElement("p");
-  heading.textContent = timeframe;
-  badge.className = "badge danger";
-  badge.textContent = "Error";
-  message.textContent = error.message || "Analysis failed.";
-  heat.className = "heat-mini";
-  heat.textContent = heatLegend;
-  header.append(heading, badge);
-  node.append(header, message, heat);
-  return node;
-}
-
-function timeframeRoleFor(payload, timeframe) {
-  const backendRole = payload?.decision_synthesis?.timeframe_role || {};
-  const fallback = fallbackTimeframeRoles[timeframe] || {
-    role: "ROLE_UNAVAILABLE",
-    tactical: tacticalTimeframes.includes(timeframe),
-    rawProbabilityHidden: regimeTimeframes.includes(timeframe),
-  };
-  return {
-    role: backendText(backendRole.role) || fallback.role,
-    tactical:
-      typeof backendRole.tactical === "boolean" ? backendRole.tactical : fallback.tactical,
-    rawProbabilityHidden:
-      typeof backendRole.raw_probability_hidden_by_default === "boolean"
-        ? backendRole.raw_probability_hidden_by_default
-        : fallback.rawProbabilityHidden,
-    plainEnglish:
-      backendText(backendRole.plain_english) || "Backend timeframe role description unavailable.",
-  };
-}
-
-function timeframeGroupFor(payload, timeframe) {
-  return timeframeRoleFor(payload, timeframe).tactical ? "tactical" : "regime";
-}
-
-function displayRole(role) {
-  return backendText(role)?.replaceAll("_", " ").toLowerCase() || "role unavailable";
-}
-
-function matrixBlockingItem(stack) {
-  return shownChecks(stack).find((item) => item.status === "BLOCK") || null;
-}
-
-function matrixRawProbability(probability = {}) {
-  return keyValueTable([
-    ["Up", formatFractionPct(probability.p_up)],
-    ["Down", formatFractionPct(probability.p_down)],
-    ["In band", formatFractionPct(probability.p_timeout)],
-  ]);
-}
-
-function matrixProbabilityBlock(probability = {}, role = {}) {
-  const block = document.createElement("div");
-  block.className = "matrix-probability";
-  if (probability.informational_only === true) {
-    block.classList.add("matrix-probability-muted");
-    block.append(decisionBadge("Informational only", "warn"));
-  }
-  if (role.rawProbabilityHidden) {
-    const advanced = document.createElement("details");
-    advanced.className = "matrix-advanced-context";
-    advanced.append(textBlock("summary", "Advanced (uncalibrated context)"));
-    advanced.append(
-      textBlock(
-        "p",
-        "Uncalibrated context. Treat these values as informational only.",
-        "matrix-context-warning",
-      ),
-    );
-    advanced.append(matrixRawProbability(probability));
-    block.append(advanced);
-  } else {
-    block.append(matrixRawProbability(probability));
-  }
-  if (backendText(probability.reliability_warning)) {
-    block.append(textBlock("p", probability.reliability_warning, "matrix-reliability-note"));
-  }
-  return block;
-}
-
-function horizonCard(payload) {
-  const node = document.createElement("article");
-  const display = payload.frontend_display || {};
-  const timeframe = payload.timeframes?.primary || "n/a";
-  const synthesis = payload.decision_synthesis || {};
-  const probability = synthesis.probability_interpretation || {};
-  const quality = synthesis.model_quality_summary || {};
-  const role = timeframeRoleFor(payload, timeframe);
-  const blocking = matrixBlockingItem(synthesis.actionability_stack);
-  const heatBand = getScoreHeatBand(display.total_score);
-  const servedReference = payload.decision_brief?.probability_type === "DESCRIPTIVE_REFERENCE_6BAR_INSIDE_BAND_FREQUENCY";
-
-  node.className = `result-card timeframe-card horizon-card note-frame ${
-    role.tactical ? "tactical-horizon-card" : "regime-horizon-card"
-  }`;
-  node.dataset.timeframeCard = timeframe;
-  const screen = payload.first_screen && firstScreenOf(payload);
-  if (!servedReference && !screen) {
-    node.style.setProperty("--heat-main", heatBand.mainColor);
-    node.style.setProperty("--heat-border", heatBand.mainColor);
-  }
-
-  if (blocking && !screen) {
-    const blockBanner = document.createElement("div");
-    // The banner restates the gate result: its style is the gate view's kind, not a fixed red.
-    const alert = gateAlertClass(gateViewOf(payload));
-    blockBanner.className = `matrix-block-banner ${alert}`;
-    blockBanner.append(decisionBadge("BLOCK", "block", alert));
-    // With a view, the banner names the check that blocks, and the view below it carries the
-    // gate summary with its framing: the summary is never shown apart from its framing.
-    const viewLeads = Boolean(decisionViewOf(payload));
-    blockBanner.append(
-      textBlock(
-        "span",
-        (viewLeads ? null : backendText(blocking.plain_english)) ||
-          backendText(blocking.label) ||
-          "Blocked",
-      ),
-    );
-    node.append(blockBanner);
-  }
-
-  const header = document.createElement("header");
-  const headingGroup = document.createElement("div");
-  if (!screen) headingGroup.append(textBlock("p", displayRole(role.role), "matrix-role"));
-  headingGroup.append(textBlock("h2", timeframe));
-  const coinName = textBlock("p", payload.normalized_symbol || payload.symbol, "muted");
-  coinName.setAttribute("data-keep-text", "");
-  headingGroup.append(coinName);
-  const detailButton = document.createElement("button");
-  detailButton.type = "button";
-  detailButton.className = "detail-button ghost";
-  detailButton.textContent = "Chi tiết";
-  header.append(headingGroup, detailButton);
-  node.append(header);
-  if (screen) return fillFirstCard(node, payload, screen, role, heatBand);
-
-  const view = decisionViewOf(payload);
-  if (view) {
-    // The one authoritative view leads (plan §14.1-§14.2): its state, its sentence, then its
-    // rows. No raw probability is shown beside it.
-    const headline = textBlock("p", view.headline, "decision-headline");
-    headline.dataset.decisionState = view.state;
-    node.append(headline);
-    const referenceBrief = payload.decision_brief;
-    if (servedReference && backendText(referenceBrief?.uncalibrated_banner)) {
-      const referenceLabel = document.createElement("p");
-      referenceLabel.className = "model-readiness";
-      referenceLabel.textContent = referenceBrief.uncalibrated_banner;
-      node.append(referenceLabel);
-    }
-    node.append(textBlock("p", view.detail, "decision-detail"));
-    node.append(...gateFramingBlocks(gateViewOf(payload)));
-    node.append(textBlock("p", role.plainEnglish, "matrix-role-description"));
-    node.append(
-      keyValueTable([
-        ...decisionViewRows(payload, view),
-        // The heat is a reading of the percentages: none is shown where the view assesses none.
-        ...(notAssessedByView(payload) || payload.decision_brief?.probability_type === "DESCRIPTIVE_REFERENCE_6BAR_INSIDE_BAND_FREQUENCY"
-          ? []
-          : [["Signal heat (not risk)", heatBand.level]]),
-      ]),
-    );
-  } else {
-    // A payload without a view (none is served today): its readings, and no older decision.
-    node.append(textBlock("p", role.plainEnglish, "matrix-role-description"));
-    node.append(
-      keyValueTable([
-        ["Interpretation", probability.interpretation_label],
-        ["Directional edge", formatFractionPct(probability.directional_edge)],
-        ["Reliability", quality.reliability_status],
-      ]),
-    );
-    if (quality.not_win_rate === true) {
-      node.append(textBlock("p", "Historical outcome-rate metric: Not established.", "muted"));
-    }
-    node.append(matrixProbabilityBlock(probability, role));
-  }
-
-  const demoBanner = textBlock("p", dataBannerFor(payload), "demo-banner");
-  node.append(demoBanner);
-  detailButton.addEventListener("click", () => openDetail(payload));
-  node.addEventListener("click", (event) => {
-    if (event.target.closest("button, details")) {
-      return;
-    }
-    openDetail(payload);
-  });
-  return node;
-}
-
-function horizonGroupSection(group) {
-  const wrapper = document.createElement("section");
-  wrapper.className = `horizon-group horizon-group-${group.key}`;
-  wrapper.dataset.horizonGroupSection = group.key;
-  const header = document.createElement("div");
-  header.className = "horizon-group-header";
-  const heading = document.createElement("div");
-  heading.append(textBlock("p", group.kicker, "eyebrow"));
-  heading.append(textBlock("h2", group.title));
-  heading.append(textBlock("p", group.description, "muted"));
-  header.append(heading);
-  const grid = document.createElement("div");
-  grid.className = "timeframe-group-grid";
-  grid.dataset.horizonGroup = group.key;
-  for (const timeframe of group.timeframes) {
-    grid.append(loadingCard(timeframe));
-  }
-  wrapper.append(header, grid);
-  return wrapper;
-}
-
-function horizonGroups() {
-  return [
-    horizonGroupSection(
-      {
-        key: "tactical",
-        kicker: "15m · 1H · 4H",
-        title: "Tactical Horizon Matrix",
-        description: "Backend timing and setup views.",
-        timeframes: tacticalTimeframes,
-      },
-    ),
-    horizonGroupSection(
-      {
-        key: "regime",
-        kicker: "1D · 1W · 1M",
-        title: "Regime Context",
-        description: "Higher-horizon context, not an equal tactical forecast.",
-        timeframes: regimeTimeframes,
-      },
-    ),
-  ];
-}
-
 function appendDefinitionRows(dl, values) {
-  for (const row of values) {
-    const [label, value] = row;
+  for (const [label, value] of values) {
     const dt = document.createElement("dt");
     const dd = document.createElement("dd");
     dt.textContent = label;
-    if (row.receipt) dd.setAttribute("data-save-receipt", row.receipt);
     // A list of objects (a news provider's status, for one) is shown whole, as the detail tables
     // show one: its JSON, every field the backend gives. As text it would read "[object Object]".
     if (Array.isArray(value) && value.some((item) => item && typeof item === "object")) {
@@ -2255,320 +1590,12 @@ function appendDefinitionRows(dl, values) {
   }
 }
 
-function batchErrorMessage(item) {
-  const errorItem = item && typeof item === "object" && !Array.isArray(item) ? item : null;
-  const detail =
-    errorItem?.detail &&
-    typeof errorItem.detail === "object" &&
-    !Array.isArray(errorItem.detail)
-      ? errorItem.detail
-      : null;
-  const error =
-    detail?.error && typeof detail.error === "object" && !Array.isArray(detail.error)
-      ? detail.error
-      : null;
-  const message =
-    typeof error?.message === "string" && error.message.trim()
-      ? error.message.trim()
-      : "Batch item could not be analyzed.";
-  const code =
-    typeof error?.code === "string" && error.code.trim() ? error.code.trim() : null;
-  const symbol =
-    typeof errorItem?.symbol === "string" && errorItem.symbol.trim()
-      ? ` (${errorItem.symbol.trim()})`
-      : "";
-  const label =
-    Number.isInteger(errorItem?.index) && errorItem.index >= 0
-      ? `Item ${errorItem.index + 1}${symbol}`
-      : `Batch item${symbol}`;
-  const codeSuffix = code ? ` (Code: ${code})` : "";
-
-  return `${label}: ${message}${codeSuffix}`;
-}
-
-function batchFailureMessage(status, payload) {
-  const detail =
-    payload && typeof payload === "object" && !Array.isArray(payload) ? payload.detail : null;
-  const errorEnvelope =
-    detail && typeof detail === "object" && !Array.isArray(detail) ? detail.error : null;
-  const backendMessage =
-    errorEnvelope &&
-    typeof errorEnvelope === "object" &&
-    !Array.isArray(errorEnvelope) &&
-    typeof errorEnvelope.message === "string" &&
-    errorEnvelope.message.trim()
-      ? errorEnvelope.message.trim()
-      : null;
-
-  if (status === 401) {
-    return loginFailureMessage(status, payload);
-  }
-  if (status === 422) {
-    return "Batch request was not accepted. Enter at least one symbol and try again.";
-  }
-  if (backendMessage) {
-    return backendMessage;
-  }
-  if (typeof status !== "number") {
-    return "Unable to reach the service. Check your connection and try again.";
-  }
-  return "Batch analysis is temporarily unavailable. Try again shortly.";
-}
-
-function renderBatchFailure(target, message) {
-  const node = document.createElement("article");
-  node.className = "result-card error-card note-frame";
-  node.textContent = message;
-  target.replaceChildren(node);
-}
-
-function renderResults(target, payloads, errors = [], items) {
-  target.replaceChildren();
-  if (Array.isArray(items)) {
-    const payloadsByRunId = new Map(payloads.map((payload) => [payload.run_id, payload]));
-    for (const item of items) {
-      if (item.status === "OK") {
-        const payload = payloadsByRunId.get(item.run_id);
-        if (payload) target.append(overviewCard(payload));
-      } else if (item.status === "ERROR") {
-        const node = document.createElement("article");
-        node.className = "result-card note-frame";
-        node.textContent = batchErrorMessage(item);
-        target.append(node);
-      }
-    }
-    return;
-  }
-  for (const payload of payloads) {
-    target.append(overviewCard(payload));
-  }
-  for (const item of errors) {
-    const node = document.createElement("article");
-    node.className = "result-card note-frame";
-    node.textContent = batchErrorMessage(item);
-    target.append(node);
-  }
-}
-
-// The cells of a comparison row after the coin, in the order of the template's heads.
-const COMPARISON_CELLS = [
-  "compare-data",
-  "compare-loss",
-  "compare-check",
-  "compare-saved",
-  "compare-open",
-];
-
-// Several coins of one batch, one row each, in the order they were entered: never sorted, never
-// ranked, and no colour or sign that depends on a figure. The heads and the note are index.html's
-// (the template); what stands in a cell is the backend's, as the coin's card shows it. Null when
-// there is nothing to compare: fewer than two coins, or an answer without its items.
-function comparisonTable(items, payloads) {
-  const template = document.querySelector("#compareTemplate")?.content?.firstElementChild;
-  if (!Array.isArray(items) || items.length < 2 || !Array.isArray(payloads) || !template) {
-    return null;
-  }
-  const block = template.cloneNode(true);
-  const heads = [...block.querySelectorAll("th")].map((head) => head.textContent.trim());
-  // As for the cards: an analysis is shown under its own run id and no other.
-  const payloadsByRunId = new Map(payloads.map((payload) => [payload.run_id, payload]));
-  const body = block.querySelector("tbody");
-  let figures = 0;
-  for (const item of items) {
-    const payload =
-      item.status === "OK" && item.run_id ? payloadsByRunId.get(item.run_id) : undefined;
-    const row = payload ? comparisonRow(payload, heads) : comparisonRowWithout(item, heads);
-    if (row.querySelector(".loss-figure")) figures += 1;
-    body.append(row);
-  }
-  block.querySelector("caption").textContent = `${items.length} coin bạn vừa xem`;
-  // What the loss figure means is said when a figure is shown, and only then.
-  if (!figures) block.querySelector("[data-loss-note]").remove();
-  return block;
-}
-
-function comparisonCell(label, className, content = ["–"], tagName = "td") {
-  const cell = document.createElement(tagName);
-  cell.setAttribute("data-label", label);
-  if (className) cell.className = className;
-  cell.append(...content);
-  return cell;
-}
-
-function comparisonCoin(name, label) {
-  const cell = comparisonCell(label, "compare-coin", [backendText(name) || "–"], "th");
-  cell.setAttribute("scope", "row");
-  cell.setAttribute("data-keep-text", "");
-  return cell;
-}
-
-// An item without an analysis to show: the coin as it was entered, and what the batch said of it.
-function comparisonRowWithout(item, heads) {
-  const row = document.createElement("tr");
-  row.className = "compare-row";
-  row.append(comparisonCoin(item.symbol, heads[0]));
-  if (item.status === "ERROR") {
-    row.classList.add("compare-row-error");
-    const message = comparisonCell(heads[1], "", [batchErrorMessage(item)]);
-    message.setAttribute("colspan", String(heads.length - 1));
-    row.append(message);
-    return row;
-  }
-  row.append(...COMPARISON_CELLS.map((name, at) => comparisonCell(heads[at + 1], name)));
-  return row;
-}
-
-function comparisonRow(payload, heads) {
-  const screen = payload.first_screen && firstScreenOf(payload);
-  const row = document.createElement("tr");
-  row.className = "compare-row";
-  const open = textBlock("button", "Chi tiết", "detail-button ghost");
-  open.type = "button";
-  open.addEventListener("click", () => openDetail(payload));
-  let saved;
-  const contents = [["Xem Chi tiết."], undefined, undefined, undefined, [open]];
-  if (screen) {
-    const { data, no_trade: trade } = screen;
-    const checks = trade
-      ? [
-          textBlock("strong", trade.headline),
-          ...trade.reason_lines.map((line) => textBlock("p", line)),
-          textBlock("p", trade.framing, "muted"),
-        ]
-      : gateFramingBlocks(gateViewOf(payload));
-    saved = cardStorageRow(payload);
-    contents[0] = [textBlock("strong", data.word), ` ${data.text}`];
-    contents[1] = comparisonLoss(payload);
-    contents[2] = checks.length ? checks : undefined;
-    contents[3] = [saved[1]];
-  }
-  const cells = COMPARISON_CELLS.map((name, at) =>
-    comparisonCell(heads[at + 1], name, contents[at]),
-  );
-  if (saved) {
-    // The card asks for this analysis's save receipt; its answer is written here as well.
-    cells[3].setAttribute("data-save-receipt", "vi-table");
-    cells[3].setAttribute("data-compare-run", payload.run_id);
-  }
-  row.append(comparisonCoin(payload.normalized_symbol || payload.symbol, heads[0]), ...cells);
-  return row;
-}
-
-function comparisonLoss(payload) {
-  const risk = payload.risk_line;
-  if (!risk) return payload.timeframes?.primary === "4H" ? ["–"] : ["Chỉ có ở khung 4 giờ (4H)."];
-  return risk.status === "AVAILABLE"
-    ? [
-        textBlock("strong", risk.display.figure, "loss-figure"),
-        textBlock("p", risk.display.validation_line, "muted not-validated"),
-      ]
-    : [risk.display.line];
-}
-
-function replaceTimeframeCard(target, timeframe, node, groupKey) {
-  // The card this timeframe showed is replaced: its receipt watch ends with it.
-  cancelSaveReceipts(target, timeframe);
-  const current = target.querySelector(`[data-timeframe-card="${timeframe}"]`);
-  const group = target.querySelector(`[data-horizon-group="${groupKey}"]`);
-  if (current && current.parentElement === group) {
-    current.replaceWith(node);
-    return;
-  }
-  current?.remove();
-  if (!group) {
-    target.append(node);
-    return;
-  }
-  const order = groupKey === "tactical" ? tacticalTimeframes : regimeTimeframes;
-  const position = order.indexOf(timeframe);
-  const next = [...group.querySelectorAll("[data-timeframe-card]")].find(
-    (item) => order.indexOf(item.dataset.timeframeCard) > position,
-  );
-  group.insertBefore(node, next || null);
-}
-
-function renderTimeframePlaceholders(target) {
-  cancelSaveReceipts(target);
-  target.replaceChildren(...horizonGroups());
-  hideDetail();
-}
-
 // One coin in one timeframe: the only place that asks for a single analysis.
 function requestAnalysis(symbol, analysisMode, timeframe) {
   return sessionApi("/v1/analyze", {
     method: "POST",
     body: JSON.stringify({ symbol, analysis_mode: analysisMode, timeframe }),
   });
-}
-
-async function runTimeframeSet({ symbol, analysisMode, target, loadingSelector, payloadStore }) {
-  payloadStore.clear();
-  renderTimeframePlaceholders(target);
-  setLoading(loadingSelector, true);
-  setAnalysisActive(true);
-  try {
-    const requests = singleTimeframes.map(async (timeframe) => {
-      try {
-        const payload = await requestAnalysis(symbol, analysisMode, timeframe);
-        payloadStore.set(timeframe, payload);
-        payloadStore.set(payload.run_id, payload);
-        if (target === singleResult) tabsToRepeat.add("single");
-        const card = horizonCard(payload);
-        replaceTimeframeCard(target, timeframe, card, timeframeGroupFor(payload, timeframe));
-        watchSaveReceipt(target, timeframe, payload, card);
-      } catch (error) {
-        replaceTimeframeCard(
-          target,
-          timeframe,
-          errorCard(timeframe, error),
-          tacticalTimeframes.includes(timeframe) ? "tactical" : "regime",
-        );
-      }
-    });
-    await Promise.allSettled(requests);
-    markRefreshed();
-  } finally {
-    setAnalysisActive(false);
-    setLoading(loadingSelector, false);
-  }
-}
-
-async function runSingleAnalysis(form) {
-  await runTimeframeSet({
-    symbol: String(form.get("symbol") || "").trim(),
-    analysisMode: form.get("analysis_mode"),
-    target: singleResult,
-    loadingSelector: "#singleLoading",
-    payloadStore: singlePayloads,
-  });
-}
-
-async function openDetail(payload) {
-  let detailView = null;
-  if (payload.run_id && payload.frontend_display?.detail_available !== false) {
-    try {
-      detailView = await sessionApi(`/v1/analyze/detail/${payload.run_id}`);
-    } catch {
-      detailView = null;
-    }
-  }
-  if (!detailView && payload.detail_view && Object.keys(payload.detail_view).length > 0) {
-    detailView = payload.detail_view;
-  }
-  // Whatever the panel showed is replaced now: its receipt watch ends with it.
-  cancelSaveReceipts(detailPanel);
-  if (!detailView) {
-    renderDetailUnavailable(payload);
-    return;
-  }
-  renderStructuredDetail(payload, detailView);
-  detailPanel.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function formatRecentTime(value) {
-  // `new Date(null)` is the epoch, not an invalid date, so a null never reaches the formatter.
-  const parts = value == null ? null : vietnamTimeParts(value);
-  return parts ? formatVietnamTime(value) : String(value || "Time unavailable");
 }
 
 function uniqueRecentValues(runs, key, preferredOrder = null) {
@@ -2603,11 +1630,7 @@ function recentSourceLabel(run) {
   if (dataSource) {
     parts.push(dataSource);
   }
-  if (run.is_live_data === true) {
-    parts.push("Live data");
-  } else if (run.is_live_data === false) {
-    parts.push("Not live data");
-  }
+  if (run.is_live_data === false) parts.push("Not live data");
   return parts.join(" · ");
 }
 
@@ -2662,52 +1685,175 @@ function selectedRecentFilters() {
   };
 }
 
+// The history row whose record is open, or null: its button and the record.
+let openRecord = null;
+
+function closeRecord() {
+  if (!openRecord) return;
+  openRecord.record?.remove();
+  openRecord.button.setAttribute("aria-expanded", "false");
+  openRecord = null;
+}
+
+// The coin's own name in a market's: AVAX for AVAX/USDT.
+function coinOf(symbol) {
+  return coinsFromNames(symbol)[0] ?? String(symbol);
+}
+
+// One coin, one timeframe: "HOME · 4 giờ".
+function runTitle(run) {
+  const symbol = run.normalized_symbol || run.symbol;
+  const timeframe = FRAME_NAMES[run.primary_timeframe] ?? run.primary_timeframe;
+  return [symbol ? coinOf(symbol) : null, timeframe].filter(Boolean).join(" · ");
+}
+
+function recentRow(run) {
+  const title = runTitle(run);
+  const time = textBlock("time", vietnamMoment(run.as_of_utc) ?? "Time unavailable");
+  time.dateTime = run.as_of_utc || "";
+  const source = recentSourceLabel(run);
+  const facts = [
+    time,
+    ...(source ? [textBlock("span", source)] : []),
+    textBlock("span", run.analysis_mode || "Mode unavailable"),
+  ];
+  const when = make("p", "when", ...facts.flatMap((fact, at) => (at ? [" · ", fact] : [fact])));
+  const name = title ? coinName(title) : textBlock("h3", "Symbol unavailable", "name");
+  const row = make("li", "", name);
+  if (run.detail_available) {
+    const open = pressable("quiet", "Xem lại", () => openRun(run, row, open));
+    open.setAttribute("aria-label", `Xem lại ${title}`);
+    open.setAttribute("aria-expanded", "false");
+    row.append(open, when);
+  } else {
+    row.append(when, textBlock("p", "Full breakdown not available after restart.", "when"));
+  }
+  return row;
+}
+
 function renderRecentRuns(runs, source) {
-  const target = document.querySelector("#recentList");
   const status = document.querySelector("#recentStatus");
-  target.replaceChildren();
+  closeRecord();
+  document.querySelector("#recentList").replaceChildren(...runs.map(recentRow));
   const sourceNote = source === "in_process" ? " History is not durable right now." : "";
-  if (runs.length === 0) {
-    status.textContent = recentEmptyMessage(recentRuns.length, sourceNote);
-    return;
+  status.textContent = runs.length
+    ? `${runs.length} recent ${runs.length === 1 ? "analysis" : "analyses"}.${sourceNote}`
+    : recentEmptyMessage(recentRuns.length, sourceNote);
+}
+
+// Opens the stored record of one run under its row. It reads that record and analyses nothing.
+async function openRun(run, row, button) {
+  const again = openRecord?.button === button;
+  closeRecord();
+  if (again) return;
+  const mine = { button, record: null };
+  openRecord = mine;
+  button.setAttribute("aria-expanded", "true");
+  let stored = null;
+  try {
+    stored = await sessionApi(`/v1/analyze/detail/${encodeURIComponent(run.run_id)}`);
+  } catch {
+    // The record says so in its own place.
   }
-  status.textContent = `${runs.length} recent ${runs.length === 1 ? "analysis" : "analyses"}.${sourceNote}`;
-  for (const run of runs) {
-    const row = document.createElement(run.detail_available ? "button" : "div");
-    const symbol = document.createElement("strong");
-    const mode = document.createElement("span");
-    const timeframe = document.createElement("span");
-    const sourceIndicator = document.createElement("span");
-    const time = document.createElement("time");
-    row.className = "recent-row";
-    symbol.textContent = run.symbol || "Symbol unavailable";
-    if (run.symbol) symbol.setAttribute("data-keep-text", "");
-    mode.textContent = run.analysis_mode || "Mode unavailable";
-    if (run.primary_timeframe != null) {
-      timeframe.textContent = run.primary_timeframe;
-    }
-    sourceIndicator.textContent = recentSourceLabel(run);
-    time.dateTime = run.as_of_utc || "";
-    time.textContent = formatRecentTime(run.as_of_utc);
-    row.append(symbol, mode);
-    if (run.primary_timeframe != null) {
-      row.append(timeframe);
-    }
-    if (sourceIndicator.textContent) {
-      row.append(sourceIndicator);
-    }
-    row.append(time);
-    if (run.detail_available) {
-      row.type = "button";
-      row.addEventListener("click", () => openDetail(run));
-    } else {
-      row.classList.add("recent-row-disabled");
-      const note = document.createElement("small");
-      note.textContent = "Full breakdown not available after restart.";
-      row.append(note);
-    }
-    target.append(row);
+  if (openRecord !== mine) return;
+  mine.record = storedDetail(run, stored, () => {
+    closeRecord();
+    button.focus();
+  });
+  row.append(mine.record);
+}
+
+// A stored run in the form of a live detail: what a record lacks, its result with every reason
+// once, and the rest in closed parts. The backend builds the view when the record is read.
+function storedDetail(run, stored, close) {
+  const saved = savedRunViewOf(stored);
+  if (!saved) {
+    const parts = [textBlock("p", "Detail Analysis is unavailable for this result.")];
+    return detailFrame(runTitle(run), null, close, parts, []);
   }
+  const without = "Bản đã lưu không kèm các con số ước tính. Phân tích lại để xem.";
+  const when = vietnamMoment(run.as_of_utc);
+  const reference = storedReferencePart(run, saved);
+  const old = reference ? null : storedChancesFold(run, saved);
+  const above = { chances: hasChances(saved) && Boolean(reference || old), meaning: Boolean(old) };
+  return detailFrame(
+    runTitle(run),
+    `Khung ${run.primary_timeframe}${when ? `, phân tích lúc ${when} (giờ Việt Nam)` : ""}`,
+    close,
+    [
+      make("section", "", textBlock("p", without)),
+      storedResultPart(saved),
+      ...(reference ? [reference] : []),
+    ],
+    [
+      ...(old ? [old] : []),
+      detailFold("Thông tin khác (kỹ thuật)", () => [
+        renderSavedRun(run, saved, above),
+        ...technicalSections(run, stored),
+      ]),
+    ],
+  );
+}
+
+// The head of the result as a live analysis has it, none where the gates said another thing; then
+// each gate that was active, in the backend's order and in its fuller sentence, and how to read
+// them.
+function storedResultPart(saved) {
+  const headline = backendText(saved.no_trade_headline);
+  const head = headline ? textBlock("strong", headline, "stamp") : null;
+  const gates = gateView(saved.gates);
+  if (!gates) {
+    // The backend's note stands in the reasons' place, in the neutral style: never the risk or the
+    // amber one (the release-prep review's minor M-4).
+    const note = backendText(saved.gates_note);
+    const look = `decision-gate-note ${GATE_ALERT_CLASSES.NEUTRAL}`;
+    return detailPart("Kết quả kiểm tra", head, note ? textBlock("p", note, look) : null);
+  }
+  const reasons = storedReasons(gates);
+  return detailPart(
+    "Kết quả kiểm tra",
+    head,
+    reasons.length ? make("ul", "why-list", ...reasons) : textBlock("p", gates.summary),
+    textBlock("p", gates.framing, "aside"),
+  );
+}
+
+function storedReasons(gates) {
+  return (Array.isArray(gates.blocks) ? gates.blocks : [])
+    .map((block) => [backendText(block?.detail) ?? backendText(block?.headline), block])
+    .filter(([text]) => text)
+    .map(([text, block]) => reasonItem(text, block));
+}
+
+function hasChances(saved) {
+  const { in_band_frac: inBand, up_frac: up, down_frac: down } = saved.range ?? {};
+  return [inBand, up, down].some((share) => Number.isFinite(share));
+}
+
+// The up and down figures of the older formula with what they are, closed as in a live detail. Null
+// for a record that holds none, or whose figures the backend does not call the formula's.
+function storedChancesFold(run, saved) {
+  const { explanation, meaning } = saved.range ?? {};
+  if (!hasChances(saved) || !backendText(explanation)) return null;
+  return detailFold(BOARD_WORDS.oldChances, () => [
+    textBlock("p", explanation),
+    keyValueTable(savedRunRows(run, saved, "chances")),
+    backendText(meaning) ? textBlock("p", meaning, "aside") : null,
+  ]);
+}
+
+// A descriptive reference stays in sight, as in a live detail.
+function storedReferencePart(run, saved) {
+  const display = renderReferenceDisplay(saved.reference);
+  if (!display) return null;
+  const label = backendText(saved.evidence?.level);
+  return make(
+    "section",
+    "reference",
+    display,
+    hasChances(saved) ? keyValueTable(savedRunRows(run, saved, "chances")) : null,
+    label ? textBlock("p", label, "aside") : null,
+  );
 }
 
 async function loadRecentRuns() {
@@ -2741,30 +1887,6 @@ document.querySelector("#clearRecentFilters").addEventListener("click", () => {
   }
   renderRecentRuns(recentRuns, recentRunsSource);
 });
-
-function hideDetail() {
-  cancelSaveReceipts(detailPanel);
-  detailPanel.replaceChildren();
-  detailPanel.classList.add("hidden");
-}
-
-function renderDetailUnavailable(payload) {
-  const message = document.createElement("p");
-  message.className = "muted";
-  message.textContent = "Detail Analysis is unavailable for this result.";
-  const unavailable = section("Detail Analysis", [
-    keyValueTable([
-      ["Symbol", payload?.normalized_symbol],
-      ["Run ID", payload?.run_id],
-      ["Status", "Unavailable"],
-    ]),
-    message,
-  ]);
-  unavailable.classList.add("note-frame");
-  detailPanel.replaceChildren(unavailable);
-  detailPanel.classList.remove("hidden");
-  detailPanel.scrollIntoView({ behavior: "smooth", block: "start" });
-}
 
 function section(title, children) {
   const node = document.createElement("section");
@@ -2859,7 +1981,7 @@ function downloadPayloadJson(payload) {
 function downloadJsonButton(payload) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "download-json-button ghost";
+  button.className = "download-json-button quiet";
   button.textContent = "Download JSON";
   button.addEventListener("click", () => downloadPayloadJson(payload));
   return button;
@@ -2879,6 +2001,20 @@ function textBlock(tagName, text, className = "") {
     node.className = className;
   }
   return node;
+}
+
+function make(tagName, className = "", ...content) {
+  const node = document.createElement(tagName);
+  if (className) node.className = className;
+  node.append(...content.filter((part) => part !== null && part !== undefined && part !== ""));
+  return node;
+}
+
+function pressable(className, text, act) {
+  const button = textBlock("button", text, className);
+  button.type = "button";
+  button.addEventListener("click", act);
+  return button;
 }
 
 function decisionBadge(text, tone = "neutral", alert = "") {
@@ -3408,23 +2544,29 @@ function renderDecisionSynthesis(synthesis, payload = {}) {
 // The decision view as the detail panel shows it: its headline and sentence, the gate authority
 // (the summary, its framing, each active gate), its rows, then its notes. Every sentence is the
 // backend's. The owner's UX card prints exactly what this draws (scripts/ux_comprehension).
-function renderDecisionViewSection(payload, view) {
+// `said` names what stands above it on the same screen already, so that nothing is said twice: the
+// `result` (headline, sentence and gates), the served `reference` with its percentages, the `save`.
+function renderDecisionViewSection(payload, view, said = {}) {
   const gates = gateViewOf(payload);
   const referenceDisplay =
     payload.reference_state?.display || payload.detail_view?.reference_state?.display;
   const referenceBlock = renderReferenceDisplay(referenceDisplay);
   return section("Decision view", [
-    textBlock("p", view.headline, "decision-headline"),
-    textBlock("p", view.detail, "decision-detail"),
-    ...gateFramingBlocks(gates),
-    ...gateDetailList(gates),
-    keyValueTable(decisionViewRows(payload, view)),
+    ...(said.result
+      ? []
+      : [
+          textBlock("p", view.headline, "decision-headline"),
+          textBlock("p", view.detail, "decision-detail"),
+          ...gateFramingBlocks(gates),
+          ...gateDetailList(gates),
+        ]),
+    keyValueTable(decisionViewRows(payload, view, said.save ? "unsaved" : "all")),
     textBlock("p", view.range?.meaning || "", "muted"),
     // What the percentages are: the backend's sentence, where the view carries one.
     ...(backendText(view.range?.explanation)
       ? [textBlock("p", view.range.explanation, "muted")]
       : []),
-    ...(referenceBlock ? [referenceBlock] : []),
+    ...(referenceBlock && !said.reference ? [referenceBlock] : []),
     textBlock("p", view.cost?.label || "", "muted"),
     listBlock(view.evidence?.limitations || []),
   ]);
@@ -3488,155 +2630,14 @@ function firstScreenOf(payload) {
   return screen;
 }
 
-function firstScreenBlock(payload, screen) {
-  const block = document.createElement("div");
-  block.className = "first-screen";
-  block.lang = "vi";
-  const { data, no_trade: trade } = screen;
-  const quality = textBlock("p", data.label + " ", "first-data");
-  quality.append(textBlock("strong", data.word, "tone-" + data.tone), " " + data.text);
-  block.append(quality);
-  if (payload.risk_line) block.append(renderRiskLine(payload.risk_line, true));
-  if (trade) {
-    const reasons = document.createElement("div");
-    reasons.className = "first-no-trade";
-    reasons.append(
-      textBlock("strong", trade.headline),
-      ...trade.reason_lines.map((line) => textBlock("p", line)),
-      textBlock("p", trade.framing, "muted"),
-    );
-    block.append(reasons);
-  } else {
-    block.append(...gateFramingBlocks(gateViewOf(payload)));
-  }
-  return block;
-}
-
-function cardStorageRow(payload) {
-  const status = payload.debug?.persistence_status ||
-    payload.detail_view?.debug_lite?.persistence_status;
-  let value = persistenceStatusText(status);
-  if (status === "OK") value = CARD_RECEIPT_TEXT.PENDING;
-  if (status === "UNAVAILABLE") value = CARD_RECEIPT_TEXT.FAILED;
-  if (status === "STATELESS") value = CARD_RECEIPT_TEXT.NOT_RETAINED;
-  const row = ["Lưu kết quả:", value];
-  row.receipt = "vi";
-  return row;
-}
-
-function fillFirstCard(node, payload, screen, role, heatBand) {
-  node.classList.add("first-card");
-  const view = decisionViewOf(payload);
-  const block = firstScreenBlock(payload, screen);
-  const served = payload.reference_state?.status === "SERVED";
-  if (served) {
-    const label = payload.decision_brief?.uncalibrated_banner;
-    if (backendText(label)) block.append(textBlock("p", label, "model-readiness"));
-    block.append(keyValueTable(decisionViewRows(payload, view, "reference")));
-  }
-  block.append(keyValueTable([cardStorageRow(payload)]));
-  const more = document.createElement("details");
-  const rows = decisionViewRows(payload, view, "other");
-  if (!served && !notAssessedByView(payload)) rows.push(["Signal heat (not risk)", heatBand.level]);
-  const news = payload.analysis_mode === "METRICS_ONLY"
-    ? "News disabled in METRICS_ONLY."
-    : payload.news_addon_state?.status;
-  more.append(
-    textBlock("summary", "Thông tin khác (giờ, chi phí, bằng chứng)"),
-    keyValueTable(rows),
-    textBlock("p", displayRole(role.role), "matrix-role"),
-    textBlock("p", role.plainEnglish, "matrix-role-description"),
-    textBlock("p", view.headline, "decision-headline"),
-    textBlock("p", dataBannerFor(payload), "demo-banner"),
-    textBlock("p", news, "news-note"),
-  );
-  block.append(more);
-  node.append(block);
-  node.querySelector(".detail-button").addEventListener("click", () => openDetail(payload));
-  node.addEventListener("click", (event) => {
-    if (!event.target.closest("button, details")) openDetail(payload);
-  });
-  return node;
-}
-
-function firstDetailSections(payload, screen) {
-  const symbol = payload.normalized_symbol || payload.symbol;
-  const timeframe = payload.timeframes?.primary || payload.decision_view.time?.timeframe;
-  // What a served analysis's percentages are is said here too, not only inside the closed fold.
-  const reference =
-    payload.reference_state?.status === "SERVED"
-      ? renderReferenceDisplay(payload.reference_state.display)
-      : null;
-  const top = section(`${symbol} · ${timeframe}`, [
-    firstScreenBlock(payload, screen),
-    ...(reference ? [reference] : []),
-  ]);
-  const old = screen.old_chances;
-  if (!old) return [top];
-  const chances = section(old.title, [
-    keyValueTable(old.rows),
-    textBlock("strong", old.headline),
-    ...old.lines.map((line) => textBlock("p", line)),
-    textBlock("p", old.source_line, "muted"),
-    textBlock("p", old.disclaimer, "muted"),
-  ]);
-  chances.lang = "vi";
-  chances.classList.add("old-chances");
-  return [top, chances];
-}
-
-function renderRiskLine(riskLine, first = false) {
-  if (
-    !riskLine ||
-    typeof riskLine !== "object" ||
-    Array.isArray(riskLine) ||
-    riskLine.schema !== "risk-line.v1"
-  ) return null;
-  const display = riskLine.display;
-  if (
-    typeof display?.title !== "string" || !display.title.trim() ||
-    typeof display.line !== "string" || !display.line.trim()
-  ) return null;
-
-  const lines = [];
-  if (first && riskLine.status === "AVAILABLE") {
-    lines.push(textBlock("strong", display.figure, "loss-figure"));
-  }
-  lines.push(textBlock("p", display.line));
-  for (const text of [display.caveat_line, display.honesty_line]) {
-    if (typeof text === "string" && text.trim()) lines.push(textBlock("p", text, "muted"));
-  }
-  if (typeof display.validation_line === "string" && display.validation_line.trim()) {
-    lines.push(textBlock("p", display.validation_line, "muted not-validated"));
-  }
-  if (!first) return section(display.title, lines);
-  const loss = document.createElement("div");
-  loss.className = "first-loss";
-  loss.append(textBlock("strong", display.title), ...lines);
-  return loss;
-}
-
-// The detail panel opens on its plain sections (`lead`): the first screen, or a reopened run's own
-// block. Every other section goes behind one closed fold, the same sections in the same order. A
-// panel that has neither is left as it is: it never opens on a closed fold alone.
-function foldTechnicalSections(lead) {
-  if (!lead.length) return;
-  for (const item of lead) item.classList.add("note-frame");
-  const fold = document.createElement("details");
-  fold.className = "technical-details";
-  fold.append(
-    textBlock("summary", "Thông tin khác (kỹ thuật)"),
-    ...[...detailPanel.children].filter((item) => !lead.includes(item)),
-  );
-  detailPanel.append(fold);
-}
-
-function renderStructuredDetail(payload, detailView) {
+// The technical part of a detail: every section it always had, in the same order. `said` is what
+// the detail says above it (renderDecisionViewSection).
+function technicalSections(payload, detailView, said = {}) {
   // Raw JSON and Download JSON are the backend's response exactly as it was returned: nothing
   // the renderers need is ever added to it.
   const backendResponse = payload;
   // A saved run has no view; the backend built one from what the run stores when it was read
-  // back, and the run's own block shows it.
+  // back, and the run's own block shows it (storedDetail).
   const saved = decisionViewOf(payload) ? null : savedRunViewOf(detailView);
   const display = payload.frontend_display || {};
   const dataQuality = payload.data_quality || {};
@@ -3674,20 +2675,11 @@ function renderStructuredDetail(payload, detailView) {
 
   const view = decisionViewOf(payload);
   const accepted = acceptedViewOf(payload);
-  const decisionSection = view ? renderDecisionViewSection(payload, view) : null;
-  // A reopened run leads with its own block instead.
-  const savedSection = saved ? renderSavedRun(backendResponse, saved) : null;
   const checksSection = renderDecisionSynthesis(payload.decision_synthesis, payload);
-  const screen = payload.first_screen && firstScreenOf(payload);
-  const riskSection = !screen && payload.risk_line ? renderRiskLine(payload.risk_line) : null;
-  const firstSections = screen ? firstDetailSections(payload, screen) : [];
 
-  detailPanel.replaceChildren(
-    ...firstSections,
-    ...(decisionSection ? [decisionSection] : []),
-    ...(savedSection ? [savedSection] : []),
+  return [
+    ...(view ? [renderDecisionViewSection(payload, view, said)] : []),
     ...(checksSection ? [checksSection] : []),
-    ...(riskSection ? [riskSection] : []),
     ...(payload.reference_state?.status === "SERVED" || saved?.reference
       ? []
       : [renderModelQualitySection(payload.decision_synthesis || {}, accepted)]),
@@ -3715,9 +2707,8 @@ function renderStructuredDetail(payload, detailView) {
           ? ["Data", decisionDataText(view.data)]
           : ["Live data", keptValue(saved, display.is_live_data, kept.data?.is_live_data)],
         [
-          // Storage's status when the analysis was requested. A live analysis's Storage row (the
-          // decision view's) shows its save receipt, which can say otherwise: so this label says
-          // which of the two it is.
+          // Storage's status when the analysis was requested. Whether the analysis was saved is its
+          // save receipt, which can say otherwise: so this label says which of the two it is.
           "Storage when requested",
           persistenceStatusText(
             payload.debug?.persistence_status || details.debug_lite?.persistence_status,
@@ -3810,29 +2801,27 @@ function renderStructuredDetail(payload, detailView) {
       objectTable(payload.micro_news_context),
     ]),
     section("Debug / Raw JSON", [rawJson]),
-  );
-  foldTechnicalSections(savedSection ? [savedSection] : firstSections);
-  detailPanel.classList.remove("hidden");
-  if (decisionSection) {
-    // A live analysis is shown: its Storage row is among the decision view's rows. (A reopened
-    // run's block has no such row: it is read back from history, so nothing is asked.)
-    watchSaveReceipt(detailPanel, "detail", payload, decisionSection);
-  }
+  ];
+}
+
+// The page behind the sign-in is shown: what an earlier session left is gone first.
+function enterWorkspace() {
+  sessionGeneration += 1;
+  clearOperatorData();
+  loginPanel.hidden = true;
+  workspace.hidden = false;
+  decor.setMode("work");
+  sessionStatus.textContent = "Ready";
+  window.scrollTo({ top: 0 });
+  showAddressCoins();
+  void loadFollowedCoins();
 }
 
 async function restoreSession() {
   if (!(await loadSystemStatus())) {
     return false;
   }
-  sessionGeneration += 1;
-  loginPanel.classList.add("hidden");
-  clearOperatorData();
-  workspace.classList.remove("hidden");
-  decor.setMode("work");
-  document.querySelector("#logoutButton").classList.remove("hidden");
-  sessionStatus.textContent = "Ready";
-  updateRefreshButton();
-  showAddressCoins();
+  enterWorkspace();
   return true;
 }
 
@@ -3845,15 +2834,7 @@ document.querySelector("#loginForm").addEventListener("submit", async (event) =>
       method: "POST",
       body: JSON.stringify({ code }),
     });
-    sessionGeneration += 1;
-    loginPanel.classList.add("hidden");
-    clearOperatorData();
-    workspace.classList.remove("hidden");
-    decor.setMode("work");
-    document.querySelector("#logoutButton").classList.remove("hidden");
-    sessionStatus.textContent = "Ready";
-    updateRefreshButton();
-    showAddressCoins();
+    enterWorkspace();
     await loadSystemStatus();
   } catch (error) {
     loginStatus.textContent = loginFailureMessage(error?.status, error?.payload);
@@ -3861,12 +2842,10 @@ document.querySelector("#loginForm").addEventListener("submit", async (event) =>
 });
 
 function clearOperatorData() {
-  cancelAllSaveReceipts();
   clearOverview();
-  hideDetail();
-  singleResult.replaceChildren();
-  renderTimeframePlaceholders(singleResult);
-  for (const selector of ["#batchResult", "#recentList", "#watchlistList", "#devResult"]) {
+  clearBoard();
+  closeRecord();
+  for (const selector of ["#recentList", "#watchlistList", "#devResult"]) {
     document.querySelector(selector).replaceChildren();
   }
   document.querySelector("#recentStatus").textContent = "Recent analyses not loaded yet.";
@@ -3875,37 +2854,33 @@ function clearOperatorData() {
   }
   recentRuns = [];
   recentRunsSource = null;
-  tabsToRepeat.clear();
-  lastBatchRequest = null;
-  currentWatchlistSymbol = null;
+  setFollowedCoins([]);
   calibrationDiagnosticsCache = null;
   calibrationDiagnosticsCachedAt = 0;
   calibrationDiagnosticsRequest = null;
 }
 
 function resetToLoggedOut() {
-  loginPanel.classList.remove("hidden");
-  workspace.classList.add("hidden");
+  if (document.querySelector("#whyBox").open) closeWhy();
+  loginPanel.hidden = false;
+  workspace.hidden = true;
   decor.setMode("login");
-  document.querySelector("#logoutButton").classList.add("hidden");
   sessionStatus.textContent = "Locked";
   loginStatus.textContent = "";
   document.querySelector("#accessCode").value = "";
-  clearOperatorData();
-  analysisActive = false;
   refreshReadyAt = 0;
-  lastRefreshed.textContent = "last refreshed: never";
+  clearOperatorData();
+  // An analysis that still runs belongs to the session that ended: the next one may start its own.
+  analysisActive = false;
+  updateStartButtons();
   updatePersistenceStatus("UNKNOWN");
   updateDevModeUx({ enabled: false, configured: false });
-  showPanel("batch");
-  updateRefreshButton();
-  // An analysis that still runs belongs to the session that ended: the next one may start its own.
-  updateSubmitButtons();
+  showTab("board");
 }
 
 function handleSessionExpired(generation) {
   if (generation !== sessionGeneration) return;
-  if (workspace.classList.contains("hidden")) return;
+  if (workspace.hidden) return;
   resetToLoggedOut();
   loginStatus.textContent = "Your session expired. Please sign in again.";
 }
@@ -3920,24 +2895,19 @@ document.querySelector("#logoutButton").addEventListener("click", async () => {
       return;
     }
     sessionStatus.textContent = "Log out failed — you are still signed in.";
+    // The line stands at the foot of the page, the button at its head.
+    sessionStatus.scrollIntoView({ block: "center" });
   }
 });
 
-for (const button of document.querySelectorAll(".tab")) {
-  button.addEventListener("click", () => showPanel(button.dataset.tab));
-}
-
-document.querySelector("#singleForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (analysisActive) return;
-  await runSingleAnalysis(new FormData(event.currentTarget));
-});
-
-// The coins the next batch analyses, as chips a person can take away or add to. A pasted Radar
-// message and the page's address only fill this list; nothing here asks for an analysis. It is
-// mirrored in the form's `symbols` field, one per line, which is all the form sends.
-const maxBatchCoins = 5;
-let batchCoins = [];
+// ---- Choosing the coins: a pasted Radar message, a name typed in, the followed coins, the page's
+// address. All of them only fill this list; nothing here asks for an analysis.
+const maxCoins = 5;
+let chosenCoins = [];
+// The coins of the watchlist, offered under the button, and the stocks and gold of the message in
+// the box. A press adds one while there is room; none is chosen by itself.
+let followedCoins = [];
+let radarOthers = [];
 
 // The coins written as STRK/USDT or STRK-USDT in a text, in upper case, in order, each once. A name
 // is 1 to 12 letters A-Z and digits, and never a piece of a longer word. (No look-behind in the
@@ -3999,25 +2969,26 @@ function coinsFromAddress(search, hash) {
   const named = [String(hash || "").replace(/^#/, ""), search || ""].map((part) =>
     coinsFromNames(new URLSearchParams(part).get("coins")),
   );
-  return (named.find((coins) => coins.length) || []).slice(0, maxBatchCoins);
+  return named.find((coins) => coins.length) || [];
 }
 
 // The coins an address named are brought up once: when the page behind the sign-in is shown.
 let addressCoinsToShow = false;
 
 function showAddressCoins() {
-  if (!addressCoinsToShow || workspace.classList.contains("hidden")) return;
+  if (!addressCoinsToShow || workspace.hidden) return;
   addressCoinsToShow = false;
+  showSlot();
   bringCoinsUp();
 }
 
 function takeCoinsFromAddress(search, hash) {
   const coins = coinsFromAddress(search, hash);
   if (!coins.length) return;
-  setBatchCoins(coins);
+  setChosenCoins(coins, { left: coins.slice(maxCoins) });
   addressCoinsToShow = true;
-  // A second link opened while another tab is shown: the coins are on this one.
-  if (!workspace.classList.contains("hidden") && activeTabName() !== "batch") showPanel("batch");
+  // A second link opened while another part is shown: the coins are on this one.
+  if (!workspace.hidden && shownTab() !== "board") showTab("board");
   showAddressCoins();
 }
 
@@ -4026,95 +2997,86 @@ window.addEventListener("hashchange", () =>
   takeCoinsFromAddress(window.location.search, window.location.hash),
 );
 
-function radarStatusText(text, coins, others = []) {
+function radarStatusText(text, coins, others) {
   if (!String(text ?? "").trim()) return "";
   if (!coins.length) {
     return others.length
-      ? `Tin này không có coin, chỉ có ${others.length} mã cổ phiếu hoặc vàng. ` +
-          "App không tự chọn mã nào."
+      ? "Tin này không có coin, chỉ có cổ phiếu hoặc vàng."
       : "Không thấy coin nào trong tin này. App tìm chữ dạng STRK/USDT.";
   }
-  const found =
-    coins.length > maxBatchCoins
-      ? `Tin có ${coins.length} coin. App chỉ lấy ${maxBatchCoins} coin đầu.`
-      : `App tìm thấy ${coins.length} coin (nhiều nhất ${maxBatchCoins}).`;
-  return others.length
-    ? `${found} Tin còn có ${others.length} mã cổ phiếu hoặc vàng, app chưa chọn.`
-    : found;
+  return coins.length > maxCoins
+    ? `Tin có ${coins.length} coin. App chỉ lấy ${maxCoins} coin đầu.`
+    : `App tìm thấy ${coins.length} coin (nhiều nhất ${maxCoins}).`;
 }
 
-// The stocks and gold of the message in the box, offered under the list and never chosen by
-// themselves: a press adds one while there is room. One that is in the list is not offered.
-let radarOthers = [];
-let radarOthersBlock = null;
-
-function showRadarOthers() {
-  radarOthersBlock?.remove();
-  radarOthersBlock = null;
-  const offered = radarOthers.filter((name) => !batchCoins.includes(name));
-  if (!offered.length) return;
-  const names = document.createElement("div");
-  names.className = "coin-chips";
-  names.append(...offered.map(radarOtherButton));
-  radarOthersBlock = document.createElement("div");
-  radarOthersBlock.append(
-    textBlock("p", "Cổ phiếu và vàng trong tin, chưa chọn:", "muted"),
-    names,
-  );
-  document.querySelector("#coinChips").after(radarOthersBlock);
-}
-
-function radarOtherButton(name, at) {
-  const button = textBlock("button", name, "ghost");
-  button.type = "button";
-  button.disabled = batchCoins.length >= maxBatchCoins;
-  button.setAttribute("data-keep-text", "");
-  button.setAttribute("aria-label", `Thêm ${name}`);
-  button.addEventListener("click", () => {
-    if (batchCoins.length >= maxBatchCoins) return;
-    setBatchCoins([...batchCoins, name]);
-    // The button that was pressed is gone: a keyboard goes on from the next one, or the list.
-    const left = radarOthersBlock?.querySelectorAll("button") ?? [];
-    const next = left[Math.min(at, left.length - 1)];
-    (next && !next.disabled ? next : document.querySelector("#coinChips")).focus();
-  });
-  return button;
-}
-
-function coinChip(coin) {
-  const chip = document.createElement("li");
-  chip.className = "coin-chip";
-  chip.setAttribute("data-keep-text", "");
-  const remove = textBlock("button", "×", "coin-remove");
-  remove.type = "button";
+function chosenCoin(coin, isNew) {
+  const remove = pressable("", "✕", () => removeChosenCoin(coin));
   remove.setAttribute("aria-label", `Bỏ ${coin}`);
-  remove.addEventListener("click", () => removeBatchCoin(coin));
-  chip.append(textBlock("span", coin), remove);
-  return chip;
+  const token = make("li", isNew ? "token" : "token kept", textBlock("span", coin), remove);
+  token.setAttribute("data-keep-text", "");
+  return token;
 }
 
-function setBatchCoins(coins, note = "") {
-  batchCoins = coins.slice(0, maxBatchCoins);
-  const full = batchCoins.length === maxBatchCoins;
-  document.querySelector("#coinChips").replaceChildren(...batchCoins.map(coinChip));
+// Coins that one press adds to the list, in the place they are offered in.
+function offerCoins(block, names) {
+  const list = document.querySelector(`#${block}Tokens`);
+  const offered = names.filter((name) => !chosenCoins.includes(name));
+  document.querySelector(`#${block}`).hidden = !offered.length;
+  list.replaceChildren(
+    ...offered.map((name, at) => {
+      const add = pressable("", `+ ${name}`, () => {
+        if (chosenCoins.length >= maxCoins) return;
+        setChosenCoins([...chosenCoins, name]);
+        // The button that was pressed is gone: a keyboard goes on from the next one, or the list.
+        const left = list.querySelectorAll("button");
+        const next = left[Math.min(at, left.length - 1)];
+        (next && !next.disabled ? next : document.querySelector("#tokens")).focus();
+      });
+      add.disabled = chosenCoins.length >= maxCoins;
+      add.setAttribute("aria-label", `Thêm ${name}`);
+      const token = make("li", "token offer", add);
+      token.setAttribute("data-keep-text", "");
+      return token;
+    }),
+  );
+}
+
+function drawOffers() {
+  offerCoins("usual", followedCoins);
+  offerCoins("others", radarOthers);
+}
+
+// `note` is what the add field has to say; `left` are the names there was no room for (the first
+// ten of them are said: a link can name any number).
+function setChosenCoins(coins, { note = "", left = [] } = {}) {
+  const before = chosenCoins;
+  chosenCoins = coins.slice(0, maxCoins);
+  const full = chosenCoins.length === maxCoins;
+  document
+    .querySelector("#tokens")
+    .replaceChildren(...chosenCoins.map((coin) => chosenCoin(coin, !before.includes(coin))));
+  document.querySelector("#coinCount").textContent = `Đã chọn ${chosenCoins.length}/${maxCoins}`;
   document.querySelector("#coinInput").disabled = full;
   document.querySelector("#coinAddButton").disabled = full;
-  document.querySelector("#coinNote").textContent = full ? `Đã đủ ${maxBatchCoins} coin.` : note;
-  document.querySelector("#batchSymbols").value = batchCoins.join("\n");
-  document.querySelector("#batchSubmit").textContent = batchCoins.length
-    ? `Phân tích ${batchCoins.length} coin`
+  const names = `${left.slice(0, 10).join(", ")}${left.length > 10 ? "…" : "."}`;
+  const without = left.length ? ` Chưa lấy: ${names}` : "";
+  document.querySelector("#coinNote").textContent = full
+    ? `Đã đủ ${maxCoins} coin.${without}`
+    : note;
+  document.querySelector("#start").textContent = chosenCoins.length
+    ? `Phân tích ${chosenCoins.length} coin`
     : "Phân tích";
-  showRadarOthers();
-  updateSubmitButtons();
+  drawOffers();
+  updateStartButtons();
 }
 
-function removeBatchCoin(coin) {
-  const at = batchCoins.indexOf(coin);
-  setBatchCoins(batchCoins.filter((name) => name !== coin));
+function removeChosenCoin(coin) {
+  const at = chosenCoins.indexOf(coin);
+  setChosenCoins(chosenCoins.filter((name) => name !== coin));
   // The button that was pressed is gone: a keyboard goes on from the next one, or from the list.
-  const chips = document.querySelector("#coinChips");
-  const left = chips.querySelectorAll(".coin-remove");
-  (left[Math.min(at, left.length - 1)] || chips).focus();
+  const list = document.querySelector("#tokens");
+  const left = list.querySelectorAll("button");
+  (left[Math.min(at, left.length - 1)] || list).focus();
 }
 
 // A paste, not typing. A phone's keyboard may put its clipboard in as one text of its own
@@ -4124,129 +3086,70 @@ function isPaste(event) {
   return event.inputType === "insertText" && coinsFromRadarText(event.data).length > 0;
 }
 
+// Whether the page is laid out as on a phone, with its parts under the thumb (styles.css).
+function onPhone() {
+  return window.matchMedia?.("(max-width: 899px)")?.matches === true;
+}
+
+function scrollStyle() {
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  return calm ? "auto" : "smooth";
+}
+
 // On a phone the coins found stand below the box, behind the keyboard: it is closed and they are
 // brought up under the header. On a computer they are seen already, and nothing moves.
 function bringCoinsUp() {
-  if (!pageLayout()?.phone) return;
+  if (!onPhone()) return;
   document.activeElement?.blur?.();
-  bringIntoView("#coinChips");
+  document.querySelector("#coinCount").scrollIntoView({ behavior: scrollStyle(), block: "start" });
 }
 
 document.querySelector("#radarText").addEventListener("input", (event) => {
   const text = event.currentTarget.value;
   const { coins, others } = radarNames(text);
   radarOthers = others;
-  document.querySelector("#radarStatus").textContent = radarStatusText(text, coins, others);
+  document.querySelector("#radarSaid").textContent = radarStatusText(text, coins, others);
   if (!coins.length) {
-    showRadarOthers();
+    drawOffers();
     return;
   }
-  setBatchCoins(coins);
+  setChosenCoins(coins);
   if (isPaste(event)) bringCoinsUp();
 });
 
 // The add field is a form of its own, so Enter (a phone's Go key too) adds the coin and can never
-// send the batch.
+// start an analysis.
 document.querySelector("#coinForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const field = document.querySelector("#coinInput");
   if (!field.value.trim()) return;
   const coins = coinsFromNames(field.value);
   if (!coins.length) {
-    setBatchCoins(batchCoins, "Tên coin chỉ gồm chữ không dấu và số, ví dụ STRK.");
+    setChosenCoins(chosenCoins, {
+      note: "Tên coin chỉ gồm chữ không dấu và số, ví dụ STRK.",
+    });
     return;
   }
   field.value = "";
-  setBatchCoins([...new Set([...batchCoins, ...coins])]);
+  const wanted = [...new Set([...chosenCoins, ...coins])];
+  setChosenCoins(wanted, { left: wanted.slice(maxCoins) });
 });
 
-function batchRequestFromForm(form) {
-  const symbols = String(form.get("symbols"))
-    .split(/\s+/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .slice(0, 5);
-  return {
-    symbols,
-    analysisMode: form.get("analysis_mode"),
-    timeframe: form.get("timeframe"),
-  };
+// What the press will do, said under its button before it is pressed.
+function drawStartHint() {
+  const reads = document.querySelector("#news").value === "NEWS_ADDON" ? "có" : "không";
+  document.querySelector("#startHint").textContent =
+    `Bấm nút thì app mới phân tích: mỗi coin cả sáu khung giờ, ${reads} đọc tin tức.`;
 }
 
-// Where the header ends, and whether the page is laid out as on a phone: in one column, with the
-// tab bar at the bottom (on a computer it stands in the header). Null where nothing is laid out.
-function pageLayout() {
-  const topbar = document.querySelector(".topbar");
-  if (typeof topbar.getBoundingClientRect !== "function") return null;
-  const header = topbar.getBoundingClientRect().bottom;
-  return { header, phone: document.querySelector(".tabs").getBoundingClientRect().top >= header };
-}
+document.querySelector("#news").addEventListener("change", drawStartHint);
 
-// On a phone a batch's progress and its answer stand below the paste box, out of sight: what is new
-// is brought up under the header. On a computer, where it stands beside the box, nothing moves as
-// long as it begins in the upper half of the window; begun lower, it would show too little.
-function bringIntoView(selector) {
-  const layout = pageLayout();
-  if (!layout) return;
-  const element = document.querySelector(selector);
-  const { top } = element.getBoundingClientRect();
-  const low = layout.phone ? layout.header + 60 : (layout.header + window.innerHeight) / 2;
-  if (top >= layout.header && top < low) return;
-  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  element.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
-}
+document.querySelector("#start").addEventListener("click", () =>
+  startOverview(chosenCoins, document.querySelector("#news").value),
+);
 
-async function runBatchAnalysis(batchRequest) {
-  hideDetail();
-  const target = document.querySelector("#batchResult");
-  // The cards shown are about to be replaced, by results or by a failure.
-  cancelSaveReceipts(target);
-  if (!Array.isArray(batchRequest?.symbols) || batchRequest.symbols.length === 0) {
-    renderBatchFailure(target, "Enter at least one symbol to run batch analysis.");
-    bringIntoView("#batchResult");
-    return;
-  }
-  setLoading("#batchLoading", true);
-  bringIntoView("#batchLoading");
-  setAnalysisActive(true);
-  try {
-    lastBatchRequest = batchRequest;
-    const requests = batchRequest.symbols.map((symbol) => ({
-      symbol,
-      analysis_mode: batchRequest.analysisMode,
-      timeframe: batchRequest.timeframe,
-    }));
-    const payload = await sessionApi("/v1/analyze_batch", {
-      method: "POST",
-      body: JSON.stringify({ requests }),
-    });
-    renderResults(target, payload.results, payload.errors, payload.items);
-    const comparison = comparisonTable(payload.items, payload.results);
-    if (comparison) target.insertBefore(comparison, target.firstElementChild);
-    if (payload.results.length) tabsToRepeat.add("batch");
-    watchSaveReceipts(target, payload.results);
-    // Each result carries storage's status from when its own analysis began, in the order they
-    // ran. The last one is the latest report, and the badge is storage's status when last asked.
-    const reported = Array.isArray(payload.results) ? payload.results : [];
-    updateStatusFromPayload(reported[reported.length - 1] || {});
-    markRefreshed();
-  } catch (error) {
-    renderBatchFailure(target, batchFailureMessage(error?.status, error?.payload));
-  } finally {
-    setAnalysisActive(false);
-    setLoading("#batchLoading", false);
-    bringIntoView("#batchResult");
-  }
-}
-
-document.querySelector("#batchForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (analysisActive) return;
-  await runBatchAnalysis(batchRequestFromForm(new FormData(event.currentTarget)));
-});
-
-// ---- The overview: up to five coins, each in its six timeframes. Its data only. What draws it is
-// not built yet: nothing on the page starts it, and nothing here writes to the page.
+// ---- The overview: up to five coins, each in its six timeframes. Its data only: the board draws it
+// (startOverview, showOnBoard), and nothing here writes to the page.
 
 // The backend's answers of the last overview, as they came: coin -> timeframe -> payload. A detail
 // can go from one timeframe to another without asking for anything again.
@@ -4289,6 +3192,7 @@ function createOverviewSaves() {
     const of = (state) => mine.filter((save) => save.state === state).length;
     return {
       saved: of("SAVED"),
+      session: of("SESSION"),
       pending: of("PENDING"),
       failed: of("FAILED"),
       unknown: of("UNKNOWN"),
@@ -4312,8 +3216,9 @@ function createOverviewSaves() {
 
   async function ask(save) {
     try {
-      const receipt = await requestSaveReceipt(save);
-      return saveReceiptText(receipt, save.run_id) === null ? "UNKNOWN" : receipt.state;
+      const state = saveReceiptState(await requestSaveReceipt(save), save.run_id);
+      // A served reference is "saved" for as long as the app holds it, and no longer.
+      return state === "SAVED" && save.session ? "SESSION" : (state ?? "UNKNOWN");
     } catch {
       return "UNKNOWN";
     }
@@ -4362,6 +3267,10 @@ function createOverviewSaves() {
 
   return {
     pending,
+    // The state of one analysis's save, or null for one this walk does not know.
+    stateOf(runId) {
+      return saves.find((save) => save.run_id === runId)?.state ?? null;
+    },
     // A run and how it is told; what an earlier one has settled is forgotten.
     open(tell) {
       saves = saves.filter(isOpen);
@@ -4375,7 +3284,8 @@ function createOverviewSaves() {
       analysing -= 1;
       if (payload) {
         const state = payload.run_id ? "PENDING" : "UNKNOWN";
-        const save = { run, coin, run_id: payload.run_id, state, limited: false };
+        const session = referenceHistoryLine(payload) !== null;
+        const save = { run, coin, run_id: payload.run_id, session, state, limited: false };
         saves.push(save);
         tellCounts([save]);
         void startWalk();
@@ -4452,12 +3362,15 @@ function clearOverview() {
 
 // Analyses coin after coin, in the order given, the six timeframes of a coin at once. What it
 // tells, as it comes:
-// - onTile(coin, timeframe, { tile }), or { failed: { message, code } };
+// - onTile(coin, timeframe, { tile }), or { failed: { message, code, missing } };
 // - onTile(coin, null, { refused }): no exchange knows the coin, which is one state of the coin;
-// - onTile(coin, null, { saves }): how many of the coin's analyses are saved, pending, failed,
-//   unknown, not_retained, whenever that changes (after the run has ended, too);
+// - onTile(coin, null, { saves }): how many of the coin's analyses are saved, held for this session
+//   of the app only (`session`), pending, failed, unknown, not_retained, whenever that changes
+//   (after the run has ended, too);
 // - onTile(null, null, { waiting }): it has not started yet, because so many saves of the overview
-//   before are not done. Thirty more would not fit beside them in the backend's queue.
+//   before are not done. Thirty more would not fit beside them in the backend's queue;
+// - onTile(null, null, { started: true }): it starts now, and the answers of the overview before
+//   are gone.
 // The overview before is left when this one starts, not when it is pressed.
 // Resolves to DONE, to LEFT (also when the wait was given up), or at once to BUSY: another analysis
 // is running, or another press waits.
@@ -4489,8 +3402,9 @@ async function runOverview(coins, analysisMode, onTile) {
   const run = saves.open(tell);
   const overview = { analysisMode, saves, run, tell, left };
   overviewLast = overview;
+  tell(null, null, { started: true });
   try {
-    for (const coin of [...new Set(coins)].slice(0, maxBatchCoins)) {
+    for (const coin of [...new Set(coins)].slice(0, maxCoins)) {
       await analyseOverviewCoin(coin, overview);
       if (left()) return "LEFT";
     }
@@ -4523,7 +3437,8 @@ async function analyseOverviewCoin(coin, overview) {
 }
 
 // One analysis of an overview. Its answer is kept and told, and its save joins the walk. Returns
-// null, or why there is none: { message, code }.
+// null, or why there is none: { message, code, missing }. `missing` is true when every exchange the
+// backend asked has too few candles in this timeframe (a coin listed not long ago).
 async function analyseOverviewTile(coin, timeframe, { analysisMode, saves, run, tell, left }) {
   let payload = null;
   let error = null;
@@ -4535,8 +3450,11 @@ async function analyseOverviewTile(coin, timeframe, { analysisMode, saves, run, 
   }
   if (!payload || typeof payload !== "object") {
     saves.answered(run, coin, null);
-    const code = error?.payload?.detail?.error?.code ?? null;
-    return { message: error?.message || "Analysis failed.", code };
+    const { code = null, provider_state_snapshot: snapshot } = error?.payload?.detail?.error ?? {};
+    const reasons = Object.values(snapshot?.data_quality?.provider_failures ?? {});
+    const missing =
+      reasons.length > 0 && reasons.every((why) => String(why).startsWith("INSUFFICIENT_DATA"));
+    return { message: error?.message || "Analysis failed.", code, missing };
   }
   if (!left()) overviewPayloads.get(coin)?.set(timeframe, payload);
   tell(coin, timeframe, { tile: tileOf(payload) });
@@ -4629,11 +3547,30 @@ function tileOf(payload) {
     no_trade: backendText(trade?.headline) ? trade.headline : null,
     reference_close_utc: view?.time?.reference_close_utc ?? null,
     risk_line: tileRiskLine(sent.risk_line),
+    blocks: boardDisplayOf(sent).blocks,
     lamps: Object.fromEntries(
       Object.entries(TILE_LAMPS).map(([name, source]) => [name, lamp(source)]),
     ),
     skill_not_demonstrated: (blocks ?? []).some((one) => one.block === "SKILL_NOT_DEMONSTRATED"),
     system,
+  };
+}
+
+// What the backend says for the board alone (board_display.py), read here and nowhere else: how
+// many red blocks a cell gets (0 to 5), the sentence about the worst falls they were counted from,
+// and the example in money. `blocks` is null where an answer came without them, as every stored run
+// does.
+function boardDisplayOf(payload) {
+  const sent = payload?.board_display;
+  if (sent?.schema !== "board-display.v1") {
+    return { blocks: null, fallsLine: null, exampleLine: null };
+  }
+  const { falls, example } = sent;
+  const count = falls?.blocks;
+  return {
+    blocks: Number.isInteger(count) && count >= 0 && count <= 5 ? count : null,
+    fallsLine: backendText(falls?.line),
+    exampleLine: backendText(example?.line),
   };
 }
 
@@ -4646,8 +3583,1153 @@ function tileRiskLine(risk) {
       ? { figure: display.figure, validation_line: display.validation_line }
       : null;
   }
-  return backendText(display?.line) ? { line: display.line } : null;
+  return risk?.status === "UNAVAILABLE" && backendText(display?.line)
+    ? { line: display.line }
+    : null;
 }
+
+// ---- The page's own words on the board and in an open detail, together. The drawing's were
+// approved by the owner on 2026-12-29 (points 1, 4 and 6 of that ruling). A sentence of the backend
+// is never one of these, and never replaced by one.
+const BOARD_WORDS = {
+  // The part that stays in sight: NO_TRADE stands there, once, and in every detail.
+  verdict: "Chỉ đo rủi ro",
+  reason: "app không báo mua hay bán, vì chưa có bằng chứng app đoán đúng hướng giá.",
+  // Beside a coin: the backend's loss figure in one sentence, how often such a day comes, and the
+  // label the figure never stands without; or that there is no figure.
+  loss: ["24 giờ tới có thể mất ", "hơn "],
+  lossOften: "Khoảng 20 ngày có 1 ngày như vậy.",
+  lossTag: "App chưa kiểm chứng.",
+  noLoss: "24 giờ tới",
+  past: "Cú giảm quá mạnh trước đây, chỉ trong:",
+  noWarning: "chưa\nthấy",
+  unmeasured: "chưa\nđo được",
+  tap: "Bấm khung giờ để xem kỹ",
+  // What a cell says without a NO_TRADE: in the cell, on two lines; in the coin's own line; after a
+  // number.
+  EPISTEMIC_VOID: ["thiếu\ndữ liệu", "Thiếu dữ liệu", "thiếu dữ liệu"],
+  PROVIDER_DEGRADED: ["sàn\ntrục trặc", "Sàn trục trặc", "có sàn trục trặc"],
+  KILL_SWITCH: ["dừng\nkhẩn cấp", "Dừng khẩn cấp", "đang dừng khẩn cấp"],
+  SHELTER_MODE_BLOCK: ["chế độ\nbảo vệ", "Chế độ bảo vệ", "ở chế độ bảo vệ"],
+  // `failing` stands in the cell while a run goes on: it cannot be asked for again yet. In the
+  // coin's own part a failure has its reason, and no words of the page.
+  failing: "lỗi",
+  failed: ["lỗi,\nthử lại", null, "chưa phân tích được"],
+  other: ["xem\nchi tiết", "Xem chi tiết", "cần xem chi tiết"],
+  running: ["…", "Đang phân tích", "đang phân tích"],
+  thin: "Thanh khoản không đạt",
+  thinUnknown: "Chưa đo được thanh khoản",
+  // How to read the red of the cells, over them and under the board.
+  intro:
+    "Nhiều vạch đỏ là vượt ngưỡng xa hơn, không phải nhiều lần hơn. Số nhỏ, ít vạch vẫn chưa " +
+    "chắc an toàn.",
+  legendBlocks:
+    "Vạch đỏ chỉ hiện khi mức giảm đo được vượt ngưỡng của app, tối đa 5 vạch. Mỗi khung giờ có " +
+    "ngưỡng riêng: 3 vạch ở 1 giờ có thể là cú giảm nhỏ hơn 1 vạch ở 1 ngày. Đây là chuyện đã " +
+    "xảy ra, không phải dự báo.",
+  // Only while a bolt is on the board: the gate warned, and the backend sent no number of blocks.
+  // That happens when it could not build its board display for that analysis, or with demo prices.
+  legendBolt: "Tia chớp đỏ cũng là vượt ngưỡng, nhưng lần này không có số vạch.",
+  legendLoss:
+    "Số % là ước tính ở khung 4 giờ cho 24 giờ, tính từ lúc cây nến 4 giờ gần nhất đóng. Đây " +
+    "không phải mức lỗ tối đa. Not validated by UCPE (UCPE chưa kiểm chứng).",
+  legendOrder:
+    "Xếp theo thứ tự bạn nhập, không phải xếp hạng. Bảng này không nói nên mua coin nào. Mọi giờ " +
+    "là giờ Việt Nam.",
+  // In a detail; the second line in the five timeframes that have no loss figure of their own.
+  lossElsewhere: ["24 giờ tới", "Số % ở hàng trên được tính ở khung 4 giờ.", "Xem khung 4 giờ"],
+  data: "Thanh khoản, chi phí, dữ liệu",
+  spread: "Chênh giá mua/bán",
+  depth: "Tiền chờ ở 5 mức giá tốt nhất, bên ít hơn",
+  cost: "Tổng chi phí mua rồi bán",
+  horizon: "Kết quả này tính tới",
+  // In the list, where the whole sentence of the save stands under it.
+  saveSession: "Chỉ giữ tạm",
+  saveUnsure: "Chưa xác nhận",
+  quality: "Dữ liệu khung này:",
+  oldChances: "Con số lên/xuống cũ: không tốt hơn tung đồng xu",
+  // The sheet behind "Vì sao?".
+  whyTitle: "Vì sao coin nào cũng NO_TRADE?",
+  whyReason:
+    "Trên dữ liệu 2021–2024, chưa có bằng chứng app đoán hướng giá tốt hơn tung đồng xu. Vì vậy, " +
+    "app không báo mua hay bán. Cần thêm dữ liệu để kiểm tra lại. Chưa có ngày hẹn.",
+  whyUseTitle: "Vậy bảng này để làm gì?",
+  whyUse:
+    "Để biết mỗi coin có thể làm bạn mất bao nhiêu trong một ngày giảm mạnh, và nó đã từng giảm " +
+    "quá mạnh chưa.",
+};
+
+// ---- The board: one band for each coin, in the order the coins were entered, six cells in a band.
+// It shows what the overview's data tells it and counts what it shows. It works nothing else out,
+// and no colour, size or place tells one coin from another.
+const FRAME_NAMES = {
+  "15m": "15 phút",
+  "1H": "1 giờ",
+  "4H": "4 giờ",
+  "1D": "1 ngày",
+  "1W": "1 tuần",
+  "1M": "1 tháng",
+};
+// The system blocks with short words of their own (BOARD_WORDS).
+const SYSTEM_STATES = ["EPISTEMIC_VOID", "PROVIDER_DEGRADED", "KILL_SWITCH", "SHELTER_MODE_BLOCK"];
+
+// The board on the page, or null: how it reads the news, when it was done (null while it runs), and
+// for each coin its answers (`cells`: timeframe -> { tile } or { failed }; one that is missing is
+// still being analysed), how many of its analyses are saved, and the elements that show it.
+let board = null;
+// The cell whose detail is open, or null: its coin, its timeframe, its payload and the detail.
+let openCell = null;
+// Whether the slot was hidden when a press began to wait; null while no press waits.
+let slotBeforeWait = null;
+
+// "ở khung 1 giờ, 4 giờ", or "ở cả 6 khung giờ".
+function namesOf(timeframes) {
+  if (timeframes.length === singleTimeframes.length) return "cả 6 khung giờ";
+  return `khung ${timeframes.map((timeframe) => FRAME_NAMES[timeframe]).join(", ")}`;
+}
+
+// 09:06 ngày 29/12, in Vietnam; with the year where it is not this one. Null for no instant.
+function vietnamMoment(value) {
+  const parts = vietnamTimeParts(value);
+  if (!parts) return null;
+  const year = parts.year === vietnamTimeParts(new Date()).year ? "" : `/${parts.year}`;
+  return `${parts.hour}:${parts.minute} ngày ${Number(parts.day)}/${Number(parts.month)}${year}`;
+}
+
+// ---- A press: the wait for room, the start, and what comes
+
+async function startOverview(coins, analysisMode) {
+  if (analysisActive || !coins.length) return;
+  const next = {
+    analysisMode,
+    ended: null,
+    bands: new Map(
+      [...new Set(coins)]
+        .slice(0, maxCoins)
+        .map((coin) => [coin, { cells: new Map(), refused: null, saves: null, nodes: null }]),
+    ),
+  };
+  const result = await runOverview(coins, analysisMode, (coin, timeframe, told) =>
+    showOnBoard(next, coin, timeframe, told),
+  );
+  if (result !== "DONE" || board !== next) return;
+  next.ended = new Date();
+  startCooldown();
+  drawBoard();
+}
+
+function showOnBoard(next, coin, timeframe, told) {
+  if (told.waiting) {
+    showWaiting(told.waiting);
+    return;
+  }
+  if (told.started) {
+    showNewBoard(next);
+    return;
+  }
+  const band = next.bands.get(coin);
+  if (board !== next || !band) return;
+  if (told.saves) {
+    band.saves = told.saves;
+    drawState();
+    drawSaveState();
+    return;
+  }
+  if (told.refused) {
+    band.refused = told.refused;
+    drawRefusedBand(coin);
+  } else {
+    band.cells.set(timeframe, told);
+    drawBand(coin);
+    if (timeframe === "4H") drawLossPart(coin);
+  }
+  drawCounts();
+}
+
+// The backend is still saving the overview before. Its board stays as it is, whole, until this one
+// starts; "Bỏ" takes the press back, and the slot is then as it was.
+function showWaiting(count) {
+  if (slotBeforeWait === null) {
+    slotBeforeWait = slot.hidden;
+    slot.hidden = true;
+    window.scrollTo({ top: 0, behavior: scrollStyle() });
+  }
+  document.querySelector("#waiting").hidden = false;
+  document.querySelector("#waitingSaid").textContent =
+    `Đang chờ lưu xong lần phân tích trước, còn ${count} khung giờ. Xong thì app phân tích.`;
+}
+
+function hideWaiting() {
+  document.querySelector("#waiting").hidden = true;
+  document.querySelector("#waitingSaid").textContent = "";
+  slotBeforeWait = null;
+}
+
+document.querySelector("#cancelWait").addEventListener("click", () => {
+  const before = slotBeforeWait;
+  cancelOverviewWait();
+  hideWaiting();
+  if (before !== null) slot.hidden = before;
+  drawSlotButton();
+  document.querySelector(slot.hidden ? "#change" : "#start").focus();
+});
+
+function showNewBoard(next) {
+  hideWaiting();
+  closeDetail();
+  slot.hidden = true;
+  drawSlotButton();
+  board = next;
+  document.querySelector("#board").hidden = false;
+  document
+    .querySelector("#bands")
+    .replaceChildren(...[...board.bands.keys()].map((coin) => newBand(coin)));
+  drawBoard();
+  window.scrollTo({ top: 0, behavior: scrollStyle() });
+}
+
+// The session has ended, or the last coin was taken away: the page is as it was before a press.
+function clearBoard() {
+  hideWaiting();
+  closeDetail();
+  board = null;
+  document.querySelector("#board").hidden = true;
+  document.querySelector("#bands").replaceChildren();
+  showSlot();
+  updateAgainButton();
+}
+
+function showSlot() {
+  if (slotBeforeWait !== null) return;
+  slot.hidden = false;
+  drawSlotButton();
+}
+
+function drawSlotButton() {
+  document.querySelector("#change").setAttribute("aria-expanded", String(!slot.hidden));
+}
+
+document.querySelector("#change").addEventListener("click", () => {
+  if (slotBeforeWait !== null) return;
+  slot.hidden = !slot.hidden;
+  drawSlotButton();
+  if (!slot.hidden) window.scrollTo({ top: 0, behavior: scrollStyle() });
+});
+
+document.querySelector("#again").addEventListener("click", () => {
+  if (board && Date.now() >= refreshReadyAt) {
+    void startOverview([...board.bands.keys()], board.analysisMode);
+  }
+});
+
+// ---- The elements of a band
+
+function newBand(coin) {
+  const cells = new Map(singleTimeframes.map((timeframe) => [timeframe, newCell(coin, timeframe)]));
+  const row = make("div", "cells", ...cells.values());
+  row.setAttribute("role", "tablist");
+  row.setAttribute("aria-label", `${coin}: chọn khung giờ`);
+  row.addEventListener("keydown", (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const all = [...cells.values()];
+    const at = all.indexOf(document.activeElement);
+    if (!step || at < 0) return;
+    event.preventDefault();
+    all[(at + step + all.length) % all.length].focus();
+  });
+  const loss = make("p", "loss");
+  const note = make("p", "note");
+  const line = make("p", "odd");
+  const fails = make("div", "fails");
+  const past = textBlock("p", BOARD_WORDS.past, "past");
+  const band = make("article", "band", coinName(coin), loss, note, past, row, line, fails);
+  board.bands.get(coin).nodes = { band, loss, note, cells, row, line, fails };
+  return band;
+}
+
+// A name is never translated: a coin can be called BLOCK or DATA.
+function coinName(text) {
+  const name = textBlock("h3", text, "name");
+  name.setAttribute("data-keep-text", "");
+  return name;
+}
+
+function newCell(coin, timeframe) {
+  const cell = pressable("cell", "", () => pressCell(coin, timeframe));
+  cell.id = `cell-${coin}-${timeframe}`;
+  cell.setAttribute("role", "tab");
+  cell.setAttribute("aria-selected", "false");
+  return cell;
+}
+
+// ---- What the backend said, drawn
+
+function drawBoard() {
+  for (const [coin, band] of board.bands) if (!band.refused) drawBand(coin);
+  drawCounts();
+}
+
+function drawBand(coin) {
+  for (const timeframe of singleTimeframes) drawCell(coin, timeframe);
+  drawLoss(coin);
+  drawLine(coin);
+}
+
+// What depends on all the cells together.
+function drawCounts() {
+  drawState();
+  drawVerdict();
+  drawFrameButtons();
+  drawLegend();
+  updateAgainButton();
+}
+
+// The one state a cell is in: running, failed, NO_TRADE (only when the backend sent one), the first
+// of its system blocks where that has words of its own, or `other`, which leads to the detail. An
+// analysis that was not made because the exchange has too few candles lacks data, like one whose
+// inputs were not enough: asking for it again changes nothing.
+function cellState(answer) {
+  if (!answer) return "running";
+  if (answer.failed) return answer.failed.missing ? "EPISTEMIC_VOID" : "failed";
+  if (answer.tile.no_trade) return "NO_TRADE";
+  const [first] = answer.tile.system;
+  return SYSTEM_STATES.includes(first) ? first : "other";
+}
+
+// A failed analysis can be asked for again once the run is over and nothing else runs.
+function canAskAgain() {
+  return Boolean(board?.ended) && !analysisActive;
+}
+
+function drawCell(coin, timeframe) {
+  const { cells, nodes } = board.bands.get(coin);
+  const cell = nodes.cells.get(timeframe);
+  const answer = cells.get(timeframe);
+  const state = cellState(answer);
+  const waits = state === "running" || (state === "failed" && !canAskAgain());
+  cell.classList.toggle("busy", state === "running");
+  cell.classList.toggle("thin", answer?.tile?.lamps.liquidity === "warning");
+  if (waits) cell.setAttribute("aria-disabled", "true");
+  else cell.removeAttribute("aria-disabled");
+  cell.setAttribute("aria-label", cellLabel(coin, timeframe, answer, state));
+  cell.replaceChildren(FRAME_NAMES[timeframe], ...cellInside(state, answer?.tile));
+}
+
+// What stands in a cell under its timeframe, always a sign or a word and never nothing: the red
+// blocks of the backend where it warns of an extreme fall, "chưa thấy" where it does not, words for
+// what is missing.
+function cellInside(state, tile) {
+  const words = BOARD_WORDS[state]?.[0];
+  if (state === "running") return [textBlock("span", words, "none")];
+  if (state === "failed") {
+    return [textBlock("span", canAskAgain() ? words : BOARD_WORDS.failing, "lack")];
+  }
+  const tail = tile?.lamps.tail;
+  const inside = tail === "warning" ? [tile.blocks ? redBlocks(tile.blocks) : bolt()] : [];
+  if (state !== "NO_TRADE") {
+    return [...inside, textBlock("span", words, state === "other" ? "lack plain" : "lack")];
+  }
+  if (tail === "unmeasured") inside.push(textBlock("span", BOARD_WORDS.unmeasured, "lack"));
+  if (tail === "none") {
+    // Without the backend's word on the falls nothing is said of them here: the detail has it all.
+    const told = tile.blocks !== null;
+    inside.push(
+      told
+        ? textBlock("span", BOARD_WORDS.noWarning, "none")
+        : textBlock("span", BOARD_WORDS.other[0], "lack plain"),
+    );
+  }
+  return inside;
+}
+
+// How many blocks is the backend's word; whether there is one at all is its gate's.
+function redBlocks(count) {
+  const blocks = make("span", "blocks", ...Array.from({ length: count }, () => make("i")));
+  blocks.setAttribute("aria-hidden", "true");
+  return blocks;
+}
+
+// In the blocks' place where an analysis came without their number.
+function bolt() {
+  const sign = textBlock("b", "\uE002", "bolt");
+  sign.setAttribute("aria-hidden", "true");
+  return sign;
+}
+
+const LAMP_WORDS = {
+  tail: {
+    warning: "có cảnh báo biến động cực mạnh",
+    unmeasured: "chưa đo được biến động",
+    none: "không có cảnh báo biến động cực mạnh, nhưng không có nghĩa là an toàn",
+  },
+  liquidity: {
+    warning: "có cảnh báo thanh khoản",
+    unmeasured: "chưa đo được thanh khoản",
+    none: "không có cảnh báo thanh khoản",
+  },
+  cost: {
+    warning: "có cảnh báo chi phí mua bán",
+    unmeasured: "chưa tính được chi phí mua bán",
+    none: "không có cảnh báo chi phí mua bán",
+  },
+};
+
+function inOneLine(words) {
+  return words.replaceAll("\n", " ");
+}
+
+// What a screen reader says of a cell: the coin, the timeframe, the result in the backend's words,
+// and the state of every lamp.
+function cellLabel(coin, timeframe, answer, state) {
+  const which = `${coin}, ${FRAME_NAMES[timeframe]}`;
+  if (state === "running") return `${which}: đang phân tích`;
+  if (state === "failed") {
+    return `${which}: chưa phân tích được${canAskAgain() ? ", chạm để thử lại" : ""}`;
+  }
+  if (answer.failed) return `${which}: ${inOneLine(BOARD_WORDS[state][0])}`;
+  const { tile } = answer;
+  const headline = tile.headline && (vietnameseText(tile.headline) ?? tile.headline);
+  const system = tile.system
+    .filter((name) => SYSTEM_STATES.includes(name))
+    .map((name) => inOneLine(BOARD_WORDS[name][0]));
+  const lamps = Object.entries(LAMP_WORDS).map(([lamp, words]) => words[tile.lamps[lamp]]);
+  if (tile.lamps.tail === "warning" && tile.blocks) {
+    lamps[0] += `, ${tile.blocks} vạch, nhiều nhất là 5`;
+  }
+  const result = tile.no_trade ?? headline ?? inOneLine(BOARD_WORDS.other[0]);
+  return `${which}: ${[result, ...system, ...lamps].join("; ")}`;
+}
+
+// The backend's loss figure in one sentence beside the coin; under it how often such a day comes,
+// and the label the figure never stands without. Where the backend has no figure, its own sentence,
+// and no label. It comes with the 4-hour analysis.
+function drawLoss(coin) {
+  const { cells, nodes } = board.bands.get(coin);
+  const answer = cells.get("4H");
+  const risk = answer?.tile?.risk_line;
+  const figure = answer ? risk?.figure : "…";
+  nodes.band.classList.toggle("bare", !figure);
+  if (figure) {
+    const [lead, more] = BOARD_WORDS.loss;
+    nodes.loss.replaceChildren(lead, make("span", "", more, textBlock("b", figure)));
+    nodes.note.replaceChildren(
+      textBlock("span", BOARD_WORDS.lossOften),
+      " ",
+      textBlock("span", BOARD_WORDS.lossTag),
+    );
+    return;
+  }
+  nodes.loss.textContent = BOARD_WORDS.noLoss;
+  nodes.note.textContent = risk?.line ?? noLossWords(answer);
+}
+
+// Why there is no figure where the backend sent no sentence about it.
+function noLossWords(answer) {
+  return answer?.tile
+    ? "Lần phân tích này không có con số đó."
+    : `Chưa có số: khung 4 giờ ${BOARD_WORDS[cellState(answer)][2]}.`;
+}
+
+// The coin's own line, only for what is unusual and not said by the cells: liquidity, a system
+// block. Under it, why an analysis failed, in the backend's words.
+function drawLine(coin) {
+  const { cells, nodes } = board.bands.get(coin);
+  const answers = singleTimeframes.map((timeframe) => [timeframe, cells.get(timeframe)]);
+  const said = [];
+  const complete = board.ended || answers.every(([, answer]) => answer);
+  if (complete) {
+    const system = (answer) => answer?.tile?.system ?? [];
+    const add = (test, words, className = "") => {
+      const names = answers.filter(([, answer]) => test(answer)).map(([name]) => name);
+      if (!names.length) return;
+      said.push(textBlock("span", `${words} ở ${namesOf(names)}`, className));
+    };
+    add((answer) => answer?.tile?.lamps.liquidity === "warning", BOARD_WORDS.thin, "alarm");
+    // Not where the data are missing altogether: that is said, and more than this.
+    add(
+      (answer) =>
+        answer?.tile?.state &&
+        answer.tile.lamps.liquidity === "unmeasured" &&
+        !system(answer).some((name) => TILE_INPUT_BLOCKS.includes(name)),
+      BOARD_WORDS.thinUnknown,
+    );
+    for (const state of SYSTEM_STATES) {
+      // A cell of missing data says so itself; one with a NO_TRADE beside it does not.
+      const inCell = state === "EPISTEMIC_VOID";
+      add(
+        (answer) => (cellState(answer) === state ? !inCell : system(answer).includes(state)),
+        BOARD_WORDS[state][1],
+      );
+    }
+    // A block that has no words here: the detail has the backend's own.
+    const unknown = (answer) => system(answer).some((name) => !SYSTEM_STATES.includes(name));
+    add(unknown, BOARD_WORDS.other[1], "plain");
+  }
+  nodes.line.replaceChildren(...said.flatMap((part, at) => (at ? [" · ", part] : [part])));
+  nodes.fails.replaceChildren(...(complete ? failureLines(coin) : []));
+}
+
+// The backend knows no such coin: one sentence in the place of six cells.
+function drawRefusedBand(coin) {
+  const { nodes, refused } = board.bands.get(coin);
+  const drop = pressable("quiet drop", "Bỏ coin này", () => dropRefusedCoin(coin));
+  nodes.band.classList.add("lost");
+  nodes.band.replaceChildren(coinName(coin), drop, textBlock("p", refused.message, "odd"));
+}
+
+function dropRefusedCoin(coin) {
+  if (chosenCoins.includes(coin)) setChosenCoins(chosenCoins.filter((name) => name !== coin));
+  board.bands.get(coin).nodes.band.remove();
+  board.bands.delete(coin);
+  if (board.bands.size || analysisActive) {
+    drawCounts();
+    document.querySelector("#change").focus();
+  } else {
+    clearBoard();
+    document.querySelector("#radarText").focus();
+  }
+}
+
+// ---- What holds for the whole board
+
+// Every cell of the coins the backend knows, whatever came for it.
+function boardAnswers() {
+  return [...board.bands.values()]
+    .filter((band) => !band.refused)
+    .flatMap((band) => singleTimeframes.map((timeframe) => band.cells.get(timeframe)));
+}
+
+function drawState() {
+  const news = board.analysisMode === "NEWS_ADDON" ? "có đọc tin tức" : null;
+  const bar = document.querySelector("#bar");
+  const tap = document.querySelector("#tapSaid");
+  const saves = document.querySelector("#savesSaid");
+  bar.hidden = Boolean(board.ended);
+  tap.hidden = !board.ended;
+  if (!board.ended) {
+    const answers = boardAnswers();
+    const done = answers.filter(Boolean).length;
+    bar.replaceChildren(...answers.map((_, at) => make("b", at < done ? "full" : "")));
+    const running = `Đang phân tích ${board.bands.size} coin, mỗi coin sáu khung giờ`;
+    sayState([running, news].filter(Boolean).join(", "));
+    saves.textContent = "";
+    return;
+  }
+  const at = vietnamTimeParts(board.ended);
+  const when = `Kết quả lúc ${at.hour}:${at.minute}, ${Number(at.day)}/${Number(at.month)}`;
+  sayState([when, news].filter(Boolean).join(", "));
+  saves.replaceChildren(...saveWords().flatMap((part) => [" · ", part]));
+  tap.textContent = BOARD_WORDS.tap;
+}
+
+// This line is read out when it is written: it is written only when it says something else.
+function sayState(text) {
+  const line = document.querySelector("#boardSaid");
+  if (line.textContent !== text) line.textContent = text;
+}
+
+// What is not saved, in words for every mix, or nothing: a cell without an analysis has nothing to
+// save, and says so itself. A served reference is held for this session of the app by design: that
+// is said with its coin and is no alarm. Amber is what should have been saved and was not.
+function saveWords() {
+  const total = boardAnswers().filter((answer) => answer?.tile).length;
+  const sum = { saved: 0, session: 0, pending: 0, failed: 0, unknown: 0, not_retained: 0 };
+  const held = [];
+  for (const [coin, { saves }] of board.bands) {
+    for (const [state, count] of Object.entries(saves ?? {})) sum[state] += count;
+    if (saves?.session) held.push(`${saves.session} khung giờ của ${coin}`);
+  }
+  const wanted = total - sum.session;
+  const unsure = sum.failed + sum.unknown;
+  const lost = unsure + sum.not_retained > 0 ? "poor" : "";
+  const said = [
+    [sum.saved && sum.saved < wanted && `đã lưu ${sum.saved}/${wanted}`, lost],
+    [sum.pending && `đang lưu ${sum.pending} khung giờ`, ""],
+    [unsure && `${unsure} khung giờ chưa xác nhận lưu xong, có thể mất khỏi Lịch sử`, lost],
+    [
+      sum.not_retained && `${sum.not_retained} khung giờ không lưu, vì chưa cài nơi lưu trữ`,
+      lost,
+    ],
+    [held.length && `${held.join(", ")} chỉ giữ tạm`, ""],
+  ];
+  return said.filter(([text]) => text).map(([text, look]) => textBlock("span", text, look));
+}
+
+// The verdict, counted from the answers and never before the run is over. The common sentence
+// stands alone only while every analysis that could be judged is a NO_TRADE for that one reason;
+// what failed is added in words. As soon as one is something else, each state is counted in its own
+// words.
+function drawVerdict() {
+  const answers = boardAnswers();
+  const total = answers.length;
+  const head = document.querySelector("#strip");
+  const said = document.querySelector("#stripSaid");
+  const why = document.querySelector("#why");
+  why.hidden = true;
+  if (!board.ended) {
+    head.textContent = BOARD_WORDS.running[1];
+    said.textContent = `${answers.filter(Boolean).length} trong ${total} khung giờ đã xong.`;
+    return;
+  }
+  const states = answers.map(cellState);
+  const count = (state) => states.filter((one) => one === state).length;
+  const traded = count("NO_TRADE");
+  const unproven = answers.filter(
+    (answer) => answer?.tile?.no_trade && answer.tile.skill_not_demonstrated,
+  ).length;
+  const notJudged = count("EPISTEMIC_VOID") + count("failed") + count("running");
+  const alone = traded > 0 && unproven === traded && traded + notJudged === total;
+  const nothing = count("other") ? "Kết quả chung" : "Không có kết quả nào";
+  head.textContent = traded ? BOARD_WORDS.verdict : nothing;
+  why.hidden = !unproven;
+  const parts = [];
+  if (traded) parts.push(textBlock("b", "NO_TRADE"));
+  if (alone) parts.push(`: ${BOARD_WORDS.reason}`);
+  else if (traded) {
+    const which = ` ở ${traded === total ? `cả ${total}` : `${traded} trong ${total}`} khung giờ`;
+    const some = `${unproven} khung giờ trong đó: ${BOARD_WORDS.reason}`;
+    if (unproven === traded) parts.push(`${which}: ${BOARD_WORDS.reason}`);
+    else parts.push(unproven ? `${which}; ${some}` : `${which}.`);
+  }
+  for (const state of [...SYSTEM_STATES, "other", "failed", "running"]) {
+    const some = count(state);
+    // Beside the common sentence the cells of missing data speak for themselves.
+    if (!some || (alone && state === "EPISTEMIC_VOID")) continue;
+    const which = some === total ? `Cả ${total} khung giờ` : `${some} khung giờ`;
+    parts.push(`${parts.length ? " " : ""}${which} ${BOARD_WORDS[state][2]}.`);
+  }
+  said.replaceChildren(...parts);
+}
+
+// Why analyses of a coin failed: each reason once, with the timeframes it holds for.
+function failureLines(coin) {
+  const { cells } = board.bands.get(coin);
+  const reasons = new Map();
+  for (const timeframe of singleTimeframes) {
+    const answer = cells.get(timeframe);
+    if (cellState(answer) !== "failed") continue;
+    const { message, code } = answer.failed;
+    const key = JSON.stringify([message, code]);
+    if (!reasons.has(key)) reasons.set(key, { message, code, timeframes: [] });
+    reasons.get(key).timeframes.push(timeframe);
+  }
+  return [...reasons.values()].map(({ message, code, timeframes }) => {
+    const names = namesOf(timeframes);
+    return make(
+      "p",
+      "",
+      textBlock("b", `${names[0].toUpperCase()}${names.slice(1)}:`),
+      " ",
+      textBlock("span", message),
+      code ? ` (Mã lỗi: ${code})` : "",
+    );
+  });
+}
+
+// Six buttons for the timeframes of the coin whose detail is open. They hang under the part that
+// stays in sight only while that coin's own cells have gone behind it: twice the same six is one
+// too many. They lie over the page, so nothing moves when they come and go.
+let cellsWatch = null;
+
+function watchCells() {
+  const cols = document.querySelector("#cols");
+  cellsWatch?.disconnect();
+  cellsWatch = null;
+  if (!openCell || typeof IntersectionObserver !== "function") {
+    cols.hidden = true;
+    return;
+  }
+  // They stay as they are until the browser has looked: a button that is pressed keeps the focus.
+  const pin = document.querySelector("#pin");
+  const under = Math.round(parseFloat(getComputedStyle(pin).top) + pin.offsetHeight);
+  cellsWatch = new IntersectionObserver(
+    (seen) => {
+      const { isIntersecting, boundingClientRect } = seen[seen.length - 1];
+      cols.hidden = isIntersecting || boundingClientRect.top > under;
+    },
+    { rootMargin: `-${under}px 0px 0px` },
+  );
+  cellsWatch.observe(board.bands.get(openCell.coin).nodes.row);
+}
+
+function drawFrameButtons() {
+  const six = document.querySelector("#six");
+  if (!openCell) {
+    six.replaceChildren();
+    return;
+  }
+  const { coin, timeframe: shown } = openCell;
+  document.querySelector("#colsSaid").textContent = `${coin}: xem khung giờ khác`;
+  if (six.children.length && six.dataset.shown === `${coin} ${shown}`) {
+    // The same six: a keyboard that stands on one of them stays there.
+    [...six.children].forEach((step, at) => {
+      step.disabled = !hasDetail(coin, singleTimeframes[at]);
+    });
+    return;
+  }
+  six.dataset.shown = `${coin} ${shown}`;
+  six.replaceChildren(
+    ...singleTimeframes.map((timeframe) => {
+      const [number, unit] = FRAME_NAMES[timeframe].split(" ");
+      const step = pressable("", number, () => {
+        if (timeframe === shown) return;
+        openDetail(coin, timeframe, true);
+        document.querySelector("#six [aria-current]")?.focus({ preventScroll: true });
+      });
+      step.append(" ", textBlock("small", unit));
+      step.disabled = !hasDetail(coin, timeframe);
+      if (timeframe === shown) step.setAttribute("aria-current", "true");
+      return step;
+    }),
+  );
+}
+
+// ---- A press on a cell
+
+function hasDetail(coin, timeframe) {
+  const answer = board.bands.get(coin).cells.get(timeframe);
+  return Boolean(answer?.tile || answer?.failed?.missing);
+}
+
+function pressCell(coin, timeframe) {
+  if (!hasDetail(coin, timeframe)) {
+    void askCellAgain(coin, timeframe);
+    return;
+  }
+  if (openCell?.coin === coin && openCell.timeframe === timeframe) closeDetail();
+  else openDetail(coin, timeframe);
+}
+
+// The one analysis that failed, once more. What comes of it is told as in the run (showOnBoard).
+async function askCellAgain(coin, timeframe) {
+  const mine = board;
+  const { cells } = mine.bands.get(coin);
+  const failed = cells.get(timeframe);
+  if (!failed || !canAskAgain()) return;
+  const asking = askOverviewAgain(coin, timeframe);
+  cells.delete(timeframe);
+  drawBoard();
+  await asking;
+  if (board !== mine) return;
+  // Nothing was told: the cell is as it was.
+  if (!cells.has(timeframe)) cells.set(timeframe, failed);
+  drawBoard();
+}
+
+// ---- The sheet behind "Vì sao?"
+
+function openWhy() {
+  const box = document.querySelector("#whyBox");
+  if (typeof box.showModal === "function") {
+    box.showModal();
+    return;
+  }
+  // A browser without <dialog>: the same sheet, laid over the page by its class.
+  box.setAttribute("open", "");
+  box.classList.add("laid");
+  box.querySelector("button").focus();
+}
+
+function closeWhy() {
+  const box = document.querySelector("#whyBox");
+  if (typeof box.close === "function") {
+    box.close();
+    return;
+  }
+  box.removeAttribute("open");
+  box.classList.remove("laid");
+  document.querySelector("#why").focus();
+}
+
+document.querySelector("#why").addEventListener("click", openWhy);
+document.querySelector("#whyForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  closeWhy();
+});
+document.querySelector("#whyBox").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) closeWhy();
+});
+
+function showBoardWords() {
+  for (const name of ["intro", "whyTitle", "whyReason", "whyUseTitle", "whyUse"]) {
+    document.querySelector(`#${name}`).textContent = BOARD_WORDS[name];
+  }
+  drawLegend();
+}
+
+// Under the board: how to read the red blocks, and the bolt while there is one.
+function drawLegend() {
+  const tiles = (board ? boardAnswers() : []).map((answer) => answer?.tile).filter(Boolean);
+  const bolts = tiles.some((tile) => tile.lamps.tail === "warning" && !tile.blocks);
+  const key = make("b", "key", make("i"), make("i"));
+  key.setAttribute("aria-hidden", "true");
+  document.querySelector("#legend").replaceChildren(
+    make("p", "", key, BOARD_WORDS.legendBlocks),
+    ...(bolts ? [make("p", "", bolt(), BOARD_WORDS.legendBolt)] : []),
+    textBlock("p", BOARD_WORDS.legendLoss),
+    textBlock("p", BOARD_WORDS.legendOrder),
+  );
+}
+
+// ---- One analysis, opened in its place: under its coin on the board, or under its row in Lịch sử
+
+function openDetail(coin, timeframe, stay = false) {
+  if (!hasDetail(coin, timeframe)) return;
+  const payload = overviewPayload(coin, timeframe);
+  takeDetailAway();
+  const { nodes } = board.bands.get(coin);
+  const cell = nodes.cells.get(timeframe);
+  const detail = payload
+    ? liveDetail(coin, timeframe, payload)
+    : missingDetail(coin, timeframe);
+  detail.classList.add(`at${singleTimeframes.indexOf(timeframe)}`);
+  detail.setAttribute("role", "tabpanel");
+  detail.setAttribute("aria-labelledby", cell.id);
+  cell.setAttribute("aria-selected", "true");
+  nodes.band.append(detail);
+  openCell = { coin, timeframe, payload, detail };
+  drawSaveState();
+  drawFrameButtons();
+  watchCells();
+  if (!stay) bringBandUp(nodes.band, detail);
+}
+
+function closeDetail() {
+  if (!openCell) return;
+  takeDetailAway();
+  drawFrameButtons();
+  watchCells();
+}
+
+function takeDetailAway() {
+  if (!openCell) return;
+  const { coin, timeframe, detail } = openCell;
+  board?.bands.get(coin)?.nodes.cells.get(timeframe).setAttribute("aria-selected", "false");
+  detail.remove();
+  openCell = null;
+}
+
+// The band comes up under the part that stays in sight, so that its cells and the detail are seen
+// together. On a computer nothing moves while the detail is seen whole.
+function bringBandUp(band, detail) {
+  if (typeof band.getBoundingClientRect !== "function") return;
+  const header = document.querySelector(".marquee").getBoundingClientRect().bottom;
+  const under = header + document.querySelector("#pin").getBoundingClientRect().height;
+  const whole = detail.getBoundingClientRect().bottom <= window.innerHeight;
+  if (whole && !onPhone()) return;
+  window.scrollBy({ top: band.getBoundingClientRect().top - under, behavior: scrollStyle() });
+}
+
+function detailFrame(title, line, close, parts, folds) {
+  const heading = textBlock("h3", title);
+  heading.setAttribute("data-keep-text", "");
+  const head = make("div", "", heading, line ? textBlock("p", line) : null);
+  return make(
+    "section",
+    "detail",
+    make("header", "", head, pressable("quiet", "Đóng", close)),
+    make("div", "parts", ...parts),
+    ...folds,
+  );
+}
+
+function candleLine(timeframe, close) {
+  const when = vietnamMoment(close);
+  return `Khung ${timeframe}${when ? `, nến đóng lúc ${when} (giờ Việt Nam)` : ""}`;
+}
+
+function detailPart(title, ...content) {
+  return make("section", "", textBlock("h4", title), ...content);
+}
+
+function pairList(rows) {
+  return make(
+    "dl",
+    "pairs",
+    ...rows.flatMap(([label, value]) => [
+      textBlock("dt", label),
+      value instanceof Object ? value : textBlock("dd", value),
+    ]),
+  );
+}
+
+// A closed part of a detail. What is in it is built when it is first opened: opening a detail asks
+// the backend for nothing, and the technical part (its live calibration figures) does.
+function detailFold(title, build) {
+  const fold = make("details", "", textBlock("summary", title));
+  let built = false;
+  fold.addEventListener("toggle", () => {
+    if (built || !fold.open) return;
+    built = true;
+    fold.append(make("div", "fold", ...build()));
+  });
+  return fold;
+}
+
+function closeDetailOf(coin, timeframe) {
+  const cell = board.bands.get(coin).nodes.cells.get(timeframe);
+  closeDetail();
+  cell.focus();
+}
+
+// The exchange has too few candles in this timeframe: there is no analysis, and why is said.
+function missingDetail(coin, timeframe) {
+  const why = reasonItem("Sàn chưa có đủ nến ở khung giờ này để phân tích.", {
+    block: "EPISTEMIC_VOID",
+  });
+  return detailFrame(
+    `${coin} · ${FRAME_NAMES[timeframe]}`,
+    candleLine(timeframe, null),
+    () => closeDetailOf(coin, timeframe),
+    [
+      detailPart(
+        "Kết quả kiểm tra",
+        textBlock("strong", "Data cannot support an assessment", "stamp"),
+        make("ul", "why-list", why),
+        textBlock("p", "Đây là thiếu dữ liệu, không phải nhận định về thị trường.", "aside"),
+      ),
+      lossPart(coin, timeframe, null),
+    ],
+    [],
+  );
+}
+
+// An analysis of the board, from the payload the page already holds.
+function liveDetail(coin, timeframe, payload) {
+  const screen = payload.first_screen ? firstScreenOf(payload) : null;
+  const view = decisionViewOf(payload);
+  const reference =
+    payload.reference_state?.status === "SERVED" ? referencePart(payload, view) : null;
+  const said = { result: !screen?.no_trade, reference: Boolean(reference), save: true };
+  return detailFrame(
+    `${coin} · ${FRAME_NAMES[timeframe]}`,
+    candleLine(timeframe, view?.time?.reference_close_utc),
+    () => closeDetailOf(coin, timeframe),
+    [
+      resultPart(payload, view, screen?.no_trade),
+      lossPart(coin, timeframe, payload),
+      dataPart(payload, view, screen?.data),
+      ...(reference ? [reference] : []),
+    ],
+    [
+      ...(screen?.old_chances ? [oldChancesFold(screen.old_chances)] : []),
+      detailFold("Thông tin khác (kỹ thuật)", () =>
+        technicalSections(payload, payload.detail_view, said),
+      ),
+    ],
+  );
+}
+
+// A reason's sign: its lamp where it is a measured finding, the eye for the missing evidence, "?"
+// for data that are missing, "!" for a system block. The sentence beside it says it in words.
+const REASON_SIGNS = {
+  LIQUIDITY_NOT_VIABLE: "\uE001",
+  TAIL_RISK_BREACH: "\uE002",
+  EXECUTION_COST_TOO_HIGH: "\uE003",
+};
+
+function reasonItem(text, block) {
+  const missing = ["EPISTEMIC_VOID", "LIQUIDITY_NOT_VIABLE"].includes(block?.block);
+  const [sign, className] =
+    block?.kind === "RISK"
+      ? [REASON_SIGNS[block.block] ?? "!", "mark on"]
+      : block?.kind === "EVIDENCE"
+        ? ["\uE004", "mark"]
+        : [missing ? "?" : "!", "mark miss"];
+  const mark = textBlock("b", block ? sign : "·", block ? className : "mark");
+  mark.setAttribute("aria-hidden", "true");
+  return make("li", "", mark, textBlock("span", text));
+}
+
+// The backend lists the reasons of a NO_TRADE by kind, the risk reasons last (first_screen.py).
+const REASON_KINDS = ["SYSTEM_OR_DATA", "EVIDENCE", "RISK"];
+
+// The result with every reason, in the backend's words and order. Without a NO_TRADE it is the
+// view's own headline and sentence, and each gate that is active. The backend's sentence about the
+// worst falls stands right under the reasons: it is what a red cell is pressed for.
+function resultPart(payload, view, trade) {
+  const gates = gateViewOf(payload);
+  const blocks = Array.isArray(gates?.blocks) ? gates.blocks : [];
+  const { fallsLine } = boardDisplayOf(payload);
+  const falls = fallsLine ? textBlock("p", fallsLine) : null;
+  if (trade) {
+    const kinds = [...blocks].sort(
+      (one, other) => REASON_KINDS.indexOf(one.kind) - REASON_KINDS.indexOf(other.kind),
+    );
+    const known = kinds.length === trade.reason_lines.length;
+    return detailPart(
+      "Kết quả kiểm tra",
+      textBlock("strong", trade.headline, "stamp"),
+      make(
+        "ul",
+        "why-list",
+        ...trade.reason_lines.map((line, at) => reasonItem(line, known ? kinds[at] : null)),
+      ),
+      falls,
+      textBlock("p", trade.framing, "aside"),
+    );
+  }
+  if (!view) {
+    return detailPart(
+      "Kết quả kiểm tra",
+      textBlock("p", "Detail Analysis is unavailable for this result."),
+    );
+  }
+  // A NO_TRADE whose reasons cannot be read is said all the same.
+  const headline = backendText(payload.first_screen?.no_trade?.headline);
+  const reasons = blocks
+    .filter((block) => backendText(block?.headline) && backendText(block?.detail))
+    .map((block) => reasonItem(`${block.headline}: ${block.detail}`, block));
+  return detailPart(
+    "Kết quả kiểm tra",
+    ...(headline ? [textBlock("strong", headline, "stamp")] : []),
+    textBlock("strong", view.headline, "stamp"),
+    textBlock("p", view.detail),
+    ...(reasons.length ? [make("ul", "why-list", ...reasons)] : []),
+    falls,
+    ...gateFramingBlocks(gates),
+  );
+}
+
+// The 24-hour loss line, whole and under its own title, as the backend sends it. It belongs to the
+// 4-hour analysis: the others lead there, and do not repeat the figure.
+function lossPart(coin, timeframe, payload) {
+  const own = timeframe === "4H" ? payload : overviewPayload(coin, "4H");
+  const risk = own?.risk_line;
+  const display = risk?.display;
+  const [elsewhere, where, go] = BOARD_WORDS.lossElsewhere;
+  const part = (...content) => {
+    const section = detailPart(...content);
+    section.classList.add("loss-part");
+    return section;
+  };
+  const known = tileRiskLine(risk);
+  if (!known) {
+    const answer = board?.bands.get(coin)?.cells.get("4H");
+    return part(elsewhere, textBlock("p", noLossWords(answer)));
+  }
+  if (timeframe !== "4H" && known.figure) {
+    const there = pressable("quiet", go, () => {
+      openDetail(coin, "4H", true);
+      board.bands.get(coin).nodes.cells.get("4H").focus();
+    });
+    return part(elsewhere, textBlock("p", where), there);
+  }
+  const quiet = [display.caveat_line, display.honesty_line].filter((line) => backendText(line));
+  const { exampleLine } = known.figure ? boardDisplayOf(own) : {};
+  return part(
+    backendText(display.title) ?? elsewhere,
+    ...(known.figure ? [textBlock("b", `Hơn ${known.figure}`, "figure")] : []),
+    textBlock("p", display.line),
+    exampleLine ? textBlock("p", exampleLine, "example") : null,
+    ...quiet.map((line) => textBlock("p", line, "aside")),
+    ...(known.validation_line ? [textBlock("p", known.validation_line, "seal")] : []),
+  );
+}
+
+// The 4-hour answer came while another timeframe of the same coin was open.
+function drawLossPart(coin) {
+  if (openCell?.coin !== coin) return;
+  const { timeframe, payload, detail } = openCell;
+  detail.querySelector(".loss-part").replaceWith(lossPart(coin, timeframe, payload));
+}
+
+function percentOf(value) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? `${(value * 100).toFixed(2).replace(".", ",")}%`
+    : "chưa đo được";
+}
+
+function moneyOf(value) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? `${String(Math.round(value)).replace(/\B(?=(\d{3})+$)/g, ".")} USDT`
+    : "chưa đo được";
+}
+
+// What was measured, and what was not. No word here is green: "TỐT" speaks of the data of this
+// timeframe, and was read as if it spoke of the coin.
+function dataPart(payload, view, data) {
+  const book = payload.liquidity_state?.status === "OK" ? payload.liquidity_state : {};
+  const save = make("dd");
+  save.setAttribute("data-save-receipt", "");
+  const saveNote = make("p", "aside");
+  saveNote.setAttribute("data-save-note", "");
+  const rows = [
+    [BOARD_WORDS.spread, percentOf(book.spread_frac)],
+    [BOARD_WORDS.depth, moneyOf(book.top_depth_quote)],
+    [BOARD_WORDS.cost, percentOf(view?.cost?.round_trip_cost_frac)],
+    [BOARD_WORDS.horizon, vietnamMoment(view?.time?.horizon_end_utc) ?? "không có"],
+    ["Lưu kết quả", save],
+  ];
+  const caveat = backendText(view?.cost?.caveat);
+  const quality = data
+    ? make(
+        "p",
+        "",
+        textBlock("b", `${BOARD_WORDS.quality} ${data.word}`, data.tone === "ok" ? "" : "poor"),
+        ` ${data.text}`,
+      )
+    : backendText(view?.data?.summary)
+      ? textBlock("p", view.data.summary)
+      : null;
+  return detailPart(
+    BOARD_WORDS.data,
+    pairList(rows),
+    saveNote,
+    caveat ? textBlock("p", caveat, "aside") : null,
+    quality,
+  );
+}
+
+// A served reference (BTC, ETH and others on 15m, 1H and 4H) says itself what its percentages are.
+function referencePart(payload, view) {
+  const display = renderReferenceDisplay(payload.reference_state.display);
+  if (!display) return null;
+  const label = backendText(payload.decision_brief?.uncalibrated_banner);
+  return make(
+    "section",
+    "reference",
+    display,
+    ...(view ? [keyValueTable(decisionViewRows(payload, view, "reference"))] : []),
+    label ? textBlock("p", label, "aside") : null,
+  );
+}
+
+function oldChancesFold(old) {
+  const fold = make("details", "old-chances", textBlock("summary", BOARD_WORDS.oldChances));
+  fold.append(
+    make(
+      "div",
+      "fold",
+      textBlock("b", old.headline),
+      pairList(old.rows),
+      ...old.lines.map((line) => textBlock("p", line)),
+      textBlock("p", old.source_line, "aside"),
+      textBlock("p", old.disclaimer, "aside"),
+    ),
+  );
+  return fold;
+}
+
+// The save state of the analysis that is open, as the one walk over the saves knows it now.
+function drawSaveState() {
+  if (!openCell?.payload) return;
+  const { payload, detail } = openCell;
+  const state = overviewSaves.stateOf(payload.run_id);
+  const text = saveStateText(state, payload);
+  const held = ["SAVED", "SESSION"].includes(state) && referenceHistoryLine(payload) !== null;
+  const short = held
+    ? BOARD_WORDS.saveSession
+    : text === SAVE_RECEIPT_TEXT.FAILED
+      ? BOARD_WORDS.saveUnsure
+      : null;
+  detail.querySelector("[data-save-receipt]").textContent = short ?? text;
+  const note = detail.querySelector("[data-save-note]");
+  note.textContent = short ? text : "";
+  note.hidden = !short;
+}
+
+// ---- The followed coins
 
 function readLocalWatchlist() {
   try {
@@ -4724,81 +4806,64 @@ function latestRunsByNormalizedSymbol(runs) {
   return latestBySymbol;
 }
 
-function appendWatchlistAnalysis(row, run) {
-  const context = document.createElement("div");
-  context.className = "watchlist-analysis-context";
-  if (!run) {
-    context.textContent = "No recent analysis found.";
-    row.append(context);
-    return;
+function watchRow(symbol, latest, known) {
+  const coin = coinOf(symbol);
+  const analyse = pressable("quiet", "Phân tích 6 khung", () => {
+    if (analysisActive) return;
+    showTab("board");
+    void startOverview([coin], document.querySelector("#news").value);
+  });
+  analyse.setAttribute("aria-label", `Phân tích ${coin}, cả 6 khung giờ`);
+  analyse.setAttribute("data-analyses", "");
+  analyse.disabled = analysisActive;
+  const remove = pressable("quiet", "Remove", () => removeWatchlistSymbol(symbol));
+  remove.setAttribute("aria-label", `Bỏ ${coin} khỏi danh sách`);
+  const row = make("li", "", coinName(coin), make("div", "acts", analyse, remove));
+  if (!known) return row;
+  if (!latest) {
+    row.append(textBlock("p", "No recent analysis found.", "when"));
+    return row;
   }
+  const timeframe = FRAME_NAMES[latest.primary_timeframe] ?? latest.primary_timeframe;
+  const when = [
+    `Phân tích gần nhất: ${vietnamMoment(latest.as_of_utc) ?? "không rõ giờ"}`,
+    timeframe && `khung ${timeframe}`,
+  ];
+  row.append(textBlock("p", when.filter(Boolean).join(" · "), "when"));
+  return row;
+}
 
-  const lastAnalyzed = document.createElement("time");
-  lastAnalyzed.dateTime = run.as_of_utc || "";
-  lastAnalyzed.textContent = `Last analyzed: ${formatRecentTime(run.as_of_utc)}`;
-  context.append(lastAnalyzed);
-
-  const timeframe = String(run.primary_timeframe || "").trim();
-  if (timeframe) {
-    const timeframeLabel = document.createElement("span");
-    timeframeLabel.textContent = `Primary timeframe: ${timeframe}`;
-    context.append(timeframeLabel);
-  }
-
-  const source = recentSourceLabel(run);
-  if (source) {
-    const sourceIndicator = document.createElement("span");
-    sourceIndicator.textContent = source;
-    context.append(sourceIndicator);
-  }
-
-  if (run.detail_available === true) {
-    const openLatest = document.createElement("button");
-    openLatest.type = "button";
-    openLatest.className = "watchlist-open-latest ghost";
-    openLatest.textContent = "Open latest analysis";
-    openLatest.addEventListener("click", () => openDetail(run));
-    context.append(openLatest);
-  } else {
-    const note = document.createElement("small");
-    note.textContent = "Full breakdown not available after restart.";
-    context.append(note);
-  }
-  row.append(context);
+function setFollowedCoins(symbols) {
+  followedCoins = [...new Set(symbols.map(coinOf))];
+  drawOffers();
 }
 
 function renderWatchlist(symbols, status, runs = null) {
   const target = document.querySelector("#watchlistList");
   setWatchlistStatus(status);
-  target.replaceChildren();
+  setFollowedCoins(symbols);
   if (!symbols.length) {
-    const empty = document.createElement("p");
-    empty.className = "muted";
-    empty.textContent = "No symbols yet.";
-    target.append(empty);
+    target.replaceChildren(make("li", "", textBlock("p", "No symbols yet.", "when")));
     return;
   }
-  const latestBySymbol = Array.isArray(runs) ? latestRunsByNormalizedSymbol(runs) : null;
-  for (const symbol of symbols) {
-    const row = document.createElement("article");
-    row.className = "watchlist-row";
-    const symbolButton = document.createElement("button");
-    symbolButton.type = "button";
-    symbolButton.className = "watchlist-symbol";
-    symbolButton.textContent = symbol;
-    symbolButton.setAttribute("data-keep-text", "");
-    symbolButton.addEventListener("click", () => openWatchlistSymbol(symbol));
-    const removeButton = document.createElement("button");
-    removeButton.type = "button";
-    removeButton.className = "watchlist-remove ghost";
-    removeButton.textContent = "Remove";
-    removeButton.addEventListener("click", () => removeWatchlistSymbol(symbol));
-    row.append(symbolButton, removeButton);
-    if (latestBySymbol) {
-      appendWatchlistAnalysis(row, latestBySymbol.get(symbol));
-    }
-    target.append(row);
+  const latest = Array.isArray(runs) ? latestRunsByNormalizedSymbol(runs) : null;
+  target.replaceChildren(
+    ...symbols.map((symbol) => watchRow(symbol, latest?.get(symbol), Boolean(latest))),
+  );
+}
+
+// The followed coins, for the chips under the button: the list alone, once a session begins.
+async function loadFollowedCoins() {
+  const generation = sessionGeneration;
+  let symbols = [];
+  try {
+    const payload = await sessionApi("/v1/watchlist");
+    const local = payload.persistence_status === "OK" ? [] : readLocalWatchlist();
+    symbols = local.length ? local : payload.symbols || [];
+  } catch {
+    symbols = readLocalWatchlist();
   }
+  if (generation === sessionGeneration) setFollowedCoins(symbols);
 }
 
 async function loadWatchlist() {
@@ -4874,22 +4939,6 @@ async function removeWatchlistSymbol(symbol) {
   }
 }
 
-async function openWatchlistSymbol(symbol) {
-  if (analysisActive) return;
-  currentWatchlistSymbol = symbol;
-  hideDetail();
-  document.querySelector("#watchlistList").classList.add("hidden");
-  document.querySelector("#watchlistView").classList.remove("hidden");
-  document.querySelector("#watchlistSymbolTitle").textContent = `${symbol} Watchlist Symbol View`;
-  await runTimeframeSet({
-    symbol,
-    analysisMode: document.querySelector("#watchlistMode").value,
-    target: document.querySelector("#watchlistResult"),
-    loadingSelector: "#watchlistLoading",
-    payloadStore: watchlistPayloads,
-  });
-}
-
 document.querySelector("#watchlistForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const symbol = String(new FormData(event.currentTarget).get("symbol") || "").trim();
@@ -4897,70 +4946,6 @@ document.querySelector("#watchlistForm").addEventListener("submit", async (event
     return;
   }
   await addWatchlistSymbol(symbol);
-});
-
-document.querySelector("#backToWatchlist").addEventListener("click", () => {
-  hideDetail();
-  document.querySelector("#watchlistView").classList.add("hidden");
-  document.querySelector("#watchlistList").classList.remove("hidden");
-});
-
-async function refreshCurrentView() {
-  if (analysisActive || Date.now() < refreshReadyAt) {
-    updateRefreshButton();
-    return;
-  }
-  const tab = activeTabName();
-  if (tab === "single") {
-    await runSingleAnalysis(new FormData(document.querySelector("#singleForm")));
-    return;
-  }
-  if (tab === "watchlist") {
-    if (!document.querySelector("#watchlistView").classList.contains("hidden") && currentWatchlistSymbol) {
-      await openWatchlistSymbol(currentWatchlistSymbol);
-    } else {
-      await loadWatchlist();
-      markRefreshed();
-    }
-    return;
-  }
-  if (tab === "batch") {
-    const request = lastBatchRequest || batchRequestFromForm(new FormData(document.querySelector("#batchForm")));
-    await runBatchAnalysis(request);
-    return;
-  }
-  if (tab === "recent") {
-    const reloaded = await loadRecentRuns();
-    if (reloaded) {
-      markRefreshed("history reloaded");
-    } else {
-      startRefreshCooldown();
-    }
-    return;
-  }
-  if (tab === "dev") {
-    const refreshed = await loadSystemStatus();
-    if (refreshed) {
-      markRefreshed("status refreshed");
-    } else {
-      startRefreshCooldown();
-    }
-    return;
-  }
-  const refreshed = await loadSystemStatus();
-  if (refreshed) {
-    markRefreshed();
-  } else {
-    startRefreshCooldown();
-  }
-}
-
-refreshButton.addEventListener("click", async () => {
-  try {
-    await refreshCurrentView();
-  } catch (error) {
-    sessionStatus.textContent = error.message || "Refresh failed";
-  }
 });
 
 async function handleDevFormSubmit(event) {
@@ -5010,7 +4995,7 @@ async function loadDebugRuns() {
     for (const run of runs.runs) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "ghost";
+      button.className = "quiet";
       button.textContent = `Export ${run.run_id}`;
       button.addEventListener("click", async () => {
         await exportDebugRun(run, target);
@@ -5030,364 +5015,541 @@ document.querySelector("#devForm").addEventListener("submit", handleDevFormSubmi
 document.querySelector("#loadRuns").addEventListener("click", loadDebugRuns);
 
 // DECOR-BEGIN
-// Trang trí: mưa mã, mưa tiền, thành phố đêm sáng đèn, núi vàng ở màn hình đăng nhập.
-// Không đọc dữ liệu của app và không bao giờ phản ứng với kết quả của coin nào.
-function createDecor(canvas) {
-  const ctx = canvas && canvas.getContext ? canvas.getContext("2d") : null;
-  const idle = { setMode() {}, setOn() {}, burst() {} };
-  if (!ctx) return idle;
+// Trang trí: đêm giao thừa ở một thành phố neon, vẽ bằng điểm ảnh to như máy game. Mặt trời là đồng xu
+// lỗ vuông mọc sau mái nhà; hai bên là câu đối neon, trên mái có hoa mai. Xu và bao lì xì chỉ rơi ở màn
+// hình vào app; khi đang xem kết quả thì khung cảnh đứng yên. Không đọc dữ liệu của app và không bao giờ
+// phản ứng với kết quả của coin nào.
+// `place.sign`, `place.door`: hai khối ở màn hình vào app, để đồng xu không nằm dưới chữ.
+// `place.glass`: một canvas trong thanh trên cùng, vẽ một dải thành phố đứng yên.
+function createDecor(canvas, place = {}) {
+  const ctx = canvas && canvas.getContext ? canvas.getContext("2d", { alpha: false }) : null;
+  if (!ctx) return { setMode() {}, setOn() {}, burst() {} };
 
-  const TAU = Math.PI * 2;
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  let W = 0, H = 0, D = 1, mode = "login", on = true, raf = 0, last = 0;
-  let front = null, items = [], sparks = [], code = null, codeCols = [], codeClock = 0, skyline = null, hoard = null;
+  const between = (a, b) => a + Math.random() * (b - a);
+  let S = 3, W = 1, H = 1, ground = 1; // one drawn pixel in CSS pixels; the scene in drawn pixels
+  let sun = { x: 0, y: 0, R: 1, half: 1 }, kept = []; // the great coin; places that nothing may fall into
+  let mode = "login", on = true, raf = 0, last = 0, clock = 0;
+  let base = null, windows = [], masts = [], signs = [], cat = null, train = null, cars = [];
+  let falling = [], front = null, thrown = [];
+
+  // The same city on every visit: a small generator of its own, never the app's.
+  let seed = 1;
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pick = (list) => list[Math.floor(next() * list.length)];
 
   function sheet(w, h, draw) {
-    const c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round(w));
-    c.height = Math.max(1, Math.round(h));
-    draw(c.getContext("2d"), c.width, c.height);
-    return c;
+    const made = document.createElement("canvas");
+    made.width = Math.max(1, Math.round(w));
+    made.height = Math.max(1, Math.round(h));
+    const g = made.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    draw(g, made.width, made.height);
+    return made;
   }
 
-  function coinFace(marks) {
-    return sheet(256, 256, (g) => {
-      g.translate(128, 128);
-      const face = g.createRadialGradient(-46, -54, 8, 0, 0, 126);
-      face.addColorStop(0, "#fffbe6");
-      face.addColorStop(0.32, "#fbdc83");
-      face.addColorStop(0.72, "#dca437");
-      face.addColorStop(1, "#8e5f12");
-      g.fillStyle = "#65430a";
-      g.beginPath(); g.arc(0, 0, 126, 0, TAU); g.fill();
-      g.fillStyle = face;
-      g.beginPath(); g.arc(0, 0, 121, 0, TAU); g.fill();
-      g.fillStyle = "rgba(101,67,10,.55)";
-      for (let i = 0; i < 52; i += 1) {
-        g.beginPath();
-        g.arc(Math.cos((i / 52) * TAU) * 110, Math.sin((i / 52) * TAU) * 110, 3.1, 0, TAU);
-        g.fill();
-      }
-      g.lineWidth = 5; g.strokeStyle = "rgba(101,67,10,.85)";
-      g.beginPath(); g.arc(0, 0, 99, 0, TAU); g.stroke();
-      g.lineWidth = 2; g.strokeStyle = "rgba(255,251,230,.85)";
-      g.beginPath(); g.arc(-1.5, -1.5, 96, 0, TAU); g.stroke();
-      g.globalCompositeOperation = "destination-out";
-      g.fillRect(-27, -27, 54, 54);
-      g.globalCompositeOperation = "source-over";
-      g.lineWidth = 8; g.strokeStyle = "#8a5c12"; g.strokeRect(-30, -30, 60, 60);
-      g.lineWidth = 2; g.strokeStyle = "rgba(255,251,230,.9)"; g.strokeRect(-35, -35, 70, 70);
-      if (marks) {
-        g.textAlign = "center"; g.textBaseline = "middle";
-        g.font = "700 46px ui-serif, Georgia, 'Times New Roman', serif";
-        [["₿", 0, -65], ["Ξ", 66, 1], ["₮", 0, 68], ["₫", -66, 1]].forEach(([s, x, y]) => {
-          g.fillStyle = "rgba(255,251,230,.8)"; g.fillText(s, x - 1.5, y - 1.5);
-          g.fillStyle = "#5c3c08"; g.fillText(s, x, y);
-        });
-      } else {
-        [[-64, -14, 34], [64, -26, 40]].forEach(([x, y, h]) => {
-          g.strokeStyle = "#5c3c08"; g.lineWidth = 4;
-          g.beginPath(); g.moveTo(x, y - 12); g.lineTo(x, y + h + 12); g.stroke();
-          g.fillStyle = "#5c3c08"; g.fillRect(x - 9, y, 18, h);
-        });
-      }
+  // Pictures as rows of letters, one letter for one colour.
+  function sprite(rows, colours) {
+    return sheet(rows[0].length, rows.length, (g) => {
+      rows.forEach((row, y) => [...row].forEach((name, x) => {
+        if (!colours[name]) return;
+        g.fillStyle = colours[name];
+        g.fillRect(x, y, 1, 1);
+      }));
     });
   }
 
-  const coinA = coinFace(true);
-  const coinB = coinFace(false);
+  const COIN = sprite([
+    "....oooo....", "..oohhhhoo..", ".ohhyyyyydo.", ".ohyyyyyydo.", "ohyyooooyydo", "ohyyo..oyydo",
+    "ohyyo..oyydo", "ohyyooooyydo", ".ohyyyyyydo.", ".odyyyyyddo.", "..ooddddoo..", "....oooo....",
+  ], { o: "#7a2b00", h: "#fff6b0", y: "#ffd21a", d: "#e98a00" });
+  const COIN_EDGE = sprite([
+    ".oo.", "ohdo", "ohdo", "ohdo", "ohdo", "ohdo", "ohdo", "ohdo", "ohdo", "ohdo", "ohdo", ".oo.",
+  ], { o: "#7a2b00", h: "#fff6b0", d: "#e98a00" });
+  const LIXI = sprite([
+    "ddddddddd", "drrrrrrrd", "drrrrrrrd", "ddrrrrrdd", "drdrrrdrd", "drrdydrrd", "drryyyrrd",
+    "drrryrrrd", "drrrrrrrd", "drrrrrrrd", "drrrrrrrd", "ddddddddd",
+  ], { d: "#8e0a26", r: "#ff2f4f", y: "#ffe11a" });
+  const LIXI_TURNED = sprite([
+    "ddddd", "drrrd", "drrrd", "drrrd", "dryrd", "dryrd", "drrrd", "drrrd", "drrrd", "ddddd",
+  ], { d: "#8e0a26", r: "#d81f3f", y: "#ffe11a" });
+  const MAI = sprite([".yy..", "yyyyy", "yyryy", ".yyyy", ".y.y."], { y: "#ffd21a", r: "#ff2f4f" });
+  const BUD = sprite([".y.", "yry", ".y."], { y: "#ffe96a", r: "#ff9a2a" });
+  // The lucky cat as a neon sign: one tube, two positions of its paw.
+  const CAT = [
+    "....y..........y........", "...yyy........yyy.......", "...y.yy......yy.y.......",
+    "...y..yyyyyyyy..y.......", "..y..............y......", "..y..............y......",
+    ".y....y......y....y.....", ".y...y.y....y.y...y.....", ".y................y.....",
+    ".y.......rr.......y.....", ".y....y..yy..y....y.....", "..y....yy..yy....y......",
+    "...y............y.......", "...rrrrrrrrrrrrrr.......", "..y......cc......y......",
+    "..y.....c..c.....y......", ".y......c..c......y.....", ".y.......cc.......y.....",
+    ".y................y.....", ".y...y........y...y.....", ".y...y........y...y.....",
+    "..yyyyyyyyyyyyyyyy......",
+  ];
+  const PAW_UP = [
+    "....................yy..", "...................y..y.", "...................y..y.",
+    "...................y..y.", "...................y..y.", "...................y..y.",
+    "...................y..y.", "...................y..y.", "...................y..y.",
+    "...................y..y.", "...................y..y.", "..................y...y.",
+    "..................y..y..", ".................y...y..", "..................y.y...",
+    "...................y....",
+  ];
+  const PAW_DOWN = [
+    "........................", "........................", "........................",
+    "........................", "........................", "....................yy..",
+    "...................y..y.", "...................y..y.", "...................y..y.",
+    "...................y..y.", "...................y..y.", "..................y...y.",
+    "..................y..y..", ".................y...y..", "..................y.y...",
+    "...................y....",
+  ];
 
-  const note = sheet(300, 136, (g, w, h) => {
-    const p = g.createLinearGradient(0, 0, w, h);
-    p.addColorStop(0, "#f0f8e4"); p.addColorStop(0.5, "#c0e2bd"); p.addColorStop(1, "#8cc19e");
-    g.fillStyle = p; g.fillRect(0, 0, w, h);
-    g.save(); g.translate(w / 2, h / 2);
-    g.strokeStyle = "rgba(20,84,62,.34)"; g.lineWidth = 1;
-    for (let i = 0; i < 26; i += 1) {
-      g.beginPath(); g.ellipse(0, 0, 92, 30, (i / 26) * Math.PI, 0, TAU); g.stroke();
+  // Ordered dithering, four by four: how old machines made many colours out of few.
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  function dithered(stops, t, x, y) {
+    let at = 0;
+    while (at < stops.length - 2 && t > stops[at + 1][0]) at += 1;
+    const [from, low] = stops[at], [to, high] = stops[at + 1];
+    const part = Math.min(1, Math.max(0, (t - from) / (to - from)));
+    return part * 16 > BAYER[(y & 3) * 4 + (x & 3)] + 0.5 ? high : low;
+  }
+  const SKY = [
+    [0, [9, 4, 14]], [0.3, [17, 7, 25]], [0.5, [38, 10, 36]], [0.66, [78, 13, 44]],
+    [0.8, [142, 21, 50]], [0.91, [220, 44, 56]], [1, [255, 112, 48]],
+  ];
+  const SUN = [[0, [255, 250, 190]], [0.35, [255, 225, 26]], [0.7, [255, 158, 20]], [1, [255, 82, 48]]];
+
+  // Where the great coin stands: it rises from behind the roofs, and ends under the words above it.
+  function setSun() {
+    const box = (part) => {
+      const at = mode === "login" && place[part]?.getBoundingClientRect();
+      return at && at.height ? { left: at.left / S, right: at.right / S, top: at.top / S, bottom: at.bottom / S } : null;
+    };
+    const sign = box("sign"), door = box("door"), wide = W > 260;
+    ground = Math.round(H * (mode === "login" ? (wide ? 0.82 : 0.63) : 0.86));
+    if (mode === "login" && !wide && door) ground = Math.round(door.top) - 2;
+    let R = wide ? H * 0.3 : W * 0.37;
+    if (sign) R = Math.min(R, (ground - sign.bottom - 4) / 2);
+    R = Math.max(18, Math.round(R));
+    sun = { x: Math.round(W / 2), y: Math.round(ground - R * (mode === "login" ? 1 : 0.8)), R, half: Math.round(R * 0.24) };
+    kept = sign ? [[sign.left - 3, sign.top - 2, sign.right + 3, sign.bottom + 2]] : [];
+  }
+
+  function paintSky(g) {
+    const picture = g.createImageData(W, ground);
+    const { x: cx, y: cy, R, half } = sun;
+    for (let y = 0; y < ground; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        let colour = dithered(SKY, y / ground, x, y);
+        const dx = x - cx, dy = y - cy, far = Math.hypot(dx, dy);
+        if (far < R) {
+          const hole = Math.max(Math.abs(dx + 0.5), Math.abs(dy + 0.5));
+          // The lower half is cut into bars that grow, as on the covers of old games.
+          const cut = dy > R * 0.3 && (dy - R * 0.3) % 9 < 1 + (dy / R) * 4.2;
+          if (hole > half && !cut) colour = dithered(SUN, (dy + R) / (2 * R), x, y);
+          if (hole > half && hole <= half + 2 && !cut) colour = [176, 60, 20];
+          if (far > R - 5 && far < R - 3 && !cut) colour = [224, 110, 20];
+        } else if (far < R + 16 && (R + 16 - far) > BAYER[(y & 3) * 4 + (x & 3)]) {
+          colour = colour.map((part, at) => Math.min(255, part + [46, 14, 6][at]));
+        }
+        const at = (y * W + x) * 4;
+        picture.data[at] = colour[0];
+        picture.data[at + 1] = colour[1];
+        picture.data[at + 2] = colour[2];
+        picture.data[at + 3] = 255;
+      }
     }
-    g.restore();
-    g.fillStyle = p; g.fillRect(0, 0, w, 13); g.fillRect(0, h - 13, w, 13);
-    g.strokeStyle = "#1b5c45"; g.lineWidth = 4; g.strokeRect(8, 8, w - 16, h - 16);
-    g.lineWidth = 1.3; g.strokeRect(14, 14, w - 28, h - 28);
-    g.drawImage(coinA, w / 2 - 33, h / 2 - 33, 66, 66);
-    g.fillStyle = "#134a37"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.font = "700 34px ui-serif, Georgia, 'Times New Roman', serif";
-    g.fillText("68", 45, 42); g.fillText("68", w - 45, h - 41);
-    g.font = "700 20px ui-serif, Georgia, serif";
-    g.fillText("88", w - 40, 36); g.fillText("88", 40, h - 35);
-  });
+    g.putImageData(picture, 0, 0);
+    for (let i = 0; i < (W * ground) / 900; i += 1) {
+      const x = Math.floor(next() * W), y = Math.floor(next() * ground * 0.4);
+      g.fillStyle = pick(["#6d3a63", "#b98aa8", "#fff6ea"]);
+      if (Math.hypot(x - cx, y - cy) > R + 2) g.fillRect(x, y, 1, 1);
+    }
+  }
 
-  const envelope = sheet(120, 172, (g, w, h) => {
-    const p = g.createLinearGradient(0, 0, w, h);
-    p.addColorStop(0, "#f2604b"); p.addColorStop(0.55, "#d32f20"); p.addColorStop(1, "#8f1711");
-    g.fillStyle = p; g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, 9); g.fill();
-    g.strokeStyle = "#f7cf6d"; g.lineWidth = 3;
-    g.beginPath(); g.roundRect(8, 8, w - 16, h - 16, 6); g.stroke();
-    g.beginPath(); g.moveTo(9, 40); g.quadraticCurveTo(w / 2, 82, w - 9, 40); g.stroke();
-    g.drawImage(coinA, w / 2 - 19, 42, 38, 38);
-    g.fillStyle = "#fbdc83"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.font = "700 32px ui-serif, Georgia, 'Times New Roman', serif"; g.fillText("LỘC", w / 2, 122);
-  });
+  // No roof may stand before the opening of the coin; on a phone, where the coin is small, before none of it
+  // above the lower edge of the opening.
+  function clear(x, w, top) {
+    const { x: cx, y: cy, R, half } = sun, side = W > 260 ? half + 4 : R;
+    return x + w > cx - side && x < cx + side ? Math.max(top, cy + half + 5 + ((x * 7) % 8)) : top;
+  }
 
-  const ingot = sheet(190, 112, (g) => {
-    const body = g.createLinearGradient(0, 20, 0, 108);
-    body.addColorStop(0, "#fff0b8"); body.addColorStop(0.4, "#f3c14f"); body.addColorStop(1, "#8a5a10");
-    g.fillStyle = "#6a450b"; g.beginPath(); g.ellipse(95, 44, 40, 28, 0, Math.PI, TAU); g.fill();
-    const dome = g.createRadialGradient(80, 26, 4, 95, 46, 46);
-    dome.addColorStop(0, "#fffbe6"); dome.addColorStop(0.5, "#f6cd62"); dome.addColorStop(1, "#b17a1d");
-    g.fillStyle = dome; g.beginPath(); g.ellipse(95, 46, 36, 26, 0, Math.PI, TAU); g.fill();
-    g.fillStyle = body; g.beginPath();
-    g.moveTo(4, 26); g.quadraticCurveTo(95, 74, 186, 26);
-    g.quadraticCurveTo(182, 74, 142, 104); g.lineTo(48, 104); g.quadraticCurveTo(8, 74, 4, 26);
-    g.fill();
-    g.strokeStyle = "rgba(255,251,230,.9)"; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(8, 29); g.quadraticCurveTo(95, 76, 182, 29); g.stroke();
-  });
+  // Two uneven sprays of mai, the yellow blossom of a southern Tet, on the roofs in front.
+  function spray(g, x, y, side, steps) {
+    g.fillStyle = "#3b1322";
+    const knots = [[0, 0]];
+    steps.forEach(([dx, dy]) => {
+      const [fx, fy] = knots.at(-1);
+      const long = Math.max(Math.abs(dx), Math.abs(dy));
+      for (let at = 0; at <= long; at += 1) {
+        g.fillRect(x + side * Math.round(fx + (dx * at) / long), y + Math.round(fy + (dy * at) / long), 2, 1);
+      }
+      knots.push([fx + dx, fy + dy]);
+    });
+    knots.slice(1).forEach(([kx, ky], at) => {
+      const flower = at % 3 === 2 ? BUD : MAI;
+      g.drawImage(flower, Math.round(x + side * kx - flower.width / 2), Math.round(y + ky - 3));
+      if (at % 2 === 0) g.drawImage(BUD, Math.round(x + side * (kx - 5) - 1), Math.round(y + ky + 2));
+      else g.drawImage(MAI, Math.round(x + side * (kx + 4) - 2), Math.round(y + ky - 6));
+    });
+  }
 
-  const GLYPHS = "0101₿Ξ₮$₫%68888247";
+  function tower(g, x, top, w, colour, lit, chance) {
+    g.fillStyle = colour;
+    g.fillRect(x, top, w, ground - top);
+    for (let wy = top + 4; wy < ground - 6; wy += 4) {
+      for (let wx = x + 2; wx < x + w - 2; wx += 3) {
+        if (next() > chance) continue;
+        const tone = pick(lit);
+        g.fillStyle = tone;
+        g.fillRect(wx, wy, next() > 0.7 ? 2 : 1, 2);
+        windows.push([wx, wy, tone, colour]);
+      }
+    }
+  }
 
-  function make(first) {
-    const p = Math.random();
-    const kind = p < 0.6 ? "coin" : p < 0.86 ? "note" : p < 0.95 ? "envelope" : "ingot";
-    const z = Math.pow(Math.random(), 1.5) * 0.9 + 0.42;
-    const small = W < 640 ? 0.72 : 1;
-    const base = kind === "coin" ? 25 : kind === "note" ? 40 : 34;
+  function paintCity(g) {
+    const tall = Math.min(ground, 230);
+    for (let x = -6; x < W;) {
+      const w = 7 + Math.floor(next() * 9);
+      tower(g, x, clear(x, w, Math.round(ground - tall * (0.1 + next() * 0.2))), w, "#3d1030", ["#7e2748", "#a5383f"], 0.24);
+      x += w;
+    }
+    // Two shapes that anyone from Saigon knows, without a name. On a phone they step aside for the coin.
+    const lotus = Math.round(W * (W > 260 ? 0.24 : 0.04)), needle = Math.round(W * (W > 260 ? 0.76 : 0.97));
+    g.fillStyle = "#2b0b29";
+    for (let y = 0; y < tall * 0.5; y += 1) {
+      const part = y / (tall * 0.5);
+      const half = Math.round(1 + 7 * Math.sin(Math.min(1, part * 1.25) * 1.5));
+      g.fillRect(lotus - half, Math.round(ground - tall * 0.5 + y), half * 2 + 1, 1);
+    }
+    g.fillRect(lotus + 3, Math.round(ground - tall * 0.36), 9, 2);
+    masts.push([lotus, Math.round(ground - tall * 0.5) - 1]);
+    [[2, 0.62], [4, 0.55], [7, 0.47], [10, 0.36], [13, 0.24]].forEach(([half, high]) => {
+      g.fillRect(needle - half, Math.round(ground - tall * high), half * 2 + 1, Math.round(tall * high));
+    });
+    g.fillRect(needle, Math.round(ground - tall * 0.7), 1, Math.round(tall * 0.1));
+    masts.push([needle, Math.round(ground - tall * 0.7) - 1]);
+    for (let y = Math.round(ground - tall * 0.44); y < ground - 8; y += 5) {
+      g.fillStyle = "#ff9a3a";
+      if (next() > 0.35) g.fillRect(needle - 5 + Math.floor(next() * 9), y, 2, 1);
+      if (next() > 0.35) g.fillRect(lotus - 4 + Math.floor(next() * 7), y, 2, 1);
+    }
+    for (let x = -4; x < W;) {
+      const w = 11 + Math.floor(next() * 12);
+      const top = clear(x, w, Math.round(ground - tall * (0.09 + next() * 0.17)));
+      tower(g, x, top, w, "#1d0920", ["#ffc24a", "#ffc24a", "#ff5d7c", "#2af5ff"], 0.34);
+      if (next() > 0.62) {
+        g.fillStyle = "#1d0920";
+        g.fillRect(x + (w >> 1), top - 9, 1, 9);
+        masts.push([x + (w >> 1), top - 10]);
+      }
+      if (next() > 0.7) {
+        g.fillStyle = pick(["#2af5ff", "#ff2f4f", "#ffe11a"]);
+        g.fillRect(x, top, w, 1);
+      }
+      x += w + (next() > 0.8 ? 3 : 0);
+    }
+    const roof = Math.round(ground - 10);
+    if (W > 420) {
+      spray(g, Math.round(W * 0.1), roof, 1, [[8, -7], [8, -4], [7, -8], [9, -3], [5, -8]]);
+      spray(g, Math.round(W * 0.88), roof, -1, [[7, -5], [6, -7], [8, -2]]);
+    } else if (mode === "login") {
+      spray(g, -2, roof, 1, [[8, -6], [7, -5], [6, -9], [9, -3]]);
+      spray(g, W - 1, roof - 34, -1, [[6, -3], [6, -5]]);
+    }
+    // The metro line, in front of the houses.
+    g.fillStyle = "#0b040d";
+    for (let x = 6; x < W; x += 26) g.fillRect(x, ground - 5, 3, 5);
+    g.fillRect(0, ground - 7, W, 3);
+    g.fillStyle = "#8a1f4c";
+    g.fillRect(0, ground - 7, W, 1);
+  }
+
+  const TALL = { P: "######. ####### ##...## ##...## ####### ######. ##..... ##..... ##..... ##.....", H: "##...## ##...## ##...## ##...## ####### ####### ##...## ##...## ##...## ##...##", "Á": "...###. ..###.. ....... .#####. ####### ##...## ##...## ##...## ####### ####### ##...## ##...## ##...##", "À": ".###... ..###.. ....... .#####. ####### ##...## ##...## ##...## ####### ####### ##...## ##...## ##...##", T: "######## ######## ...##... ...##... ...##... ...##... ...##... ...##... ...##... ...##...", I: "#### #### .##. .##. .##. .##. .##. .##. #### ####", L: "##.... ##.... ##.... ##.... ##.... ##.... ##.... ##.... ###### ######", "Ộ": "...#... .#####. ##...## ....... .#####. ####### ##...## ##...## ##...## ##...## ##...## ##...## ####### .#####. ....... ...##..", C: ".#####. ####### ##...## ##..... ##..... ##..... ##..... ##...## ####### .#####." };
+
+  // A pair of couplets, the red boards on both sides of a door at Tet, here in neon.
+  function board(words) {
+    const letters = [...words].map((name) => (TALL[name] ? TALL[name].split(" ") : null));
+    const high = letters.reduce((sum, rows) => sum + (rows ? rows.length + 2 : 4), 8);
+    const draw = (dark) => sheet(21, high + 4, (g, w, h) => {
+      g.fillStyle = dark ? "rgba(255,47,79,.08)" : "rgba(255,47,79,.3)";
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = dark ? "#7c0f29" : "#ffe11a";
+      g.fillRect(2, 2, w - 4, h - 4);
+      g.fillStyle = dark ? "#2c0714" : "#c40f30";
+      g.fillRect(3, 3, w - 6, h - 6);
+      g.fillStyle = dark ? "#8a4a1a" : "#fff27a";
+      let y = 7;
+      letters.forEach((rows) => {
+        if (!rows) { y += 4; return; }
+        const left = Math.floor((w - rows[0].length) / 2);
+        rows.forEach((row, down) => [...row].forEach((cell, x) => { if (cell === "#") g.fillRect(left + x, y + down, 1, 1); }));
+        y += rows.length + 2;
+      });
+    });
+    return { lit: draw(false), dark: draw(true), out: 0 };
+  }
+
+  function neon(rows) {
+    return sheet(26, 24, (g) => {
+      const tubes = { y: ["#ffe11a", "rgba(255,190,20,.26)"], r: ["#ff4966", "rgba(255,47,79,.3)"], c: ["#2af5ff", "rgba(42,245,255,.28)"] };
+      [1, 0].forEach((tube) => rows.forEach((row, y) => [...row].forEach((name, x) => {
+        if (!tubes[name]) return;
+        g.fillStyle = tubes[name][tube];
+        if (tube) g.fillRect(x, y, 3, 3);
+        else g.fillRect(x + 1, y + 1, 1, 1);
+      })));
+    });
+  }
+
+  function build() {
+    const before = W;
+    S = window.innerWidth >= 1700 ? 4 : 3;
+    W = Math.max(60, Math.ceil(window.innerWidth / S));
+    falling.forEach((o) => { o.x *= W / before; });
+    H = Math.max(80, Math.ceil(window.innerHeight / S));
+    setSun();
+    canvas.width = W;
+    canvas.height = H;
+    canvas.style.width = `${W * S}px`;
+    canvas.style.height = `${H * S}px`;
+    ctx.imageSmoothingEnabled = false;
+    seed = 20261229;
+    windows = []; masts = []; signs = []; cars = []; train = null;
+    base = sheet(W, H, (g) => { paintSky(g); paintCity(g); });
+    const side = Math.max(3, Math.round(W > 420 ? (W - 1180 / S) / 4 - 10 : W * 0.03));
+    const top = Math.round(H * (mode === "login" ? 0.045 : 0.16));
+    // On a phone the panels reach from side to side: boards and cat belong to the sign-in there.
+    const roomy = mode === "login" || W > 420;
+    signs = roomy ? [[board("PHÁT TÀI"), side, top], [board("PHÁT LỘC"), W - side - 21, top]] : [];
+    signs.forEach(([sign, x, y]) => kept.push([x - 2, y - 2, x + 23, y + sign.lit.height + 2]));
+    const paws = [PAW_UP, PAW_DOWN].map((paw) => neon(CAT.map((row, y) => [...row].map((name, x) => (paw[y]?.[x] && paw[y][x] !== "." ? paw[y][x] : name)).join(""))));
+    cat = { paws, x: W > 420 ? W - 34 : Math.round(W * 0.76), y: ground - 34 };
+    // On a short phone the boards hang down to the roofs: then the cat has no place.
+    if (signs.some(([sign, x, y]) => cat.x < x + 23 && cat.x + 26 > x && cat.y < y + sign.lit.height + 3)) cat = null;
+    if (place.glass?.getContext) {
+      // A strip of the same city behind the name, still and dim.
+      const high = 19;
+      place.glass.width = W;
+      place.glass.height = high;
+      const g = place.glass.getContext("2d");
+      g.fillStyle = "#1a0714";
+      g.fillRect(0, 0, W, high);
+      seed = 88;
+      ["#260b22", "#300d29"].forEach((wall, layer) => {
+        for (let x = -3; x < W;) {
+          const w = 8 + Math.floor(next() * 9), top = high - 5 - Math.floor(next() * (layer ? 7 : 12));
+          g.fillStyle = wall;
+          g.fillRect(x, top, w, high);
+          for (let wy = top + 2; wy < high - 1; wy += 3) {
+            for (let wx = x + 2; wx < x + w - 1; wx += 3) {
+              if (next() > 0.2) continue;
+              g.fillStyle = pick(["#7d5226", "#7d5226", "#6d2440", "#1e6f79"]);
+              g.fillRect(wx, wy, 1, 1);
+            }
+          }
+          x += w;
+        }
+      });
+    }
+    if (falling.length > wanted()) falling.length = wanted();
+  }
+
+  // The money falls at the door only.
+  function wanted() {
+    return on && mode === "login" ? Math.round(12 + W / 26) : 0;
+  }
+
+  function drop(anywhere) {
+    const lixi = Math.random() < 0.3;
+    const near = Math.random() < 0.6;
     return {
-      kind, z, r: base * z * small, x: rnd(-20, W + 20), y: first ? rnd(-H * 0.2, H) : rnd(-160, -50),
-      vy: rnd(34, 62) * (0.5 + z * 0.8), a: rnd(0, TAU), va: rnd(0.9, 2.4) * (Math.random() < 0.5 ? -1 : 1),
-      t: rnd(-0.6, 0.6), vt: rnd(-0.35, 0.35), ph: rnd(0, TAU), sway: rnd(8, 30), back: Math.random() < 0.5,
+      lixi, near, x: between(0, W), y: anywhere ? between(-10, ground) : between(-40, -12),
+      speed: between(13, 24) * (near ? 1.25 : 0.8), turn: between(0, 6), spin: between(3.5, 7), sway: between(0, 6),
     };
   }
 
-  function wanted() {
-    if (!on) return 0;
-    const area = Math.min(1.5, (W * H) / 1100000);
-    return Math.round((mode === "login" ? 46 : 24) * Math.max(0.42, area));
-  }
-
-  function drawCoin(g, r, a, back) {
-    const c = Math.cos(a), w = Math.max(0.05, Math.abs(c)), s = Math.sin(a);
-    const th = r * 0.17 * Math.abs(s) * (s * c < 0 ? -1 : 1);
-    g.fillStyle = "#7c520f";
-    g.beginPath(); g.ellipse(th, 0, r * w, r, 0, 0, TAU); g.fill();
-    g.fillStyle = "#a87420";
-    g.fillRect(Math.min(0, th), -r * 0.995, Math.abs(th), r * 1.99);
-    g.drawImage(c > 0 === back ? coinB : coinA, -r * w, -r, 2 * r * w, 2 * r);
-    if (w < 0.92) {
-      g.fillStyle = `rgba(48,30,2,${(0.46 * (1 - w)).toFixed(3)})`;
-      g.beginPath(); g.ellipse(0, 0, r * w, r, 0, 0, TAU); g.fill();
+  function piece(g, o) {
+    if (o.lixi) {
+      const flat = Math.sin(o.turn) > -0.35;
+      const picture = flat ? LIXI : LIXI_TURNED;
+      const x = Math.round(o.x + Math.sin(o.sway) * 4);
+      g.drawImage(picture, x, Math.round(o.y), o.near ? picture.width : Math.round(picture.width * 0.7), o.near ? picture.height : Math.round(picture.height * 0.7));
+      return;
     }
-  }
-
-  function drawNote(g, r, a, ph) {
-    const w = r * 2.7, h = r * 1.22, N = 30, turn = Math.cos(a * 0.55);
-    const sy = Math.sign(turn || 1) * Math.max(0.12, Math.abs(turn));
-    for (let i = 0; i < N; i += 1) {
-      const u = i / N, bend = Math.sin(ph + u * 3.6), slope = Math.cos(ph + u * 3.6);
-      const x = -w / 2 + u * w, y = bend * h * 0.2;
-      g.drawImage(note, (i * 300) / N, 0, 300 / N, 136, x, y - (h / 2) * sy, w / N + 0.8, h * sy || 1);
-      g.fillStyle = slope > 0 ? `rgba(255,255,255,${(slope * 0.16).toFixed(3)})` : `rgba(4,34,24,${(-slope * 0.38).toFixed(3)})`;
-      g.fillRect(x, y - (h / 2) * Math.abs(sy), w / N + 0.7, h * Math.abs(sy));
-    }
-  }
-
-  function drawItem(g, o) {
-    g.save();
-    g.translate(o.x + Math.sin(o.ph) * o.sway, o.y);
-    g.globalAlpha = Math.min(1, 0.3 + o.z * 0.62) * (mode === "login" ? 1 : 0.86);
-    if (o.kind === "coin") { g.rotate(o.t); drawCoin(g, o.r, o.a, o.back); }
-    else if (o.kind === "note") { g.rotate(o.t * 0.8 + Math.sin(o.ph) * 0.22); drawNote(g, o.r, o.a, o.ph * 1.7); }
-    else {
-      const pic = o.kind === "envelope" ? envelope : ingot;
-      const k = (o.r * 2) / Math.max(pic.width, pic.height), turn = o.kind === "envelope" ? Math.max(0.16, Math.abs(Math.cos(o.a * 0.6))) : 1;
-      g.rotate(o.t + Math.sin(o.ph) * 0.18);
-      g.drawImage(pic, (-pic.width * k * turn) / 2, (-pic.height * k) / 2, pic.width * k * turn, pic.height * k);
-    }
-    g.restore();
-  }
-
-  // A city at night, not a price chart: every tower stands on the ground and has lit windows, and the
-  // roofs rise towards the middle from both sides, so no price and no trend can be read out of it.
-  function buildSkyline() {
-    let seed = 20261;
-    const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    const h = Math.min(420, H * 0.5), small = W < 640;
-    return sheet(W * D, h * D, (g) => {
-      g.scale(D, D);
-      const glow = g.createRadialGradient(W / 2, h * 1.12, 10, W / 2, h * 1.12, Math.max(W * 0.62, 420));
-      glow.addColorStop(0, "rgba(245,190,80,.34)"); glow.addColorStop(1, "rgba(245,190,80,0)");
-      g.fillStyle = glow; g.fillRect(0, 0, W, h);
-
-      const tower = (x, w, tall, near, spire) => {
-        const top = h - tall;
-        const wall = g.createLinearGradient(0, top, 0, h);
-        wall.addColorStop(0, near ? "rgba(13,62,47,.98)" : "rgba(14,58,46,.62)");
-        wall.addColorStop(1, near ? "rgba(6,30,23,.98)" : "rgba(8,34,27,.5)");
-        g.fillStyle = wall; g.fillRect(x, top, w, tall);
-        g.fillStyle = near ? "rgba(240,196,104,.5)" : "rgba(120,214,176,.26)";
-        g.fillRect(x, top, w, 1.4); g.fillRect(x, top, 1, tall);
-        if (spire) { g.fillRect(x + w / 2 - 0.8, top - spire, 1.6, spire); }
-        if (!near) return;
-        for (let wy = top + 8; wy < h - 6; wy += 9) {
-          for (let wx = x + 5; wx < x + w - 5; wx += 7) {
-            const lit = rand();
-            if (lit < 0.42) { g.fillStyle = lit < 0.36 ? "rgba(255,214,128,.62)" : "rgba(96,240,184,.6)"; g.fillRect(wx, wy, 3, 4); }
-          }
-        }
-      };
-      const roof = (x) => 0.42 + 0.58 * Math.sin((Math.PI * (x + 1)) / (W + 2));
-      [false, true].forEach((near) => {
-        for (let x = near ? -8 : -20; x < W; ) {
-          const w = (near ? 26 : 34) + rand() * (small ? 16 : 30);
-          tower(x, w, h * roof(x + w / 2) * (near ? 0.2 + rand() * 0.3 : 0.38 + rand() * 0.28), near, !near && rand() < 0.3 ? 14 + rand() * 16 : 0);
-          x += w + (near ? 3 + rand() * 12 : rand() * 9);
-        }
-      });
-      // The tall one with its steps and spire: Landmark 81, in the middle of the picture.
-      const base = small ? 11 : 17, foot = W * 0.55, tall = h * (small ? 0.62 : 0.74);
-      [[3, 0.46], [2.1, 0.66], [1.3, 0.84], [0.62, 1]].forEach(([wide, part], i) => {
-        tower(foot - (base * wide) / 2, base * wide, tall * part, true, i === 3 ? tall * 0.13 : 0);
-      });
-      const fade = g.createLinearGradient(0, 0, 0, h);
-      fade.addColorStop(0, "rgba(0,0,0,0)"); fade.addColorStop(0.42, "rgba(0,0,0,.9)"); fade.addColorStop(1, "rgba(0,0,0,1)");
-      g.globalCompositeOperation = "destination-in"; g.fillStyle = fade; g.fillRect(0, 0, W, h);
-    });
-  }
-
-  function buildHoard() {
-    const wide = W < 640 ? W * 0.5 : Math.min(470, W * 0.36), high = W < 640 ? 118 : 215;
-    return sheet(W * D, (high + 60) * D, (g) => {
-      g.scale(D, D);
-      [0, 1].forEach((side) => {
-        const pile = [];
-        const count = W < 640 ? 90 : 210;
-        for (let i = 0; i < count; i += 1) {
-          const u = Math.pow(Math.random(), 1.35);
-          const roof = high * Math.pow(1 - u, 1.45);
-          pile.push({ x: u * wide * 1.08, y: high + 52 - Math.random() * roof, r: rnd(13, 23) * (W < 640 ? 0.8 : 1) });
-        }
-        pile.sort((p, q) => p.y - q.y).forEach((p, i) => {
-          g.save();
-          g.translate(side ? W - p.x + 8 : p.x - 8, p.y);
-          if (i % 37 === 20) { g.rotate(rnd(-0.3, 0.3)); g.drawImage(ingot, -34, -24, 68, 40); }
-          else { g.rotate(Math.PI / 2 + rnd(-0.45, 0.45)); drawCoin(g, p.r, rnd(0.55, 1.18), i % 3 === 0); }
-          g.restore();
-        });
-      });
-    });
-  }
-
-  function stepCode() {
-    const g = code.getContext("2d");
-    g.globalCompositeOperation = "destination-out";
-    g.fillStyle = "rgba(0,0,0,.1)"; g.fillRect(0, 0, code.width, code.height);
-    g.globalCompositeOperation = "source-over";
-    g.font = "600 13px ui-monospace, Menlo, Consolas, monospace"; g.textAlign = "center";
-    codeCols.forEach((c) => {
-      const ch = GLYPHS[(Math.random() * GLYPHS.length) | 0];
-      g.fillStyle = c.gold ? "rgba(250,214,130,.95)" : "rgba(70,236,172,.85)";
-      g.fillText(ch, c.x, c.y);
-      c.y += 17;
-      if (c.y > code.height + 40) { c.y = rnd(-240, 0); c.gold = Math.random() < 0.16; }
-    });
-  }
-
-  function resize() {
-    W = window.innerWidth; H = window.innerHeight;
-    D = Math.min(window.devicePixelRatio || 1, W < 640 ? 2 : 1.6);
-    canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
-    sparks = [];
-    code = sheet(W, H, () => {});
-    codeCols = [];
-    for (let x = 11; x < W; x += W < 640 ? 26 : 32) codeCols.push({ x, y: rnd(-H, H), gold: Math.random() < 0.16 });
-    for (let i = 0; i < 26; i += 1) stepCode();
-    skyline = buildSkyline(); hoard = buildHoard();
-    items = Array.from({ length: wanted() }, () => make(true));
-    paint();
+    const size = o.near ? 12 : 8;
+    const width = Math.abs(Math.cos(o.turn)) * size;
+    if (width < size * 0.36) g.drawImage(COIN_EDGE, Math.round(o.x - size / 6), Math.round(o.y), Math.round(size / 3), size);
+    else g.drawImage(COIN, Math.round(o.x - width / 2), Math.round(o.y), Math.round(width), size);
   }
 
   function paint() {
-    ctx.setTransform(D, 0, 0, D, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    ctx.globalAlpha = mode === "login" ? 0.42 : 0.24;
-    ctx.drawImage(code, 0, 0);
-    ctx.globalAlpha = mode === "login" ? 0.95 : 0.6;
-    ctx.drawImage(skyline, 0, H - skyline.height / D, W, skyline.height / D);
-    ctx.globalAlpha = 1;
-    const far = items.filter((o) => o.z < 0.8), near = items.filter((o) => o.z >= 0.8);
-    far.forEach((o) => drawItem(ctx, o));
-    if (on && (mode === "login" || W >= 1180)) {
-      ctx.globalAlpha = mode === "login" ? 1 : 0.72;
-      ctx.drawImage(hoard, 0, H - hoard.height / D + 6, W, hoard.height / D);
+    ctx.drawImage(base, 0, 0);
+    const beat = Math.floor(clock * 2);
+    ctx.fillStyle = beat % 2 ? "#ff2f4f" : "#5b0a20";
+    masts.forEach(([x, y], at) => { if (at % 2 === beat % 2 || !(at % 3)) ctx.fillRect(x, y, 1, 1); });
+    cars.forEach((o) => {
+      for (let tail = 0; tail < 7; tail += 1) {
+        ctx.fillStyle = tail < 2 ? "#fff6ea" : o.colour;
+        ctx.globalAlpha = 1 - tail / 8;
+        ctx.fillRect(Math.round(o.x - tail * Math.sign(o.speed)), o.y, 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    });
+    signs.forEach(([sign, x, y]) => {
+      ctx.fillStyle = "#0b040d";
+      ctx.fillRect(x + 5, 0, 1, y + 2);
+      ctx.fillRect(x + 15, 0, 1, y + 2);
+      ctx.drawImage(sign.out > 0 ? sign.dark : sign.lit, x, y);
+    });
+    if (cat) {
+      ctx.fillStyle = "#0b040d";
+      ctx.fillRect(cat.x + 4, cat.y + 23, 1, ground - cat.y - 28);
+      ctx.fillRect(cat.x + 17, cat.y + 23, 1, ground - cat.y - 28);
+      ctx.drawImage(cat.paws[Math.floor(clock * 2.2) % 2], cat.x, cat.y);
+    }
+    if (train) {
+      for (let car = 0; car < 4; car += 1) {
+        const x = Math.round(train.x) - car * 17;
+        ctx.fillStyle = "#d9cfe0";
+        ctx.fillRect(x, ground - 13, 16, 6);
+        ctx.fillStyle = "#ff2f4f";
+        ctx.fillRect(x, ground - 9, 16, 1);
+        ctx.fillStyle = "#2af5ff";
+        for (let hole = 0; hole < 4; hole += 1) ctx.fillRect(x + 1 + hole * 4, ground - 12, 2, 2);
+      }
+    }
+    falling.forEach((o) => {
+      const free = kept.every(([left, top, right, bottom]) => o.x + 9 < left || o.x - 6 > right || o.y + 12 < top || o.y > bottom);
+      if (free) piece(ctx, o);
+    });
+    // The river: the picture above, turned over, row by row, and darker with every row.
+    for (let row = 0; row < H - ground; row += 1) {
+      const from = Math.max(0, Math.round(ground - 1 - row * 1.7));
+      const shift = Math.round(Math.sin(row * 0.8 + clock * 2.1) * (0.6 + row * 0.06));
+      ctx.drawImage(canvas, 0, from, W, 1, shift, ground + row, W, 1);
+    }
+    ctx.fillStyle = "rgba(9,4,14,.5)";
+    ctx.fillRect(0, ground, W, H - ground);
+    if (mode !== "login") {
+      // While one works, the scene steps back behind the panels.
+      ctx.fillStyle = "rgba(9,4,14,.44)";
+      ctx.fillRect(0, 0, W, H);
+      // The couplets and the cat keep some of their gold beside the board.
+      ctx.globalAlpha = 0.4;
+      signs.forEach(([sign, x, y]) => ctx.drawImage(sign.lit, x, y));
+      if (cat) ctx.drawImage(cat.paws[0], cat.x, cat.y);
       ctx.globalAlpha = 1;
     }
-    near.forEach((o) => drawItem(ctx, o));
     paintFront();
   }
 
-  // Tiền tung khi bấm đồng xu: một lớp riêng ở phía trước, chỉ tồn tại trong lúc tung.
+  // The coins thrown by a tap on the name: a layer of its own in front, only while they fly.
   function paintFront() {
-    if (!sparks.length) { if (front) { front.remove(); front = null; } return; }
+    if (!thrown.length) { front?.remove(); front = null; return; }
     if (!front) {
       front = document.createElement("canvas");
       front.className = "decor-front";
       front.setAttribute("aria-hidden", "true");
-      front.width = canvas.width; front.height = canvas.height;
       document.body.append(front);
     }
+    if (front.width !== W || front.height !== H) {
+      front.width = W;
+      front.height = H;
+      front.style.width = canvas.style.width;
+      front.style.height = canvas.style.height;
+    }
     const g = front.getContext("2d");
-    g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
-    sparks.forEach((o) => drawItem(g, o));
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, W, H);
+    thrown.forEach((o) => piece(g, o));
   }
 
   function step(dt) {
-    codeClock += dt;
-    if (codeClock > 0.11) { codeClock = 0; stepCode(); }
-    const want = wanted();
-    while (items.length < want) items.push(make(false));
-    items.forEach((o) => {
-      o.y += o.vy * dt; o.a += o.va * dt; o.t += o.vt * dt; o.ph += dt * 1.15;
-      if (o.y > H + 90) Object.assign(o, make(false));
+    clock += dt;
+    if (windows.length && Math.random() < 0.3) {
+      const [x, y, tone, wall] = windows[Math.floor(Math.random() * windows.length)];
+      const g = base.getContext("2d");
+      g.fillStyle = Math.random() < 0.55 ? tone : wall;
+      g.fillRect(x, y, 1, 2);
+    }
+    signs.forEach(([sign]) => {
+      sign.out = sign.out > 0 ? sign.out - dt : Math.random() < 0.004 ? between(0.05, 0.16) : 0;
     });
-    if (items.length > want) items.length = want;
-    sparks = sparks.filter((o) => {
-      o.vy += 820 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.a += o.va * dt; o.t += o.vt * dt;
-      return o.y < H + 60;
+    if (!train && Math.random() < 0.004) train = { x: -4 };
+    if (train) { train.x += 46 * dt; if (train.x - 60 > W) train = null; }
+    if (cars.length < 3 && Math.random() < 0.012) {
+      const back = Math.random() < 0.5;
+      cars.push({ x: back ? W + 6 : -6, y: Math.round(between(ground * 0.2, ground * 0.62)), speed: (back ? -1 : 1) * between(16, 40), colour: back ? "#ff2f4f" : "#2af5ff" });
+    }
+    cars = cars.filter((o) => { o.x += o.speed * dt; return o.x > -12 && o.x < W + 12; });
+    while (falling.length < wanted()) falling.push(drop(false));
+    falling.forEach((o) => {
+      o.y += o.speed * dt; o.turn += o.spin * dt; o.sway += 1.7 * dt;
+      if (o.y > ground - 4) Object.assign(o, drop(false));
+    });
+    if (falling.length > wanted()) falling.length = wanted();
+    thrown = thrown.filter((o) => {
+      o.vy += 260 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.turn += o.spin * dt;
+      return o.y < H + 14;
     });
   }
 
   function frame(t) {
     raf = window.requestAnimationFrame(frame);
-    if (t - last < 32) return;
-    const dt = Math.min(0.06, (t - last) / 1000 || 0.033);
-    last = t; step(dt); paint();
+    if (t - last < (mode === "login" ? 80 : 40)) return; // twelve pictures a second at the door
+    const dt = Math.min(0.12, (t - last) / 1000 || 0.08);
+    last = t;
+    step(dt);
+    if (mode === "login") paint();
+    else {
+      // Only coins thrown by the owner's own tap move here; then everything rests again.
+      paintFront();
+      if (!thrown.length) run();
+    }
   }
 
   function run() {
-    window.cancelAnimationFrame(raf); raf = 0;
-    if (document.hidden) return;
-    if (calm.matches || (!on && !sparks.length)) { if (items.length !== wanted()) items = Array.from({ length: wanted() }, () => make(true)); paint(); return; }
+    window.cancelAnimationFrame(raf);
+    raf = 0;
+    if (document.hidden) { paint(); return; }
+    if (calm.matches || (mode !== "login" && !thrown.length)) {
+      if (falling.length !== wanted()) falling = Array.from({ length: wanted() }, () => drop(true));
+      paint();
+      return;
+    }
     raf = window.requestAnimationFrame(frame);
   }
 
   let timer = 0;
-  window.addEventListener("resize", () => { window.clearTimeout(timer); timer = window.setTimeout(() => { resize(); run(); }, 160); });
+  window.addEventListener("resize", () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      // A phone's address bar comes and goes while one scrolls: that alone is no new scene.
+      if (Math.ceil(window.innerWidth / S) === W && Math.abs(Math.ceil(window.innerHeight / S) - H) < 42) return;
+      build();
+      run();
+    }, 160);
+  });
   document.addEventListener("visibilitychange", run);
   calm.addEventListener?.("change", run);
-  resize(); run();
-
+  document.fonts?.ready?.then(() => { if (mode === "login") { build(); run(); } });
+  build();
+  falling = Array.from({ length: wanted() }, () => drop(true));
+  run();
   return {
-    setMode(next) { mode = next === "login" ? "login" : "work"; if (items.length > wanted()) items.length = wanted(); paint(); run(); },
-    setOn(next) { on = Boolean(next); run(); },
+    setMode(name) {
+      const wanting = name === "login" ? "login" : "work";
+      if (wanting === mode) return;
+      mode = wanting;
+      build();
+      run();
+    },
+    setOn(wanting) { on = Boolean(wanting); run(); },
     burst(x, y) {
-      if (calm.matches || !on) return;
-      if (sparks.length > 90) return;
-      for (let i = 0; i < 34; i += 1) {
-        const o = make(true);
-        const up = rnd(-0.95, 0.95);
-        sparks.push(Object.assign(o, { kind: i % 5 === 0 ? "ingot" : "coin", x, y, sway: 0, r: rnd(11, 21), z: 1.1, vx: up * 420, vy: rnd(-620, -260), va: rnd(4, 9), vt: rnd(-2, 2) }));
+      if (calm.matches || thrown.length > 80) return;
+      for (let i = 0; i < 26; i += 1) {
+        thrown.push({ lixi: i % 6 === 0, near: true, x: x / S, y: y / S, vx: between(-95, 95), vy: between(-170, -60), turn: between(0, 6), spin: between(6, 13), sway: 0 });
       }
       run();
     },
@@ -5396,12 +5558,17 @@ function createDecor(canvas) {
 // DECOR-END
 
 // The decoration stands behind the panels and knows nothing of the app: it is told whether the
-// sign-in is open, whether it may rain, and where the header's coin was tapped. Nothing that shows
+// sign-in is open, whether it may rain, where the sign-in's blocks and the header's glass stand,
+// and where the header's name was tapped. Nothing that shows
 // an analysis, a receipt, an error or a figure may call it. A browser that cannot draw it gets the
 // page without it.
 let decor = { setMode() {}, setOn() {}, burst() {} };
 try {
-  decor = createDecor(document.querySelector("#decor"));
+  decor = createDecor(document.querySelector("#decor"), {
+    sign: document.querySelector("#sign"),
+    door: document.querySelector("#loginForm"),
+    glass: document.querySelector("#glass"),
+  });
 } catch {
   // Only the picture is missing.
 }
@@ -5432,17 +5599,17 @@ document.querySelector("#rainSwitch").addEventListener("click", () => {
 });
 
 document.querySelector("#brand").addEventListener("click", () => {
-  const coin = document.querySelector("#brand .mark").getBoundingClientRect();
-  decor.burst(coin.left + coin.width / 2, coin.top + coin.height / 2);
+  const name = document.querySelector("#brand").getBoundingClientRect();
+  decor.burst(name.left + name.width / 2, name.top + name.height / 2);
 });
 
 setMoneyRain(moneyRainWanted());
 watchVietnamese();
-setBatchCoins([]);
+showBoardWords();
+drawStartHint();
+setChosenCoins([]);
 takeCoinsFromAddress(window.location.search, window.location.hash);
-renderTimeframePlaceholders(singleResult);
 void loadBuildFingerprint();
 updatePersistenceStatus("UNKNOWN");
 updateDevModeUx({ enabled: false, configured: false });
-updateRefreshButton();
 void restoreSession();

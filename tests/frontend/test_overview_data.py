@@ -1,7 +1,7 @@
 """The overview's data: up to five coins, each in its six timeframes, coin after coin.
 
-What draws it is not built yet, and nothing on the page starts it. These tests call the functions
-of the real app.js on the real page (page_stand_in.py), over payloads the real backend built.
+What draws it is the board (test_board.py). These tests call the functions of the real app.js on the
+real page (page_stand_in.py), over payloads the real backend built.
 """
 
 from __future__ import annotations
@@ -15,14 +15,14 @@ import fullscreen_goldens as goldens
 import pytest
 import test_accepted_state_rendering as harness
 from app_source import app_code
-from page_stand_in import INDEX, run_page
+from page_stand_in import run_page
 
 import crypto_probability_engine.api.analysis_service as service
 from crypto_probability_engine.detail import decision_view
 from tests.api.test_lean_reference_wiring import _analyze, _setup
 
 FRAMES = ["15m", "1H", "4H", "1D", "1W", "1M"]
-NO_TRADE = "KHÔNG GIAO DỊCH (NO_TRADE)"
+NO_TRADE = "NO_TRADE: app không báo mua hay bán"
 CLEAR = {"liquidity": "none", "tail": "none", "cost": "none"}
 UNMEASURED = dict.fromkeys(CLEAR, "unmeasured")
 
@@ -87,6 +87,7 @@ def test_a_tile_holds_what_the_backend_sent_and_nothing_else(payloads: dict) -> 
             "no_trade": (screen.get("no_trade") or {}).get("headline"),
             "reference_close_utc": view["time"]["reference_close_utc"],
             "risk_line": expected_risk,
+            "blocks": ((payload.get("board_display") or {}).get("falls") or {}).get("blocks"),
             "lamps": lamps[name],
             "skill_not_demonstrated": name != "permission",
             "system": ["KILL_SWITCH"] if name == "kill" else [],
@@ -207,7 +208,8 @@ def test_what_is_missing_or_unknown_gives_a_neutral_tile_never_a_clear_one(paylo
                                                                       "gates")), name
     empty = {
         **dict.fromkeys(("run_id", "state", "headline", "data", "no_trade")),
-        **{"reference_close_utc": None, "risk_line": None, "lamps": UNMEASURED},
+        **{"reference_close_utc": None, "risk_line": None, "blocks": None,
+           "lamps": UNMEASURED},
         **{"skill_not_demonstrated": False, "system": []},
     }
     assert result[1] == [empty] * len(shapeless)
@@ -225,7 +227,7 @@ def test_a_loss_figure_is_never_told_without_its_validation_line(payloads: dict)
 def test_a_lamp_is_never_named_as_if_a_coin_were_safe() -> None:
     code = app_code()
     start = code.index("const TILE_STATES = [")
-    block = code[start : code.index("function readLocalWatchlist(", start)]
+    block = code[start : code.index("// ---- The page's own words", start)]
     words = set(re.findall(r'"([a-z]+)"', block))
     assert {"warning", "unmeasured", "none"} <= words
     assert not words & {"good", "green", "safe", "clear", "fine"}
@@ -273,8 +275,7 @@ _RUN = r"""
     await settle();
     return run;
   };
-  const shut = () => [Boolean($("#batchSubmit").disabled),
-    Boolean($("#singleForm button").disabled)];
+  const shut = () => Boolean($("#start").disabled);
   // A clock moved by hand: no test waits.
   let now = Date.now();
   Date.now = () => now;
@@ -298,7 +299,8 @@ _RUN = r"""
     now = end;
   };
   // What is told of tiles, and the counts of saves last told for each coin.
-  const tiles = () => told.filter(([, , result]) => !result.saves && !result.waiting);
+  const tiles = () => told.filter(([, , result]) => !result.saves && !result.waiting &&
+    !result.started);
   const counts = () => Object.fromEntries(told.filter(([, , result]) => result.saves)
     .map(([coin, , result]) => [coin, result.saves]));
   const waits = () => told.filter(([, , result]) => result.waiting)
@@ -349,11 +351,11 @@ def test_coin_after_coin_six_timeframes_at_once_in_the_order_given(sample: dict)
 """,
         sample,
     )
-    assert result["before"] == [False, False]
-    assert result["first"] == [_names("ZZ"), 0, [True, True]]
+    assert result["before"] is False
+    assert result["first"] == [_names("ZZ"), 0, True]
     assert result["waits"] == [6, [["ZZ", frame] for frame in FRAMES[1:]]]
     assert result["second"] == _names("AA"), "no coin twice, and none ranked"
-    assert result["over"] == ["DONE", [False, False], 12]
+    assert result["over"] == ["DONE", False, 12]
     order = [("ZZ", frame) for frame in [*FRAMES[1:], "15m"]] + [("AA", one) for one in FRAMES]
     assert result["told"] == [[coin, one, ["tile"], f"run_{coin}_{one}"] for coin, one in order]
     assert result["kept"] == ["run_AA_1W", "run_ZZ_15m", None, None]
@@ -381,13 +383,12 @@ def test_one_press_one_run(sample: dict) -> None:
   const out = [];
   const run = await start(["AA"]);
   out.push((await start(["BB"])).result);
-  await fire($("#batchForm"), "submit");
-  await fire($("#singleForm"), "submit");
+  await fire($("#start"), "click");
   out.push(requests.filter((one) => one.method === "POST").length);
   await reply();
   out.push(run.result);
-  // And while one of the two forms runs, no overview starts.
-  void fire($("#singleForm"), "submit");
+  // And while the page's own button runs one, no other starts.
+  void fire($("#start"), "click");
   await settle();
   out.push((await start(["CC"])).result, asked().filter((one) => one.startsWith("CC")).length);
   return out;
@@ -449,7 +450,11 @@ def test_a_coin_no_exchange_knows_is_one_state_of_the_coin(sample: dict) -> None
 """,
         sample,
     )
-    refused = {"message": "Unsupported spot USDT symbol.", "code": "INVALID_SYMBOL"}
+    refused = {
+        "message": "Unsupported spot USDT symbol.",
+        "code": "INVALID_SYMBOL",
+        "missing": False,
+    }
     assert result == [
         "DONE",
         [["NOPE", None, refused], *[["AA", frame, "tile"] for frame in FRAMES]],
@@ -474,7 +479,7 @@ def test_a_tile_that_cannot_be_drawn_stops_no_other_one(sample: dict) -> None:
 """,
         sample,
     )
-    assert result == ["DONE", 12, 1, [False, False], "AA 15m NEWS_ADDON", 12]
+    assert result == ["DONE", 12, 1, False, "AA 15m NEWS_ADDON", 12]
 
 
 @pytest.mark.parametrize("how", ["sign-out", "expired", "left"])
@@ -515,7 +520,7 @@ def test_an_overview_that_is_over_asks_for_no_analysis_and_tells_nothing(
         how=how,
     )
     assert result["before"] == [1, 1, 1]
-    assert result["free"] == [False, False]
+    assert result["free"] is False
     left = how == "left"
     assert result["after"] == [0, 6, "LEFT", 3 if left else 1], "no BB, and nothing is told"
     assert result["end"] == [0, 6, 9 if left else 1, 0]
@@ -533,7 +538,8 @@ def test_a_new_overview_after_one_that_was_left_hears_nothing_of_it(sample: dict
   const next = await start(["CC"]);
   for (const one of late) one.done(answer(one));
   await settle();
-  const out = [old.result, told.length, shut(), [...overviewPayloads.keys()]];
+  const out = [old.result, told.filter(([coin]) => coin !== null).length, shut(),
+    [...overviewPayloads.keys()]];
   await reply();
   out.push(next.result, tiles().map(([coin]) => coin), Object.keys(counts()), shut(),
     asked().length);
@@ -542,8 +548,8 @@ def test_a_new_overview_after_one_that_was_left_hears_nothing_of_it(sample: dict
         sample,
     )
     assert result == [
-        *("LEFT", 0, [True, True], ["CC"]),
-        *("DONE", ["CC"] * 6, ["CC"], [False, False], 12),
+        *("LEFT", 0, True, ["CC"]),
+        *("DONE", ["CC"] * 6, ["CC"], False, 12),
     ]
 
 
@@ -551,7 +557,7 @@ def test_a_new_overview_after_one_that_was_left_hears_nothing_of_it(sample: dict
 
 
 def _counts(**states: int) -> dict[str, int]:
-    names = ("saved", "pending", "failed", "unknown", "not_retained")
+    names = ("saved", "session", "pending", "failed", "unknown", "not_retained")
     return {**dict.fromkeys(names, 0), **states}
 
 
@@ -759,13 +765,13 @@ def test_an_overview_waits_until_no_more_than_six_saves_are_open(sample: dict) -
         sample,
     )
     assert result["open"] == 12
-    assert result["waiting"] == [[[None, None, 12]], [True, True], 0, None]
+    assert result["waiting"] == [[[None, None, 12]], True, 0, None]
     assert result["busy"] == "BUSY"
     assert result["seven"] == [[None, None, 7], 0]
     # Six are open: it starts, and the six it analyses now are to be saved as well.
     assert result["started"] == [6, _names("CC")]
     assert result["before"] == [{"AA": _counts(saved=6)}, 6]
-    assert result["done"] == ["DONE", [False, False], 6], "12 to 7, each told once"
+    assert result["done"] == ["DONE", False, 6], "12 to 7, each told once"
     assert result["after"] == ["CC"]
     rest = [f"run_BB_{frame}" for frame in FRAMES] + [f"run_CC_{frame}" for frame in FRAMES]
     assert result["rest"] == rest
@@ -801,7 +807,7 @@ def test_leaving_ends_the_wait_at_once(sample: dict, how: str) -> None:
     )
     # What was left stays readable until the next one really starts; a session's answers do not.
     kept = 2 if how == "left" else 0
-    assert result[:6] == [None, [True, True], "LEFT", [False, False], 12, kept]
+    assert result[:6] == [None, True, "LEFT", False, 12, kept]
     assert result[6:] == (["LEFT", None, "EE 1M METRICS_ONLY"] if how == "left" else [])
 
 
@@ -841,7 +847,7 @@ def test_a_press_that_is_given_up_leaves_the_overview_before_as_it_was(sample: d
 """,
         sample,
     )
-    free, busy = [False, False], [True, True]
+    free, busy = False, True
     kept = [["AA", ["15m", "4H", "1D", "1W"]], ["BB", FRAMES]]
     before = [kept, {"AA": _counts(pending=4), "BB": _counts(pending=6)}, 10]
     assert result["before"] == before
@@ -873,7 +879,7 @@ def test_a_press_after_one_that_was_given_up_waits_anew(sample: dict) -> None:
 """,
         sample,
     )
-    assert result == ["LEFT", None, [True, True], 12, _names("DD"), "DONE", [False, False]]
+    assert result == ["LEFT", None, True, 12, _names("DD"), "DONE", False]
 
 
 def test_giving_up_a_wait_stops_nothing_that_has_started(sample: dict) -> None:
@@ -894,14 +900,14 @@ def test_giving_up_a_wait_stops_nothing_that_has_started(sample: dict) -> None:
   out.push(shut());
   await reply();
   out.push(press.result, shut());
-  void fire($("#singleForm"), "submit");
+  void fire($("#start"), "click");
   await settle();
   cancelOverviewWait();
   return [...out, shut()];
 """,
         sample,
     )
-    free, busy = [False, False], [True, True]
+    free, busy = False, True
     assert result == [free, busy, "DONE", 12, busy, "DONE", free, busy]
 
 
@@ -998,10 +1004,14 @@ def test_one_failed_analysis_is_asked_for_again_alone(sample: dict) -> None:
         sample,
     )
     assert result["first"] == ["DONE", _counts(saved=4), None]
-    assert result["asked"] == [["AA 1H NEWS_ADDON"], 0, [True, True], None], "that one, no other"
-    assert result["done"] == ["DONE", [False, False], [["AA", "1H", "run_AA_1H"]], "run_AA_1H"]
+    assert result["asked"] == [["AA 1H NEWS_ADDON"], 0, True, None], "that one, no other"
+    assert result["done"] == ["DONE", False, [["AA", "1H", "run_AA_1H"]], "run_AA_1H"]
     assert result["saves"] == [_counts(saved=5), ["run_AA_1H"], 1], "one more save of the same run"
     assert result["third"] == ["NOTHING", 1]
+
+
+def _failed(message: str, code: str | None) -> dict:
+    return {"message": message, "code": code, "missing": False}
 
 
 def test_an_analysis_that_fails_again_can_be_asked_for_once_more(sample: dict) -> None:
@@ -1028,10 +1038,10 @@ def test_an_analysis_that_fails_again_can_be_asked_for_once_more(sample: dict) -
         ("Unable to reach the service. Check your connection and try again.", None),
         ("Unsupported spot USDT symbol.", "INVALID_SYMBOL"),
     ]
-    free = [False, False]
+    free = False
     # Nothing but that tile is told of: there is no save, and the coin is not refused by one answer.
     assert result[0] == [
-        ["DONE", [["AA", "1M", {"failed": {"message": message, "code": code}}]], free]
+        ["DONE", [["AA", "1M", {"failed": _failed(message, code)}]], free]
         for message, code in told
     ]
     assert result[1:] == ["DONE", 1, _counts(saved=5)]
@@ -1051,16 +1061,17 @@ def test_nothing_is_asked_for_again_while_another_analysis_runs(sample: dict) ->
   await note("the overview itself");
   await reply();
   out.push(run.result);
-  void fire($("#singleForm"), "submit");
+  void fire($("#start"), "click");
   await settle();
-  await note("another form");
-  await reply();
+  await note("another press");
+  await reply(partly);
   const other = await again("AA", "1M");
   await note("another one asked for again");
   // And while one is asked for again, nothing else starts.
   out.push((await start(["CC"])).result);
-  await fire($("#batchForm"), "submit");
-  out.push(requests.filter((one) => one.path === "/v1/analyze_batch").length);
+  const sent = asked().length;
+  await fire($("#start"), "click");
+  out.push(asked().length - sent);
   await reply();
   out.push(other.result);
   return out;
@@ -1070,7 +1081,7 @@ def test_nothing_is_asked_for_again_while_another_analysis_runs(sample: dict) ->
     assert result == [
         ["the overview itself", "BUSY", 0],
         "DONE",
-        ["another form", "BUSY", 0],
+        ["another press", "BUSY", 0],
         ["another one asked for again", "BUSY", 0],
         *("BUSY", 0, "DONE"),
     ]
@@ -1092,7 +1103,7 @@ def test_only_what_failed_in_this_overview_is_asked_for_again(sample: dict) -> N
 """,
         sample,
     )
-    assert result == ["DONE", *["NOTHING"] * 4, 0, 0, [False, False]]
+    assert result == ["DONE", *["NOTHING"] * 4, 0, 0, False]
 
 
 @pytest.mark.parametrize("how", ["sign-out", "left", "expired"])
@@ -1132,7 +1143,7 @@ def test_nothing_is_asked_for_again_once_the_overview_is_over(sample: dict, how:
         sample,
         how=how,
     )
-    free = [False, False]
+    free = False
     left = how == "left"
     assert result["free"] == free
     # The backend saves it all the same: the walk asks for that, unless the session has ended.
@@ -1177,37 +1188,103 @@ def test_a_save_asked_for_again_joins_the_walk_and_has_its_own_ninety_seconds(sa
     assert result[5:] == [1, _counts(unknown=5), 0, 0]
 
 
-def test_a_detail_can_go_through_the_timeframes_without_asking_again(sample: dict) -> None:
+def test_every_overview_tells_once_when_it_starts(sample: dict) -> None:
+    """After a wait too: until then the overview before keeps its answers and hears of its saves."""
+
     result = _run(
         """
-  receipts = receipt("SAVED");
-  await start(["AA"]);
+  receipts = receipt("PENDING");
+  const starts = () => told.filter(([, , result]) => result.started);
+  await start(["AA", "BB"]);
+  const out = [starts(), told[0]];
   await reply();
-  const seen = [];
-  const before = requests.length;
-  for (const timeframe of singleTimeframes) {
-    const payload = overviewPayload("AA", timeframe);
-    renderStructuredDetail(payload, payload.detail_view);
-    const raw = detailPanel.querySelector(".raw-json pre").textContent;
-    seen.push(raw.includes(`run_AA_${timeframe}`));
-  }
-  await settle();
-  return [seen, requests.slice(before).map((one) => one.path).filter((path) =>
-    !path.startsWith(RECEIPT) && path !== "/v1/calibration")];
+  await reply();
+  told.length = 0;
+  await start(["CC"]);
+  out.push([starts().length, overviewPayloads.size]);
+  receipts = receipt("SAVED");
+  await advance(1000);
+  const at = told.findIndex(([, , result]) => result.started);
+  out.push([starts().length, told.slice(at).filter(([coin]) => coin !== null).length,
+    [...overviewPayloads.keys()]]);
+  // Nothing starts for a press that is refused or given up.
+  await start(["DD"]);
+  out.push(starts().length);
+  return out;
 """,
         sample,
     )
-    assert result == [[True] * 6, []]
+    started = [None, None, {"started": True}]
+    assert result == [[started], started, [0, 2], [1, 0, ["CC"]], 1]
 
 
-def test_nothing_on_the_page_starts_it_yet() -> None:
+def test_a_coin_with_too_few_candles_lacks_data_and_did_not_fail(sample: dict) -> None:
+    """The backend answers it as an error (no exchange gave valid data) and names why, exchange by
+    exchange. Only when every one of them names too few candles is it missing data."""
+
+    result = _run(
+        """
+  const short = "INSUFFICIENT_DATA: Insufficient candle history.";
+  const down = "PROVIDER_DEGRADED: Provider public request failed: HTTP 500.";
+  const why = (failures) => {
+    const answer = refusal(503, "PROVIDER_DEGRADED", "No live public provider.");
+    answer.body.detail.error.provider_state_snapshot = failures &&
+      { data_quality: { provider_failures: failures } };
+    return answer;
+  };
+  const frames = {
+    "15m": why({ binance: short }),
+    "1H": why({ binance: short, okx: short }),
+    "4H": why({ binance: short, okx: down }),
+    "1D": why({ binance: down }),
+    "1W": why({}),
+    "1M": why(null),
+  };
+  await start(["AA"]);
+  await reply((one) => frames[one.timeframe]);
+  return tiles().map(([, frame, result]) => [frame, result.failed.missing]);
+""",
+        sample,
+    )
+    assert result == [
+        *[["15m", True], ["1H", True], ["4H", False], ["1D", False], ["1W", False], ["1M", False]]
+    ]
+
+
+def test_a_served_references_save_lasts_as_long_as_the_session_of_the_app(sample: dict) -> None:
+    result = _run(
+        """
+  receipts = receipt("SAVED");
+  const line = "Kept in the app's current session memory.";
+  await start(["AA"]);
+  await reply((one) => {
+    const made = answer(one);
+    if (["1H", "4H"].includes(one.timeframe)) {
+      made.body.reference_state = { status: "SERVED", display: { history_line: line } };
+    }
+    return made;
+  });
+  return [counts().AA, overviewSaves.pending(), overviewSaves.stateOf("run_AA_4H"),
+    overviewSaves.stateOf("run_AA_1D"), overviewSaves.stateOf("run_ZZ_1D")];
+""",
+        sample,
+    )
+    assert result == [_counts(saved=4, session=2), 0, "SESSION", "SAVED", None]
+
+
+def test_the_page_starts_an_analysis_in_one_place_only() -> None:
     code = re.sub(r"^\s*//.*$", "", app_code(), flags=re.MULTILINE)
-    assert code.count("runOverview(") == 1, "its definition, and no caller"
-    assert "overview" not in INDEX.read_text(encoding="utf-8").replace("overviewTemplate", "")
-    # One place asks for a single analysis, for the forms and for the overview alike.
-    assert code.count('"/v1/analyze"') == 1 and code.count("requestAnalysis(") == 3
-    assert code.count("askOverviewAgain(") == 1, "its definition, and no caller"
-    assert code.count("cancelOverviewWait(") == 2, "its definition, and leaveOverview"
-    # And neither the forms' order nor this one is ever sorted.
+    # The board's one function starts a run, and a press on a failed cell asks for that one again.
+    assert code.count("runOverview(") == 2, "its definition, and startOverview"
+    assert code.count("askOverviewAgain(") == 2, "its definition, and askCellAgain"
+    assert code.count("cancelOverviewWait(") == 3, "its definition, the button, leaveOverview"
+    # Three presses call it: the button under the coins, "Phân tích lại", a followed coin's own.
+    assert code.count("startOverview(") == 4
+    # One place asks the backend for an analysis; the batch route is not used by the page.
+    assert code.count('"/v1/analyze"') == 1 and code.count("requestAnalysis(") == 2
+    assert "analyze_batch" not in code
+    # And the order of the coins is never sorted.
     start = code.index("async function runOverview(")
-    assert "sort(" not in code[start : code.index("function readLocalWatchlist(", start)]
+    assert "sort(" not in code[start : code.index("function readLocalWatchlist(", start)].replace(
+        "[...blocks].sort(", ""
+    ), "but for the reasons of one NO_TRADE, which stand as the backend lists them"

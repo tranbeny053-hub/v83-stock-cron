@@ -1,0 +1,5 @@
+1 giờ
+chưa
+  | thấy
+BTC, 1 giờ: NO_TRADE: app không báo mua hay bán; không có cảnh báo biến động cực mạnh, nhưng không có nghĩa là an toàn; có cảnh báo thanh khoản; có cảnh báo chi phí mua bán
+Thanh khoản không đạt ở khung 1 giờ

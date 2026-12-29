@@ -18,7 +18,8 @@ REFUSED_BASES = frozenset(
 )
 ORDINARY_B_COINS = frozenset({"ARB", "BB", "BNB", "CKB", "DGB", "SHIB", "TRB", "YB"})
 _VIETNAM = timezone(timedelta(hours=7))
-_TITLE = "Mức lỗ 24 giờ (ước tính)"
+# The owner's words of 2026-12-29: "Mức lỗ 24 giờ (ước tính)" was read as a loss of the past.
+_TITLE = "24 giờ tới có thể mất bao nhiêu?"
 _COMMON = {
     "schema": "risk-line.v1",
     "timeframe": "4H",

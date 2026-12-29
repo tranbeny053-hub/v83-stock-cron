@@ -20,7 +20,16 @@ STALE_FRONTEND_MARKERS = (
     "uncalibrated" + " — see Detail",
     "Open Detail for full probability" + " breakdown",
 )
-REQUIRED_FRONTEND_MARKERS = ("prob_up_pct", "prob_down_pct", "prob_timeout_pct")
+# What proves that the served script is this page and not an older one, that it draws what the
+# backend sends, and that it says what its figures are not. Until 2026-12-29 the three names of the
+# old percentages stood here: the page now takes those, with their disclaimer, from first-screen.v1.
+REQUIRED_FRONTEND_MARKERS = (
+    "board-display.v1",
+    "first-screen.v1",
+    "risk-line.v1",
+    "app không báo mua hay bán",
+    "Not validated by UCPE (UCPE chưa kiểm chứng)",
+)
 SENSITIVE_SYSTEM_FIELD_PARTS = ("url", "host", "username", "password", "key")
 DEFAULT_TIMEOUT = 10.0
 DEFAULT_CALIBRATION_TIMEOUT = 120.0

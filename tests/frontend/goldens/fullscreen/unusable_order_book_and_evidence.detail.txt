@@ -1,19 +1,35 @@
-BTC/USDT · 1H
-Dữ liệu:
-TỐT.
-Chỉ có giá OKX.
-KHÔNG GIAO DỊCH (NO_TRADE)
+BTC · 1 giờ
+Khung 1H, nến đóng lúc 19:00 ngày 6/6 (giờ Việt Nam)
+Đóng
+Kết quả kiểm tra
+NO_TRADE: app không báo mua hay bán
 Lý do: không đo được thanh khoản vì dữ liệu sổ lệnh thiếu hoặc không dùng được. Đây là thiếu dữ liệu, không phải nhận định về thị trường.
 Lý do: chưa có bằng chứng app đoán đúng hướng giá ở khung này. Không có cảnh báo rủi ro nào đang bật, nhưng điều đó không có nghĩa là an toàn.
+Trong khoảng 9 ngày qua, không có nến 1 giờ nào đóng thấp hơn nến trước đó, nên ô này chưa có vạch đỏ. Đây không phải xác suất lỗ.
 Đây là kết quả của bước kiểm tra, không phải nhận định về thị trường.
-Con số cũ, chỉ để tham khảo
+24 giờ tới
+Chưa có số: khung 4 giờ đang phân tích.
+Thanh khoản, chi phí, dữ liệu
+Chênh giá mua/bán
+chưa đo được
+Tiền chờ ở 5 mức giá tốt nhất, bên ít hơn
+chưa đo được
+Tổng chi phí mua rồi bán
+0,20%
+Kết quả này tính tới
+01:00 ngày 7/6
+Lưu kết quả
+This cost is fees only, and so is the decision band it sets: slippage could not be estimated from the order book.
+Dữ liệu khung này: TỐT.
+Chỉ có giá OKX.
+Con số lên/xuống cũ: không tốt hơn tung đồng xu
+Trên dữ liệu đã đo, công thức này đoán hướng không tốt hơn tung đồng xu
 Lên
 41%
 Xuống
 39%
 Gần như đứng yên (trong khoảng ±0,20%)
 20%
-Trên dữ liệu đã đo, công thức này đoán hướng không tốt hơn tung đồng xu
 Hướng mà công thức nghiêng về chỉ đúng 47,9% (1H), 47,2% (4H) và 49,3% (1D).
 Khi giá đi rõ ràng, công thức tự cho là đúng 60-64%; thực tế chỉ đúng 46-48%.
 Đo trên hợp đồng futures USDT của Binance, 2021-2024. Đó không phải giá spot mà app này đọc, nên chỉ là số tham khảo gần nhất đang có. Khung 15m, 1W và 1M chưa được đo.
@@ -38,8 +54,6 @@ Horizon end (UTC)
 2026-06-06T18:00:00Z
 Data
 OK: Live data. Latest candle 0s old.
-Storage
-No storage configured — analyses are kept only until the server restarts
 In band (inside the decision band)
 20.04% (band ±0.20%)
 Up (above the band)

@@ -212,7 +212,7 @@ def test_no_screen_for_acceptance_or_unnamed_venue(kwargs):
 def test_gate_and_evidence_qualifier(block, sentence):
     reason = "Lý do: " + sentence
     assert screen(block)["no_trade"] == {
-        "headline": "KHÔNG GIAO DỊCH (NO_TRADE)",
+        "headline": "NO_TRADE: app không báo mua hay bán",
         "reason_lines": [reason],
         "framing": MARKET if block[1] == "RISK" else CHECK,
     }
