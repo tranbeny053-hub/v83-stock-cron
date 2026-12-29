@@ -4417,14 +4417,26 @@ let overviewActive = false;
 // What that run was started with, from its first analysis on: one of its analyses that failed can
 // be asked for again.
 let overviewLast = null;
+// The press that waits until there is room for its saves, or null. Until it starts, the overview
+// before is still the one that is told of its saves and can be asked again.
+let overviewWait = null;
 
-// The overview is left: closed, or a new one takes its place. No further analysis is asked for, and
-// what is still on its way is told to no one. Another analysis may start. The walk over the saves
-// goes on: the backend goes on saving, and the next overview needs the number.
+// The press that waits is given up: nothing of it was asked for, and the overview before stays
+// exactly as it is. Another analysis may start.
+function cancelOverviewWait() {
+  if (!overviewWait) return;
+  overviewWait = null;
+  overviewSaves.wake();
+  setAnalysisActive(false);
+}
+
+// The overview is left, and a press that waits for its turn with it. No further analysis is asked
+// for, and what is still on its way is told to no one. Another analysis may start. The walk over
+// the saves goes on: the backend goes on saving, and the next overview needs the number.
 function leaveOverview() {
+  cancelOverviewWait();
   overviewRun += 1;
   overviewLast = null;
-  overviewSaves.wake();
   if (!overviewActive) return;
   overviewActive = false;
   setAnalysisActive(false);
@@ -4446,14 +4458,13 @@ function clearOverview() {
 //   unknown, not_retained, whenever that changes (after the run has ended, too);
 // - onTile(null, null, { waiting }): it has not started yet, because so many saves of the overview
 //   before are not done. Thirty more would not fit beside them in the backend's queue.
-// Resolves to DONE, to LEFT, or at once to BUSY: another analysis is running.
+// The overview before is left when this one starts, not when it is pressed.
+// Resolves to DONE, to LEFT (also when the wait was given up), or at once to BUSY: another analysis
+// is running, or another press waits.
 async function runOverview(coins, analysisMode, onTile) {
   if (analysisActive) return "BUSY";
-  leaveOverview();
-  const number = overviewRun;
-  const left = () => number !== overviewRun;
-  const tell = (...result) => {
-    if (left()) return;
+  const tellUnless = (over) => (...result) => {
+    if (over()) return;
     try {
       onTile(...result);
     } catch (error) {
@@ -4461,11 +4472,19 @@ async function runOverview(coins, analysisMode, onTile) {
       console.error(error);
     }
   };
-  overviewActive = true;
+  const wait = {};
+  const givenUp = () => overviewWait !== wait;
+  overviewWait = wait;
   setAnalysisActive(true);
   const saves = overviewSaves;
-  await saves.room(maxOverviewSavesPending, tell, left);
-  if (left()) return "LEFT";
+  await saves.room(maxOverviewSavesPending, tellUnless(givenUp), givenUp);
+  if (givenUp()) return "LEFT";
+  overviewWait = null;
+  overviewRun += 1;
+  const number = overviewRun;
+  const left = () => number !== overviewRun;
+  const tell = tellUnless(left);
+  overviewActive = true;
   overviewPayloads.clear();
   const run = saves.open(tell);
   const overview = { analysisMode, saves, run, tell, left };

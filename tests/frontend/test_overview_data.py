@@ -742,14 +742,18 @@ def test_an_overview_waits_until_no_more_than_six_saves_are_open(sample: dict) -
   saved += 1;
   await advance(1000);
   out.started = [overviewSaves.pending() - 6, asked().slice(count)];
+  // While it waited, the overview before was told of its saves; from here on it is told nothing.
+  out.before = [counts(), told.filter(([coin]) => coin !== null).length];
+  const toldBefore = told.length;
   await reply();
-  out.done = [run.result, shut(), waits().length, told.filter(([coin]) => coin === "AA").length];
+  out.done = [run.result, shut(), waits().length];
   // One walk for all: what the overview before left open is asked for first.
   saved = 12;
   const from = receiptsAsked();
   receipts = receipt("SAVED");
   await advance(1000);
   out.rest = receiptPaths().slice(from);
+  out.after = [...new Set(told.slice(toldBefore).map(([coin]) => coin))];
   return out;
 """,
         sample,
@@ -760,7 +764,9 @@ def test_an_overview_waits_until_no_more_than_six_saves_are_open(sample: dict) -
     assert result["seven"] == [[None, None, 7], 0]
     # Six are open: it starts, and the six it analyses now are to be saved as well.
     assert result["started"] == [6, _names("CC")]
-    assert result["done"] == ["DONE", [False, False], 6, 0], "12 to 7, each told once"
+    assert result["before"] == [{"AA": _counts(saved=6)}, 6]
+    assert result["done"] == ["DONE", [False, False], 6], "12 to 7, each told once"
+    assert result["after"] == ["CC"]
     rest = [f"run_BB_{frame}" for frame in FRAMES] + [f"run_CC_{frame}" for frame in FRAMES]
     assert result["rest"] == rest
 
@@ -793,10 +799,110 @@ def test_leaving_ends_the_wait_at_once(sample: dict, how: str) -> None:
         sample,
         how=how,
     )
-    # The answers of the overview before stay readable until the next one really starts.
+    # What was left stays readable until the next one really starts; a session's answers do not.
     kept = 2 if how == "left" else 0
     assert result[:6] == [None, [True, True], "LEFT", [False, False], 12, kept]
     assert result[6:] == (["LEFT", None, "EE 1M METRICS_ONLY"] if how == "left" else [])
+
+
+def test_a_press_that_is_given_up_leaves_the_overview_before_as_it_was(sample: dict) -> None:
+    result = _run(
+        _FAILED
+        + """
+  receipts = receipt("PENDING");
+  const see = () => [[...overviewPayloads].map(([coin, answers]) => [coin, [...answers.keys()]]),
+    counts(), overviewSaves.pending()];
+  await start(["AA", "BB"]);
+  await reply(partly);
+  await reply();
+  const out = { before: see() };
+  let sent = asked().length;
+  const run = await start(["CC"]);
+  // While it waits: nothing else starts, and nothing of the overview before is asked for again.
+  out.waiting = [run.result, shut(), see(), (await start(["DD"])).result,
+    (await again("AA", "1H")).result, asked().length - sent];
+  cancelOverviewWait();
+  out.free = shut();
+  await settle();
+  out.givenUp = [run.result, see(), asked().length - sent];
+  // It hears of its saves, and what failed in it can be asked for again.
+  receipts = receipt("SAVED");
+  await advance(1000);
+  out.saves = counts();
+  const press = await again("AA", "1H");
+  await reply();
+  out.again = [press.result, asked().slice(sent), counts().AA, overviewPayload("AA", "1H").run_id];
+  // The next press starts as ever.
+  sent = asked().length;
+  const next = await start(["EE"]);
+  await reply();
+  out.next = [next.result, asked().length - sent, [...overviewPayloads.keys()]];
+  return out;
+""",
+        sample,
+    )
+    free, busy = [False, False], [True, True]
+    kept = [["AA", ["15m", "4H", "1D", "1W"]], ["BB", FRAMES]]
+    before = [kept, {"AA": _counts(pending=4), "BB": _counts(pending=6)}, 10]
+    assert result["before"] == before
+    assert result["waiting"] == [None, busy, before, "BUSY", "BUSY", 0]
+    assert result["free"] == free, "at once"
+    assert result["givenUp"] == ["LEFT", before, 0]
+    assert result["saves"] == {"AA": _counts(saved=4), "BB": _counts(saved=6)}
+    one_more = [["AA 1H METRICS_ONLY"], _counts(saved=5), "run_AA_1H"]
+    assert result["again"] == ["DONE", *one_more]
+    assert result["next"] == ["DONE", 6, ["EE"]]
+
+
+def test_a_press_after_one_that_was_given_up_waits_anew(sample: dict) -> None:
+    result = _run(
+        """
+  receipts = receipt("PENDING");
+  await start(["AA", "BB"]);
+  await reply();
+  await reply();
+  const first = await start(["CC"]);
+  cancelOverviewWait();
+  const second = await start(["DD"]);
+  const out = [first.result, second.result, shut(), asked().length];
+  receipts = receipt("SAVED");
+  await advance(1000);
+  out.push(asked().slice(12));
+  await reply();
+  return [...out, second.result, shut()];
+""",
+        sample,
+    )
+    assert result == ["LEFT", None, [True, True], 12, _names("DD"), "DONE", [False, False]]
+
+
+def test_giving_up_a_wait_stops_nothing_that_has_started(sample: dict) -> None:
+    result = _run(
+        _FAILED
+        + """
+  const out = [];
+  cancelOverviewWait();
+  out.push(shut());
+  const run = await start(["AA", "BB"]);
+  cancelOverviewWait();
+  out.push(shut());
+  await reply(partly);
+  await reply();
+  out.push(run.result, tiles().length);
+  const press = await again("AA", "1H");
+  cancelOverviewWait();
+  out.push(shut());
+  await reply();
+  out.push(press.result, shut());
+  void fire($("#singleForm"), "submit");
+  await settle();
+  cancelOverviewWait();
+  return [...out, shut()];
+""",
+        sample,
+    )
+    free, busy = [False, False], [True, True]
+    assert result == [free, busy, "DONE", 12, busy, "DONE", free, busy]
 
 
 def test_a_wait_is_never_longer_than_the_walk(sample: dict) -> None:
@@ -1101,6 +1207,7 @@ def test_nothing_on_the_page_starts_it_yet() -> None:
     # One place asks for a single analysis, for the forms and for the overview alike.
     assert code.count('"/v1/analyze"') == 1 and code.count("requestAnalysis(") == 3
     assert code.count("askOverviewAgain(") == 1, "its definition, and no caller"
+    assert code.count("cancelOverviewWait(") == 2, "its definition, and leaveOverview"
     # And neither the forms' order nor this one is ever sorted.
     start = code.index("async function runOverview(")
     assert "sort(" not in code[start : code.index("function readLocalWatchlist(", start)]
