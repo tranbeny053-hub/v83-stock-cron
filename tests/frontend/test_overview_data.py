@@ -86,6 +86,7 @@ def test_a_tile_holds_what_the_backend_sent_and_nothing_else(payloads: dict) -> 
             "data": data and {key: data[key] for key in ("word", "tone", "text")},
             "no_trade": (screen.get("no_trade") or {}).get("headline"),
             "reference_close_utc": view["time"]["reference_close_utc"],
+            "horizon_end_utc": view["time"]["horizon_end_utc"],
             "risk_line": expected_risk,
             "blocks": ((payload.get("board_display") or {}).get("falls") or {}).get("blocks"),
             "lamps": lamps[name],
@@ -208,7 +209,7 @@ def test_what_is_missing_or_unknown_gives_a_neutral_tile_never_a_clear_one(paylo
                                                                       "gates")), name
     empty = {
         **dict.fromkeys(("run_id", "state", "headline", "data", "no_trade")),
-        **{"reference_close_utc": None, "risk_line": None, "blocks": None,
+        **{"reference_close_utc": None, "horizon_end_utc": None, "risk_line": None, "blocks": None,
            "lamps": UNMEASURED},
         **{"skill_not_demonstrated": False, "system": []},
     }
@@ -277,26 +278,24 @@ _RUN = r"""
   };
   const shut = () => Boolean($("#start").disabled);
   // A clock moved by hand: no test waits.
-  let now = Date.now();
-  Date.now = () => now;
   let timers = [];
   let timerIds = 0;
   globalThis.setTimeout = (callback, delay) => {
-    timers.push({ id: ++timerIds, at: now + delay, callback });
+    timers.push({ id: ++timerIds, at: pageNow + delay, callback });
     return timerIds;
   };
   globalThis.clearTimeout = (id) => { timers = timers.filter((one) => one.id !== id); };
   const advance = async (ms) => {
-    const end = now + ms;
+    const end = pageNow + ms;
     for (;;) {
       const [next] = timers.filter((one) => one.at <= end).sort((x, y) => x.at - y.at);
       if (!next) break;
       timers = timers.filter((one) => one !== next);
-      now = next.at;
+      pageNow = next.at;
       next.callback();
       await settle();
     }
-    now = end;
+    pageNow = end;
   };
   // What is told of tiles, and the counts of saves last told for each coin.
   const tiles = () => told.filter(([, , result]) => !result.saves && !result.waiting &&
@@ -608,8 +607,8 @@ def test_one_walk_asks_for_one_save_at_a_time_in_the_order_of_the_answers(sample
 
 
 def test_the_counts_are_told_for_each_coin_whenever_they_change(sample: dict) -> None:
-    """Every state is the backend's own; a receipt that cannot be had is unknown at once, and the
-    walk goes on to the next."""
+    """Every state is the backend's own; a save it does not know, or a receipt that makes no sense,
+    is unknown at once, and the walk goes on to the next."""
 
     result = _run(
         """
@@ -618,7 +617,7 @@ def test_the_counts_are_told_for_each_coin_whenever_they_change(sample: dict) ->
     const [, coin, frame] = id.split("_");
     if (coin === "BB") return receipt("SAVED")(id);
     if (frame === "1W") return { status: 404, body: {} };
-    if (frame === "1M") return null;
+    if (frame === "1M") return { status: 200, body: {} };
     return receipt(states[frame])(id);
   };
   const run = await start(["AA", "BB"]);
@@ -637,6 +636,141 @@ def test_the_counts_are_told_for_each_coin_whenever_they_change(sample: dict) ->
     order = [f"run_{coin}_{frame}" for coin in ("AA", "BB") for frame in FRAMES]
     assert result[3] == order, "each asked for once, in the order of the answers"
     assert result[4:] == [True, True]
+
+
+@pytest.mark.parametrize("failure", ["null", "{status: 500, body: {}}", "{status: 502, body: null}",
+                                     "{status: 503, body: {}}", "{status: 429, body: {}}"])
+def test_no_answer_to_a_receipt_says_nothing_of_the_save(sample: dict, failure: str) -> None:
+    """A phone's network that flaps, or a server in trouble: the saves stay open, and thirty more
+    are not sent beside them. Once there is an answer again, it counts."""
+
+    result = _run(
+        f"""
+  receipts = () => ({failure});
+"""
+        + """
+  await start(["AA", "BB"]);
+  await reply();
+  await reply();
+  const next = await start(["CC"]);
+  await advance(30000);
+  const out = [counts(), next.result, waits().at(-1), asked().length, receiptsAsked()];
+  receipts = receipt("SAVED");
+  await advance(1000);
+  // All twelve are saved: only the six new analyses count.
+  out.push(overviewSaves.pending(), asked().slice(12));
+  return out;
+""",
+        sample,
+    )
+    assert result[0] == {coin: _counts(pending=6) for coin in ("AA", "BB")}
+    assert result[1:4] == [None, [None, None, 12], 12]
+    assert result[4] == 31, "one request a second, whatever is open"
+    assert result[5:] == [6, _names("CC")]
+
+
+def test_no_answer_is_given_up_with_the_others_after_ninety_seconds(sample: dict) -> None:
+    result = _run(
+        """
+  receipts = () => null;
+  await start(["AA"]);
+  await reply();
+  await advance(89999);
+  const out = [counts().AA];
+  await advance(1);
+  out.push(counts().AA, overviewSaves.pending());
+  const before = receiptsAsked();
+  await advance(60000);
+  return [...out, receiptsAsked() - before];
+""",
+        sample,
+    )
+    assert result == [_counts(pending=6), _counts(unknown=6), 0, 0]
+
+
+def test_one_receipt_without_an_answer_does_not_hide_the_others(sample: dict) -> None:
+    result = _run(
+        """
+  receipts = (id) => id === "run_AA_15m" ? { status: 500, body: {} } : receipt("SAVED")(id);
+  await start(["AA"]);
+  await reply();
+  await advance(1000);
+  return [counts().AA, receiptPaths().slice(0, 6)];
+""",
+        sample,
+    )
+    assert result[0] == _counts(saved=5, pending=1)
+    assert result[1] == [f"run_AA_{frame}" for frame in FRAMES]
+
+
+_SIGN_OUT = """
+  // The sign-out waits for `out(status)`; everything else is answered as ever.
+  let out = null;
+  const usual = serve;
+  let outs = 0;
+  serve = (path, options) => {
+    if (path !== "/v1/auth/logout") return usual(path, options);
+    outs += 1;
+    return new Promise((done) => { out = (status) => done(status ? { status, body: {} } : null); });
+  };
+"""
+
+
+@pytest.mark.parametrize("answer", [200, 401])
+def test_from_the_press_on_the_sign_out_nothing_more_is_analysed(
+    sample: dict, answer: int
+) -> None:
+    result = _run(
+        _SIGN_OUT
+        + """
+  const run = await start(["AA", "BB"]);
+  void fire($("#logoutButton"), "click");
+  await settle();
+  // The coin in flight is answered before the sign-out is.
+  await reply();
+  await advance(5000);
+  const seen = [asked().length, hidden("#workspace")];
+  // A second press asks for no second sign-out.
+  void fire($("#logoutButton"), "click");
+  await settle();
+  out(status);
+  await settle();
+  await advance(1000);
+  return [...seen, outs, asked().length, run.result, hidden("#workspace"), waiting.length,
+    analysisActive, signingOut];
+""",
+        sample,
+        status=answer,
+    )
+    assert result == [6, False, 1, 6, "LEFT", True, 0, False, None]
+
+
+@pytest.mark.parametrize("answer", [500, 0])
+def test_a_sign_out_that_failed_lets_the_run_go_on_where_it_stood(
+    sample: dict, answer: int
+) -> None:
+    result = _run(
+        _SIGN_OUT
+        + """
+  receipts = receipt("SAVED");
+  const run = await start(["AA", "BB"]);
+  void fire($("#logoutButton"), "click");
+  await settle();
+  await reply();
+  const seen = [asked().length];
+  out(status);
+  await settle();
+  seen.push(asked().slice(6));
+  await reply();
+  await advance(1000);
+  return [...seen, run.result, tiles().length, counts(), shut(), $("#sessionStatus").textContent];
+""",
+        sample,
+        status=answer,
+    )
+    assert result[:4] == [6, _names("BB"), "DONE", 12], "every cell has its answer"
+    assert result[4] == {coin: _counts(saved=6) for coin in ("AA", "BB")}
+    assert result[5:] == [False, "Log out failed — you are still signed in."]
 
 
 def test_what_is_open_ninety_seconds_after_the_last_answer_is_unknown(sample: dict) -> None:
@@ -700,14 +834,14 @@ def test_how_many_receipts_a_whole_overview_asks_for(
         """
   const done = new Map();
   const workers = [0, 0];
-  receipts = (id) => receipt(done.get(id) <= now ? "SAVED" : "PENDING")(id);
+  receipts = (id) => receipt(done.get(id) <= pageNow ? "SAVED" : "PENDING")(id);
   const run = await start(["A", "B", "C", "D", "E"]);
-  const began = now;
+  const began = pageNow;
   for (let coin = 0; coin < 5; coin += 1) {
     await advance(1400);
     await reply((one) => {
       const worker = workers[0] <= workers[1] ? 0 : 1;
-      workers[worker] = Math.max(workers[worker], now) + each * 1000;
+      workers[worker] = Math.max(workers[worker], pageNow) + each * 1000;
       done.set(`run_${one.symbol}_${one.timeframe}`, workers[worker]);
       return answer(one);
     });

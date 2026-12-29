@@ -203,11 +203,21 @@ function build(node) {
   return element;
 }
 const page = build(indexTree);
+// The page's clock stands at `clock` until a scenario moves `pageNow`: no test depends on the day
+// it is run on, and an analysis of the fixtures is as fresh as it was when it was made.
+let pageNow = Date.parse(clock);
+globalThis.Date = class extends Date {
+  constructor(...at) { super(...(at.length ? at : [pageNow])); }
+  static now() { return pageNow; }
+};
 document.body = page.querySelector("body");
 document.querySelector = (selector) => page.querySelector(selector);
 document.querySelectorAll = (selector) => page.querySelectorAll(selector);
 window.location.search = address;
 window.location.hash = fragment;
+const documentListeners = [];
+document.addEventListener = (type, listener) => documentListeners.push([type, listener]);
+document.hidden = false;
 const windowListeners = [];
 window.addEventListener = (type, listener) => windowListeners.push([type, listener]);
 // A link with another part after # opened in the same tab.
@@ -266,15 +276,16 @@ def run_page(
     fragment: str = "",
     observed: bool = False,
     before: str = "",
+    clock: str = "2026-06-06T12:05:00Z",
     **data: Any,
 ) -> Any:
     """`scenario` is an async function's body that returns JSON: it runs once app.js has started
     on the page opened at `address` ("?…") and `fragment` ("#…"). `data` are constants it may
     read; `before` runs before app.js. `observed` gives the page a mutation observer, so its texts
-    are shown in Vietnamese."""
+    are shown in Vietnamese. `clock` is the time it is: five minutes after the fixtures' candles."""
 
     assert harness.NODE is not None, "node is required to run the real app.js"
-    page = {"address": address, "fragment": fragment, "observed": observed}
+    page = {"address": address, "fragment": fragment, "observed": observed, "clock": clock}
     constants = {"indexTree": index_tree(), **page, **data}
     script = "\n".join(
         [

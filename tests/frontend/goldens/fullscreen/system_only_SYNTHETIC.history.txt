@@ -1,7 +1,7 @@
 BTC · 1 giờ
 Khung 1H, phân tích lúc 19:00 ngày 6/6 (giờ Việt Nam)
 Đóng
-Bản đã lưu không kèm các con số ước tính. Phân tích lại để xem.
+Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại để xem.
 Kết quả kiểm tra
 Analysis is blocked because the system-wide safety shutdown is active.
 The gates' disposition, not a market call: a gate outcome is not a forecast to act on.

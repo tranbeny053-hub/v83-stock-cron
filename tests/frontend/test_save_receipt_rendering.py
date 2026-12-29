@@ -236,10 +236,7 @@ def test_each_state_is_shown_in_its_row_and_no_other_line_moves() -> None:
 
 
 UNREADABLE = {
-    "requestFails": "null",
     "unknownRun": '{ status: 404, body: { detail: { error: { code: "RUN_NOT_FOUND" } } } }',
-    "serverError": "{ status: 500, body: {} }",
-    "nullBody": "ok(null)",
     "listBody": 'ok([good(id)])',
     "textBody": 'ok("SAVED")',
     "otherSchemaVersion": 'ok({ ...good(id), schema_version: "save_receipt.v2" })',
@@ -277,6 +274,24 @@ def test_an_answer_the_page_cannot_read_is_never_a_save() -> None:
     assert result.pop("readable") == [TEXT["SAVED"], ""]
     lost = " · 6 khung giờ chưa xác nhận lưu xong, có thể mất khỏi Lịch sử"
     assert result == dict.fromkeys(UNREADABLE, [SHORT["FAILED"], TEXT["FAILED"], lost])
+
+
+def test_no_answer_reads_as_a_save_on_its_way_and_then_as_not_confirmed() -> None:
+    result = _opened(
+        """
+  const out = [];
+  const nothing = [null, { status: 503, body: {} }, { status: 200, body: null }];
+  for (const answer of nothing.map((one) => () => one)) {
+    const early = await ask(stored.OK, answer);
+    await advance(90000);
+    const cell = opened().querySelector("[data-save-receipt]");
+    out.push([early.saved, cell.textContent, $("#savesSaid").textContent]);
+  }
+  return out;
+"""
+    )
+    lost = " · 6 khung giờ chưa xác nhận lưu xong, có thể mất khỏi Lịch sử"
+    assert result == [[TEXT["PENDING"], SHORT["FAILED"], lost]] * 3
 
 
 def test_the_state_shown_is_the_backends_whatever_storage_said_when_requested() -> None:

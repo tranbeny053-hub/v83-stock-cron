@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 from app_source import app_code, text_table, whole_app
 
+from crypto_probability_engine.detail import decision_synthesis
 from crypto_probability_engine.detail.decision_brief import REFERENCE_BANNER, reference_display
 
 LINE = "honesty_line"
@@ -153,6 +154,10 @@ def test_a_translated_text_carries_the_same_figures(pairs) -> None:
         assert _digits(shown) == expected, (english, shown)
 
 
+CONFLICT = (
+    "DATA_CONFLICT: Provider price conflict.; disagreement_bps=31.5; using binance public live "
+    "data because cross-provider confirmation is optional."
+)
 SAMPLES = [
     "BTC/USDT · 15m setup / ~90m horizon",
     "In band: 61 of 163 matured six-bar outcomes over the last 28 days ended inside today's "
@@ -180,8 +185,7 @@ SAMPLES = [
     "DEMO: Demo data: not a live market view.",
     "Single-provider live data; cross-provider confirmation unavailable., Single-provider live "
     "data; cross-provider confirmation unavailable.",
-    "DATA_CONFLICT: Provider price conflict.; disagreement_bps=31.5; using binance public live "
-    "data because cross-provider confirmation is optional.",
+    CONFLICT,
     "The model has not been evaluated on this timeframe because fewer than 200 resolved outcomes "
     "are available. Reported resolved outcomes: unavailable.",
     "On an unavailable number of resolved outcomes, the observed directional accuracy did not "
@@ -214,6 +218,28 @@ def test_texts_with_a_value_keep_it() -> None:
         assert shown is not None, english
         expected = _digits(english.replace("(UTC+07)", ""))
         assert _digits(shown) == expected, (english, shown)
+
+
+def test_a_conflict_says_why_one_exchange_was_enough() -> None:
+    assert _translate([CONFLICT, "DATA_CONFLICT: Provider price conflict."]) == [
+        "Các sàn báo giá lệch nhau quá mức cho phép (độ lệch 31.5 bps). App dùng giá của binance, "
+        "vì việc đối chiếu giữa các sàn là tùy chọn.",
+        "Các sàn báo giá lệch nhau quá mức cho phép.",
+    ]
+
+
+def test_every_role_of_a_timeframe_is_said_in_vietnamese() -> None:
+    """A pattern puts the backend's word for the role into its sentence: a role without an entry
+    would stand there in English ("Vai trò của khung 1W: regime context")."""
+
+    sentences = [decision_synthesis._timeframe_role(name)["plain_english"] for name in
+                 (*decision_synthesis._TIMEFRAME_ROLES, "3D")]
+    assert len(sentences) == 7
+    for english, shown in zip(sentences, _translate(sentences), strict=True):
+        said = shown.split(";")[0]
+        assert said.startswith("Vai trò của khung ") and VIETNAMESE.search(said), english
+        role = english.split(" is interpreted as ")[1].split(";")[0]
+        assert role not in shown, english
 
 
 def test_every_pattern_is_tried_on_a_text(pairs) -> None:
@@ -542,6 +568,7 @@ def test_every_entry_belongs_to_a_text_that_still_exists() -> None:
     # Words the backend or the page builds from a code or another word.
     built = {
         "tactical timing", "tactical swing bridge", "setup quality", "swing context",
+        "regime context",
         "macro backdrop", "unspecified context", "BALANCED",
     }
     dead = [

@@ -78,7 +78,9 @@ RISK_HEADINGS = {"Risk summary", "Risk / Gates", "Risk note", "Gate brief risk n
 SURFACES = ("board", "detail", "history")
 TECHNICAL_FOLD = "Thông tin khác (kỹ thuật)"
 OLD_CHANCES = "Con số lên/xuống cũ: không tốt hơn tung đồng xu"
-NOT_WITH_A_RECORD = "Bản đã lưu không kèm các con số ước tính. Phân tích lại để xem."
+NOT_WITH_A_RECORD = (
+    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại để xem."
+)
 # The titles of a detail's three open parts, on a timeframe that has no loss line of its own.
 PARTS = ("Kết quả kiểm tra", "24 giờ tới", "Thanh khoản, chi phí, dữ liệu")
 

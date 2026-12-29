@@ -587,7 +587,7 @@ _HISTORY = """
   const open = (at) => fire(rows()[at].querySelector("button"), "click");
   const records_ = () => $("#recentList").querySelectorAll(".detail");
 """
-WITHOUT = "Bản đã lưu không kèm các con số ước tính. Phân tích lại để xem."
+WITHOUT = "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại để xem."
 
 
 @pytest.fixture(scope="module")

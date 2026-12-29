@@ -353,6 +353,7 @@ const VI_TEXTS = {
   "tactical swing bridge": "nối ngắn hạn với vài ngày",
   "setup quality": "xem điều kiện ở khung chính",
   "swing context": "bối cảnh vài ngày",
+  "regime context": "bối cảnh nhiều tuần",
   "macro backdrop": "bối cảnh nhiều tháng",
   "unspecified context": "bối cảnh chung",
 
@@ -609,7 +610,7 @@ const VI_PATTERNS = [
         ...(m[1] ? [`độ lệch ${m[1]} bps`] : []),
         ...(m[2] ? [`cây nến đóng lúc ${m[2]}`] : []),
       ];
-      return `Các sàn báo giá lệch nhau quá mức cho phép${facts.length ? ` (${facts.join("; ")})` : ""}.${m[3] ? ` App dùng giá của ${m[3]}.` : ""}`;
+      return `Các sàn báo giá lệch nhau quá mức cho phép${facts.length ? ` (${facts.join("; ")})` : ""}.${m[3] ? ` App dùng giá của ${m[3]}, vì việc đối chiếu giữa các sàn là tùy chọn.` : ""}`;
     },
   ],
   [/^Decision view: (.+)$/, (m) => `Kết luận của app: ${viPart(m[1])}`],
@@ -699,7 +700,7 @@ const VI_PATTERNS = [
   [/^Evidence: ([a-z0-9_.]+(?:, [a-zA-Z0-9_.]+)*)$/i, (m) => `Lấy từ: ${m[1]}`],
   [
     /^(\w+) is interpreted as ([a-z ]+); it does not change the underlying probability values\.$/,
-    (m) => `Khung ${m[1]} dùng để ${viPart(m[2])}; điều này không đổi các phần trăm.`,
+    (m) => `Vai trò của khung ${m[1]}: ${viPart(m[2])}; điều này không đổi các phần trăm.`,
   ],
   [
     /^UP (\S+) \/ DOWN (\S+) \/ IN BAND (\S+)$/,
@@ -1590,8 +1591,18 @@ function appendDefinitionRows(dl, values) {
   }
 }
 
-// One coin in one timeframe: the only place that asks for a single analysis.
-function requestAnalysis(symbol, analysisMode, timeframe) {
+// A sign-out on its way: settled once it is answered, and the page is what the answer makes of it.
+let signingOut = null;
+
+// One coin in one timeframe: the only place that asks for a single analysis. From the press on the
+// sign-out nothing is sent until that is answered: then the session is over, or, if it could not be
+// ended, a run goes on where it stood.
+async function requestAnalysis(symbol, analysisMode, timeframe) {
+  if (signingOut) {
+    const generation = sessionGeneration;
+    await signingOut;
+    if (workspace.hidden || generation !== sessionGeneration) throw new Error("Analysis failed.");
+  }
   return sessionApi("/v1/analyze", {
     method: "POST",
     body: JSON.stringify({ symbol, analysis_mode: analysisMode, timeframe }),
@@ -1771,7 +1782,8 @@ function storedDetail(run, stored, close) {
     const parts = [textBlock("p", "Detail Analysis is unavailable for this result.")];
     return detailFrame(runTitle(run), null, close, parts, []);
   }
-  const without = "Bản đã lưu không kèm các con số ước tính. Phân tích lại để xem.";
+  const without =
+    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại để xem.";
   const when = vietnamMoment(run.as_of_utc);
   const reference = storedReferencePart(run, saved);
   const old = reference ? null : storedChancesFold(run, saved);
@@ -2886,6 +2898,11 @@ function handleSessionExpired(generation) {
 }
 
 document.querySelector("#logoutButton").addEventListener("click", async () => {
+  if (signingOut) return;
+  let answered;
+  signingOut = new Promise((done) => {
+    answered = done;
+  });
   try {
     await api("/v1/auth/logout", { method: "POST" });
     resetToLoggedOut();
@@ -2897,6 +2914,9 @@ document.querySelector("#logoutButton").addEventListener("click", async () => {
     sessionStatus.textContent = "Log out failed — you are still signed in.";
     // The line stands at the foot of the page, the button at its head.
     sessionStatus.scrollIntoView({ block: "center" });
+  } finally {
+    signingOut = null;
+    answered();
   }
 });
 
@@ -2919,34 +2939,29 @@ function coinsFromRadarText(text) {
   return [...new Set(found)];
 }
 
-// Radar lists stocks and gold in a table of their own, between these two: its heading, and the
-// notes under it.
+// Radar lists stocks and gold in a table of their own under this heading. It ends at the notes, at
+// the app's address, or at a line that begins with a sign (📡, 📊, 🔸, ⚠), and nowhere else: a line
+// without a pair can be a row's note or the head of a column.
 const radarTableHeading = "cổ phiếu và vàng";
-const radarTableEnd = "lưu ý";
+const radarTableEnd = "lưu ý|mở các mã này|https?://";
 
-// The names of a Radar message: `coins`, and `others` (stocks and gold). What stands under the
-// table's heading is `others`, line by line, up to the notes. A line that begins with a sign (📡,
-// 📊, 🔸, ⚠), or that names no pair, ends the table too: from there on a name is a coin again, as in
-// any message without a table, so a shape not known here gives coins. Only "Cổ phiếu: …" and
-// "Vàng: …", the table's own words for a part that is empty, do not end it: the gold may still
-// follow. A name in both places is a coin. Line breaks may have been lost on the way: the heading
-// and the notes begin a line here wherever they stand.
+// The names of a Radar message: `coins`, and `others` (stocks and gold). What stands in the table
+// is `others`: those are offered and never chosen, so a coin that got in there by mistake is
+// offered too. That is the safe side. A name in both places is a coin. Line breaks may have been
+// lost on the way: the heading and the end begin a line here wherever they stand.
 function radarNames(text) {
   const coins = [];
   const others = [];
+  const heading = new RegExp(`^${radarTableHeading}`, "iu");
+  const end = new RegExp(`^\\s*(?:${radarTableEnd}|\\p{So})`, "iu");
   let apart = false;
   const lines = String(text ?? "")
     .normalize("NFC")
     .replace(new RegExp(`${radarTableHeading}|${radarTableEnd}`, "giu"), "\n$&")
     .split(/\r\n|\r|\n/);
   for (const line of lines) {
-    if (!line.trim()) continue;
-    const begins = (words) => line.toLowerCase().startsWith(words);
-    const names = coinsFromRadarText(line);
-    if (begins(radarTableHeading)) apart = true;
-    else if (begins(radarTableEnd) || /^\s*\p{So}/u.test(line)) apart = false;
-    else if (!names.length && !/^\s*(?:cổ phiếu|vàng):/iu.test(line)) apart = false;
-    (apart ? others : coins).push(...names);
+    apart = heading.test(line) || (apart && !end.test(line));
+    (apart ? others : coins).push(...coinsFromRadarText(line));
   }
   const found = new Set(coins);
   return { coins: [...found], others: [...new Set(others)].filter((name) => !found.has(name)) };
@@ -3168,9 +3183,11 @@ const maxOverviewSavesPending = 6;
 // to half a minute after its answers: longer than a card asks for its receipt. So ONE walk asks for
 // all of them, one at a time, in the order in which the answers came. A save that is settled is
 // never asked for again; one that is PENDING is asked for again after a second. The walk ends when
-// all are settled. What is still open ninety seconds after the last answer of its run is UNKNOWN,
-// and so is, at once, a save whose receipt cannot be had. An analysis asked for again after its
-// run has ninety seconds of its own.
+// all are settled. What is still open ninety seconds after the last answer of its run is UNKNOWN.
+// So is, at once, a save the backend does not know (404) or whose receipt makes no sense. No answer
+// at all, because of the network or a server in trouble, says nothing of the save: it stays open
+// and counts, and is asked for again. An analysis asked for again after its run has ninety seconds
+// of its own.
 function createOverviewSaves() {
   let saves = [];
   let analysing = 0;
@@ -3214,13 +3231,14 @@ function createOverviewSaves() {
     tellCounts(changed);
   }
 
+  // The state of one save; null for no answer.
   async function ask(save) {
     try {
       const state = saveReceiptState(await requestSaveReceipt(save), save.run_id);
       // A served reference is "saved" for as long as the app holds it, and no longer.
       return state === "SAVED" && save.session ? "SESSION" : (state ?? "UNKNOWN");
-    } catch {
-      return "UNKNOWN";
+    } catch (error) {
+      return error?.status === 404 || error?.status < 300 ? "UNKNOWN" : null;
     }
   }
 
@@ -3231,7 +3249,9 @@ function createOverviewSaves() {
     for (let save = saves.find(isOpen); save; save = saves.find(isOpen)) {
       const state = await ask(save);
       if (mine.over) return;
-      if (state === "PENDING") {
+      if (state === null || state === "PENDING") {
+        // One receipt that is never answered does not keep the others from being asked for.
+        if (state === null) saves.push(...saves.splice(saves.indexOf(save), 1));
         await new Promise((done) => {
           mine.timer = setTimeout(done, OVERVIEW_ASK_AGAIN_MS);
         });
@@ -3546,6 +3566,7 @@ function tileOf(payload) {
         : null,
     no_trade: backendText(trade?.headline) ? trade.headline : null,
     reference_close_utc: view?.time?.reference_close_utc ?? null,
+    horizon_end_utc: view?.time?.horizon_end_utc ?? null,
     risk_line: tileRiskLine(sent.risk_line),
     blocks: boardDisplayOf(sent).blocks,
     lamps: Object.fromEntries(
@@ -3601,6 +3622,8 @@ const BOARD_WORDS = {
   lossOften: "Khoảng 20 ngày có 1 ngày như vậy.",
   lossTag: "App chưa kiểm chứng.",
   noLoss: "24 giờ tới",
+  // Once the 24 hours are over, in the figure's place. Between the two stands when.
+  lossOver: ["Số này đã hết hạn lúc", "Phân tích lại để xem số mới."],
   past: "Cú giảm quá mạnh trước đây, chỉ trong:",
   noWarning: "chưa\nthấy",
   unmeasured: "chưa\nđo được",
@@ -3650,6 +3673,8 @@ const BOARD_WORDS = {
   oldChances: "Con số lên/xuống cũ: không tốt hơn tung đồng xu",
   // The sheet behind "Vì sao?".
   whyTitle: "Vì sao coin nào cũng NO_TRADE?",
+  // Where an analysis that was judged is something else.
+  whyTitleSome: "Vì sao app không báo mua hay bán?",
   whyReason:
     "Trên dữ liệu 2021–2024, chưa có bằng chứng app đoán hướng giá tốt hơn tung đồng xu. Vì vậy, " +
     "app không báo mua hay bán. Cần thêm dữ liệu để kiểm tra lại. Chưa có ngày hẹn.",
@@ -3793,6 +3818,7 @@ function clearBoard() {
   hideWaiting();
   closeDetail();
   board = null;
+  checkLossEnds();
   document.querySelector("#board").hidden = true;
   document.querySelector("#bands").replaceChildren();
   showSlot();
@@ -3882,6 +3908,7 @@ function drawCounts() {
   drawFrameButtons();
   drawLegend();
   updateAgainButton();
+  checkLossEnds();
 }
 
 // The one state a cell is in: running, failed, NO_TRADE (only when the backend sent one), the first
@@ -4008,7 +4035,15 @@ function drawLoss(coin) {
   const answer = cells.get("4H");
   const risk = answer?.tile?.risk_line;
   const figure = answer ? risk?.figure : "…";
-  nodes.band.classList.toggle("bare", !figure);
+  const end = answer?.tile?.horizon_end_utc;
+  const over = Boolean(risk?.figure) && isOver(end);
+  board.bands.get(coin).lossOver = over;
+  nodes.band.classList.toggle("bare", !figure || over);
+  if (over) {
+    nodes.loss.replaceChildren();
+    nodes.note.textContent = overWords(end);
+    return;
+  }
   if (figure) {
     const [lead, more] = BOARD_WORDS.loss;
     nodes.loss.replaceChildren(lead, make("span", "", more, textBlock("b", figure)));
@@ -4022,6 +4057,45 @@ function drawLoss(coin) {
   nodes.loss.textContent = BOARD_WORDS.noLoss;
   nodes.note.textContent = risk?.line ?? noLossWords(answer);
 }
+
+// The loss figure is of the 24 hours that end where the backend's 4-hour analysis says so. From
+// then on it is shown nowhere: a board can be left open over night, or come back from a phone's
+// sleep.
+function isOver(endUtc) {
+  return Date.parse(endUtc ?? "") <= Date.now();
+}
+
+function overWords(endUtc) {
+  const [over, again] = BOARD_WORDS.lossOver;
+  return `${over} ${vietnamMoment(endUtc)}. ${again}`;
+}
+
+// Takes every figure away that has run out, and looks again when the next one does: one timer, and
+// no poll. A page that was asleep is looked at when it is seen again.
+let lossTimer = null;
+
+function checkLossEnds() {
+  clearTimeout(lossTimer);
+  lossTimer = null;
+  const ends = [];
+  for (const [coin, band] of board?.bands ?? []) {
+    const tile = band.cells.get("4H")?.tile;
+    if (band.lossOver || !tile?.risk_line?.figure) continue;
+    if (isOver(tile.horizon_end_utc)) {
+      drawLoss(coin);
+      drawLossPart(coin);
+    } else {
+      ends.push(Date.parse(tile.horizon_end_utc ?? ""));
+    }
+  }
+  const next = Math.min(...ends.filter(Number.isFinite));
+  if (Number.isFinite(next)) lossTimer = setTimeout(checkLossEnds, next - Date.now());
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkLossEnds();
+});
+window.addEventListener("pageshow", checkLossEnds);
 
 // Why there is no figure where the backend sent no sentence about it.
 function noLossWords(answer) {
@@ -4182,6 +4256,8 @@ function drawVerdict() {
   const nothing = count("other") ? "Kết quả chung" : "Không có kết quả nào";
   head.textContent = traded ? BOARD_WORDS.verdict : nothing;
   why.hidden = !unproven;
+  document.querySelector("#whyTitle").textContent =
+    traded + notJudged === total ? BOARD_WORDS.whyTitle : BOARD_WORDS.whyTitleSome;
   const parts = [];
   if (traded) parts.push(textBlock("b", "NO_TRADE"));
   if (alone) parts.push(`: ${BOARD_WORDS.reason}`);
@@ -4608,6 +4684,8 @@ function lossPart(coin, timeframe, payload) {
     const answer = board?.bands.get(coin)?.cells.get("4H");
     return part(elsewhere, textBlock("p", noLossWords(answer)));
   }
+  const end = decisionViewOf(own)?.time?.horizon_end_utc;
+  if (known.figure && isOver(end)) return part(elsewhere, textBlock("p", overWords(end)));
   if (timeframe !== "4H" && known.figure) {
     const there = pressable("quiet", go, () => {
       openDetail(coin, "4H", true);
@@ -4683,7 +4761,11 @@ function dataPart(payload, view, data) {
 
 // A served reference (BTC, ETH and others on 15m, 1H and 4H) says itself what its percentages are.
 function referencePart(payload, view) {
-  const display = renderReferenceDisplay(payload.reference_state.display);
+  // How long the app holds it is said once in a detail: beside its save (drawSaveState).
+  const { retention_line: held, ...rest } = payload.reference_state.display ?? {};
+  const display = renderReferenceDisplay(
+    referenceHistoryLine(payload) ? rest : { ...rest, retention_line: held },
+  );
   if (!display) return null;
   const label = backendText(payload.decision_brief?.uncalibrated_banner);
   return make(

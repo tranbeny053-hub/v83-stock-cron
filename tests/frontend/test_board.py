@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import re
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -594,9 +595,7 @@ def test_the_state_line_says_when_and_whether_news_was_read(payloads: dict) -> N
   return out;
 """,
         payloads,
-        before="Date.now = () => Date.parse('2026-12-29T02:06:00Z');\n"
-        "const FixedDate = class extends Date { constructor(...at) {"
-        " super(...(at.length ? at : [Date.now()])); } };\nglobalThis.Date = FixedDate;",
+        clock="2026-12-29T02:06:00Z",
     )
     assert result[0] == "Đang phân tích 1 coin, mỗi coin sáu khung giờ, có đọc tin tức"
     assert result[1] == f"Kết quả lúc 09:06, 29/12, có đọc tin tức {TAP}"
@@ -1080,8 +1079,11 @@ def test_a_served_reference_keeps_its_own_display_in_sight(payloads: dict) -> No
     found = _opened(payload)
     assert list(found["parts"])[-1] == display["title"] == "Descriptive reference"
     said = found["parts"][display["title"]]
-    lines = [value for key, value in display.items() if key not in ("title", "history_line")]
+    apart = ("title", "history_line", "retention_line")
+    lines = [value for key, value in display.items() if key not in apart]
     assert said[: len(lines)] == lines
+    # How long the app holds it is said once, beside its save.
+    assert display["retention_line"] not in found["open"]
     assert "In band (inside the decision band)" in said
     assert said[-1] == payload["decision_brief"]["uncalibrated_banner"]
     # It is held for this session of the app: a short word in the list, the backend's sentence under
@@ -1181,6 +1183,106 @@ def test_the_loss_figure_is_on_four_hours_only_and_the_others_lead_there(payload
     assert result[1] == [pegged["title"], pegged["line"]]
     assert result[2] == ["24 giờ tới", "Chưa có số: khung 4 giờ chưa phân tích được."]
     assert result[3:] == ["AA · 4 giờ", True]
+
+
+OVER = "Số này đã hết hạn lúc {}. Phân tích lại để xem số mới."
+
+
+def _moment(utc: str) -> str:
+    """The instant in the page's words, worked out here (Vietnam is seven hours ahead of UTC)."""
+
+    local = datetime.fromisoformat(utc) + timedelta(hours=7)
+    return f"{local:%H:%M} ngày {local.day}/{local.month}"
+
+
+def test_an_estimate_that_has_run_out_is_shown_nowhere(payloads: dict) -> None:
+    """A board left open over night: the figure was of the 24 hours that are over. The backend says
+    when (decision_view.time.horizon_end_utc of the 4-hour analysis)."""
+
+    end = payloads["loss"]["decision_view"]["time"]["horizon_end_utc"]
+    figure = payloads["loss"]["risk_line"]["display"]["figure"]
+    result = _board(
+        """
+  const left = () => Date.parse(end) - Date.now();
+  await analyse("AA BB CC", { AA: { "4H": "loss" }, BB: { "4H": "pegged" } });
+  await advance(200000);
+  await fire(cell("AA", "4H"), "click");
+  const see = () => [...[".loss", ".note"].map((part) => line(band("AA").querySelector(part))),
+    visibleTexts(details()[0].querySelector(".loss-part"))];
+  const others = () => ["BB", "CC"].map((coin) => line(band(coin).querySelector(".note")));
+  const out = { others: others(), state: state(), strip: strip(), cell: cellText("AA", "4H"),
+    timers: timers.map((one) => one.at - Date.parse(end)) };
+  await advance(left() - 1);
+  out.before = see();
+  await advance(1);
+  out.after = see();
+  out.page = visibleTexts($("#board")).some((text) => text.includes(figure));
+  out.kept = [others(), state(), strip(), cellText("AA", "4H")];
+  out.none = timers.length;
+  await fire(cell("AA", "1H"), "click");
+  out.elsewhere = see()[2];
+  // Analysed again, the new figure stands there.
+  const later = structuredClone(all.loss);
+  later.decision_view.time.horizon_end_utc = new Date(Date.now() + 3600000).toISOString();
+  await analyse("AA", { AA: { "4H": later } });
+  out.again = band("AA").querySelector(".loss b").textContent;
+  return out;
+""",
+        payloads,
+        end=end,
+        figure=figure,
+    )
+    over = OVER.format(_moment(end))
+    assert result["before"][0].endswith(figure) and f"Hơn {figure}" in result["before"][2]
+    title = "24 giờ tới"
+    assert result["after"] == ["", over, [title, over]], "no figure, and no coming 24 hours"
+    assert result["page"] is False
+    assert result["kept"] == [result[key] for key in ("others", "state", "strip", "cell")]
+    assert result["timers"] == [0], "one timer, for the moment of the next end: no poll"
+    assert result["none"] == 0
+    assert result["elsewhere"] == [title, over]
+    assert result["again"] == figure
+
+
+@pytest.mark.parametrize("how", ["visibilitychange", "pageshow"])
+def test_a_page_that_slept_is_looked_at_when_it_is_seen_again(payloads: dict, how: str) -> None:
+    """A phone stops a sleeping page's timers: what ran out meanwhile goes when the page is back."""
+
+    result = _board(
+        """
+  await analyse("AA BB", { AA: { "4H": "loss" }, BB: { "4H": "loss" } });
+  const notes = () => ["AA", "BB"].map((coin) => line(band(coin).querySelector(".note")));
+  const tell = (kind) => (kind === "pageshow" ? windowListeners : documentListeners)
+    .filter(([type]) => type === kind).forEach(([, listener]) => listener({ type: kind }));
+  // Two days pass, and no timer is run.
+  pageNow += 2 * 86400000;
+  const out = [notes()];
+  document.hidden = true;
+  tell("visibilitychange");
+  out.push(notes());
+  document.hidden = false;
+  tell(how);
+  return [...out, notes()];
+""",
+        payloads,
+        how=how,
+    )
+    over = OVER.format(_moment(payloads["loss"]["decision_view"]["time"]["horizon_end_utc"]))
+    assert result == [[NOTE] * 2, [NOTE] * 2, [over] * 2]
+
+
+def test_nothing_is_watched_once_the_board_is_gone(payloads: dict) -> None:
+    result = _board(
+        """
+  await analyse("AA", { AA: { "4H": "loss" } });
+  await advance(200000);
+  const out = [timers.length];
+  await fire($("#logoutButton"), "click");
+  return [...out, timers.length, lossTimer];
+""",
+        payloads,
+    )
+    assert result == [1, 0, None]
 
 
 def test_a_detail_opened_early_learns_of_the_loss_figure_when_it_comes(payloads: dict) -> None:
@@ -1570,6 +1672,26 @@ def test_the_pages_own_words_stand_in_one_block() -> None:
     used = rest + "BOARD_WORDS.".join(named)
     for name in set(names) - states:
         assert f"BOARD_WORDS.{name}" in used, name
+
+
+def test_the_sheets_title_is_true_for_what_was_judged(payloads: dict) -> None:
+    result = _board(
+        """
+  const out = [];
+  for (const plan of plans) {
+    await advance(200000);
+    await analyse("AA", { AA: plan });
+    await fire($("#why"), "click");
+    out.push(shownText("#whyTitle"));
+    await fire($("#whyForm"), "submit");
+  }
+  return out;
+""",
+        payloads,
+        plans=[{}, {"1W": "short", "1M": "failed"}, {"1H": "kill"}, {"1H": "claim"}],
+    )
+    every, some = "Vì sao coin nào cũng NO_TRADE?", "Vì sao app không báo mua hay bán?"
+    assert result == [every, every, some, some]
 
 
 def test_the_words_of_the_board_name_no_direction_and_no_deed() -> None:

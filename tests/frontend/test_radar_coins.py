@@ -173,11 +173,23 @@ def test_the_stocks_and_gold_of_a_message_are_told_from_its_coins() -> None:
         # 🔸 and ⚠ are signs of that kind too: a stock whose line begins with one is a coin.
         "a line with a sign of its own": (f"{heading}\n1. A1/USDT\n🔸 B2/USDT\n⚠ C3/USDT",
                                           ["B2", "C3"], ["A1"]),
-        # Or at any line that names no pair: a shape not known here gives coins, as before.
+        # A line that names no pair does not end it: what stands there by mistake is offered, and
+        # never chosen.
         "a heading without a sign": (f"{heading}\n1. A1/USDT\nCOIN MỚI\n1. STRK/USDT",
-                                     ["STRK"], ["A1"]),
+                                     [], ["A1", "STRK"]),
         "a note at the end": (f"{APART}\nKhông phải lời khuyên.\nXem thêm SOL/USDT",
-                              ["HOME", "SOL"], STOCKS),
+                              ["HOME"], [*STOCKS, "SOL"]),
+        "the heads of columns": (
+            f"BTC/USDT\n{heading}\nMã | Thay đổi\n--- | ---\nSNDKB/USDT | +1%\n"
+            "Vàng\nPAXG/USDT | 0%\nLưu ý\nSOL/USDT",
+            ["BTC", "SOL"],
+            ["SNDKB", "PAXG"],
+        ),
+        # The app's address and the line over it end it as the notes do.
+        "the address after it": (f"{heading}\nA1/USDT\nhttps://app.example/#coins=B2\nC3/USDT",
+                                 ["C3"], ["A1"]),
+        "the words over the address": (f"{heading}\nA1/USDT\nMở các mã này trong UCPE:\nC3/USDT",
+                                       ["C3"], ["A1"]),
         "the section twice": (f"{heading}\nA1/USDT\n🔥 Coin\nB2/USDT\n{heading}\nC3/USDT",
                               ["B2"], ["A1", "C3"]),
         "a name in both is a coin": (f"1. PAXG/USDT\n{heading}\nPAXG/USDT\nA1/USDT\nA1/USDT",
