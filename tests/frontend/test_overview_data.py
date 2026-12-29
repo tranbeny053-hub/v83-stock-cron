@@ -82,13 +82,17 @@ def test_a_tile_holds_what_the_backend_sent_and_nothing_else(payloads: dict) -> 
         assert tiles[name] == {
             "run_id": payload["run_id"],
             "state": view["state"],
+            "headline": view["headline"],
             "data": data and {key: data[key] for key in ("word", "tone", "text")},
             "no_trade": (screen.get("no_trade") or {}).get("headline"),
             "reference_close_utc": view["time"]["reference_close_utc"],
             "risk_line": expected_risk,
             "lamps": lamps[name],
+            "skill_not_demonstrated": name != "permission",
             "system": ["KILL_SWITCH"] if name == "kill" else [],
         }, name
+        reasons = [block["block"] for block in view["gates"]["blocks"]]
+        assert tiles[name]["skill_not_demonstrated"] is ("SKILL_NOT_DEMONSTRATED" in reasons), name
     assert tiles["loss"]["risk_line"]["figure"].endswith("%")
     assert tiles["loss"]["risk_line"]["validation_line"] == (
         "Not validated by UCPE (UCPE chưa kiểm chứng)."
@@ -194,9 +198,17 @@ def test_what_is_missing_or_unknown_gives_a_neutral_tile_never_a_clear_one(paylo
         assert tile["no_trade"] == NO_TRADE, f"{name}: never dropped"
         if name.startswith(("an unknown", "no view", "another")):
             assert tile["state"] is None, name
+        # The backend's own word stays with a state not known here; a view not known has none.
+        view = cases[name][0].get("decision_view", {})
+        known = view.get("schema_version") == "decision_view.v2"
+        assert tile["headline"] == (view["headline"] if known else None), name
+        # A reason that was not sent in a form known here is not claimed.
+        assert tile["skill_not_demonstrated"] is not name.startswith(("no view", "another", "no g",
+                                                                      "gates")), name
     empty = {
-        **dict.fromkeys(("run_id", "state", "data", "no_trade", "reference_close_utc")),
-        **{"risk_line": None, "lamps": UNMEASURED, "system": []},
+        **dict.fromkeys(("run_id", "state", "headline", "data", "no_trade")),
+        **{"reference_close_utc": None, "risk_line": None, "lamps": UNMEASURED},
+        **{"skill_not_demonstrated": False, "system": []},
     }
     assert result[1] == [empty] * len(shapeless)
 
@@ -840,6 +852,225 @@ def test_what_a_left_overview_still_analyses_counts_until_it_is_known(sample: di
     assert result[5:] == [_names("CC"), ["AA"], True]
 
 
+# ---- one analysis that failed, asked for again
+
+
+# AA is analysed; its 1H and 1M fail. `again` asks for one of them once more.
+_FAILED = """
+  receipts = receipt("SAVED");
+  const lost = refusal(503, "PROVIDER_DEGRADED", "No live public provider produced valid data.");
+  const partly = (one) => ["1H", "1M"].includes(one.timeframe) ? lost : answer(one);
+  const again = async (coin, timeframe) => {
+    const press = { result: null };
+    void askOverviewAgain(coin, timeframe).then((result) => { press.result = result; });
+    await settle();
+    return press;
+  };
+  const failing = async () => { const run = await start(["AA"]); await reply(partly); return run; };
+"""
+
+
+def test_one_failed_analysis_is_asked_for_again_alone(sample: dict) -> None:
+    result = _run(
+        _FAILED
+        + """
+  const run = runOverview(["AA"], "NEWS_ADDON", onTile);
+  await settle();
+  await reply(partly);
+  const out = { first: [await run, counts().AA, overviewPayload("AA", "1H")] };
+  const [said, sent, walked] = [told.length, asked().length, receiptsAsked()];
+  const press = await again("AA", "1H");
+  out.asked = [asked().slice(sent), told.length - said, shut(), press.result];
+  await reply();
+  out.done = [press.result, shut(), told.slice(said, said + 1).map(([coin, frame, one]) =>
+    [coin, frame, one.tile.run_id]), overviewPayload("AA", "1H").run_id];
+  out.saves = [counts().AA, receiptPaths().slice(walked), asked().length - sent];
+  // It has its answer now: it is not asked for a third time.
+  out.third = [(await again("AA", "1H")).result, asked().length - sent];
+  return out;
+""",
+        sample,
+    )
+    assert result["first"] == ["DONE", _counts(saved=4), None]
+    assert result["asked"] == [["AA 1H NEWS_ADDON"], 0, [True, True], None], "that one, no other"
+    assert result["done"] == ["DONE", [False, False], [["AA", "1H", "run_AA_1H"]], "run_AA_1H"]
+    assert result["saves"] == [_counts(saved=5), ["run_AA_1H"], 1], "one more save of the same run"
+    assert result["third"] == ["NOTHING", 1]
+
+
+def test_an_analysis_that_fails_again_can_be_asked_for_once_more(sample: dict) -> None:
+    result = _run(
+        _FAILED
+        + """
+  await failing();
+  told.length = 0;
+  const out = [];
+  const nowhere = refusal(400, "INVALID_SYMBOL", "Unsupported spot USDT symbol.");
+  for (const how of [lost, null, nowhere]) {
+    const press = await again("AA", "1M");
+    await reply(() => how);
+    out.push([press.result, told.splice(0), shut()]);
+  }
+  const press = await again("AA", "1M");
+  await reply();
+  return [out, press.result, tiles().length, counts().AA];
+""",
+        sample,
+    )
+    told = [
+        ("No live public provider produced valid data.", "PROVIDER_DEGRADED"),
+        ("Unable to reach the service. Check your connection and try again.", None),
+        ("Unsupported spot USDT symbol.", "INVALID_SYMBOL"),
+    ]
+    free = [False, False]
+    # Nothing but that tile is told of: there is no save, and the coin is not refused by one answer.
+    assert result[0] == [
+        ["DONE", [["AA", "1M", {"failed": {"message": message, "code": code}}]], free]
+        for message, code in told
+    ]
+    assert result[1:] == ["DONE", 1, _counts(saved=5)]
+
+
+def test_nothing_is_asked_for_again_while_another_analysis_runs(sample: dict) -> None:
+    result = _run(
+        _FAILED
+        + """
+  const out = [];
+  const note = async (name) => {
+    const count = asked().length;
+    out.push([name, (await again("AA", "1H")).result, asked().length - count]);
+  };
+  const run = await start(["AA", "BB"]);
+  await reply(partly);
+  await note("the overview itself");
+  await reply();
+  out.push(run.result);
+  void fire($("#singleForm"), "submit");
+  await settle();
+  await note("another form");
+  await reply();
+  const other = await again("AA", "1M");
+  await note("another one asked for again");
+  // And while one is asked for again, nothing else starts.
+  out.push((await start(["CC"])).result);
+  await fire($("#batchForm"), "submit");
+  out.push(requests.filter((one) => one.path === "/v1/analyze_batch").length);
+  await reply();
+  out.push(other.result);
+  return out;
+""",
+        sample,
+    )
+    assert result == [
+        ["the overview itself", "BUSY", 0],
+        "DONE",
+        ["another form", "BUSY", 0],
+        ["another one asked for again", "BUSY", 0],
+        *("BUSY", 0, "DONE"),
+    ]
+
+
+def test_only_what_failed_in_this_overview_is_asked_for_again(sample: dict) -> None:
+    result = _run(
+        _FAILED
+        + """
+  const run = await start(["AA", "NOPE"]);
+  await reply(partly);
+  await reply(() => refusal(400, "INVALID_SYMBOL", "Unsupported spot USDT symbol."));
+  const [said, sent] = [told.length, asked().length];
+  const out = [run.result];
+  for (const [coin, frame] of [["AA", "15m"], ["AA", "2H"], ["NOPE", "1H"], ["BB", "1H"]]) {
+    out.push((await again(coin, frame)).result);
+  }
+  return [...out, told.length - said, asked().length - sent, shut()];
+""",
+        sample,
+    )
+    assert result == ["DONE", *["NOTHING"] * 4, 0, 0, [False, False]]
+
+
+@pytest.mark.parametrize("how", ["sign-out", "left", "expired"])
+def test_nothing_is_asked_for_again_once_the_overview_is_over(sample: dict, how: str) -> None:
+    result = _run(
+        _FAILED
+        + """
+  const end = async () => {
+    if (how === "left") leaveOverview();
+    if (how === "sign-out") await fire($("#logoutButton"), "click");
+    if (how === "expired") {
+      const kept = serve;
+      serve = () => ({ status: 401, body: {} });
+      await loadSystemStatus();
+      serve = kept;
+    }
+    await settle();
+  };
+  await failing();
+  // In the middle: it is told to no one, and another analysis may start at once.
+  let [said, sent, walked] = [told.length, asked().length, receiptsAsked()];
+  const press = await again("AA", "1H");
+  await end();
+  const out = { free: shut() };
+  await reply();
+  await advance(5000);
+  out.middle = [press.result, told.length - said, asked().length - sent,
+    receiptsAsked() - walked, overviewPayload("AA", "1H"), shut()];
+  // Afterwards: nothing is asked for.
+  out.after = [(await again("AA", "1M")).result, asked().length - sent, shut()];
+  if (how !== "left") {
+    await signIn();
+    out.nextSession = [(await again("AA", "1M")).result, asked().length - sent];
+  }
+  return out;
+""",
+        sample,
+        how=how,
+    )
+    free = [False, False]
+    left = how == "left"
+    assert result["free"] == free
+    # The backend saves it all the same: the walk asks for that, unless the session has ended.
+    assert result["middle"] == ["LEFT", 0, 1, 1 if left else 0, None, free]
+    assert result["after"] == ["LEFT", 1, free]
+    assert result.get("nextSession") == (None if left else ["LEFT", 1])
+
+
+def test_a_save_asked_for_again_joins_the_walk_and_has_its_own_ninety_seconds(sample: dict) -> None:
+    result = _run(
+        _FAILED
+        + """
+  receipts = receipt("PENDING");
+  await failing();
+  await advance(80000);
+  await again("AA", "1H");
+  await advance(5000);
+  await reply();
+  const out = [counts().AA, overviewSaves.pending()];
+  await advance(4999);
+  out.push(counts().AA.unknown);
+  await advance(1);
+  // Ninety seconds after the run: its four are given up, the one of a moment ago is not.
+  out.push(counts().AA);
+  const from = receiptsAsked();
+  await advance(3000);
+  out.push([...new Set(receiptPaths().slice(from - 1))]);
+  await advance(81999);
+  out.push(counts().AA.pending);
+  await advance(1);
+  out.push(counts().AA, overviewSaves.pending());
+  const before = receiptsAsked();
+  await advance(600000);
+  out.push(receiptsAsked() - before);
+  return out;
+""",
+        sample,
+    )
+    assert result[:3] == [_counts(pending=5), 5, 0]
+    assert result[3] == _counts(pending=1, unknown=4)
+    assert result[4] == ["run_AA_1H"], "one walk, and only for what is open"
+    assert result[5:] == [1, _counts(unknown=5), 0, 0]
+
+
 def test_a_detail_can_go_through_the_timeframes_without_asking_again(sample: dict) -> None:
     result = _run(
         """
@@ -869,6 +1100,7 @@ def test_nothing_on_the_page_starts_it_yet() -> None:
     assert "overview" not in INDEX.read_text(encoding="utf-8").replace("overviewTemplate", "")
     # One place asks for a single analysis, for the forms and for the overview alike.
     assert code.count('"/v1/analyze"') == 1 and code.count("requestAnalysis(") == 3
+    assert code.count("askOverviewAgain(") == 1, "its definition, and no caller"
     # And neither the forms' order nor this one is ever sorted.
     start = code.index("async function runOverview(")
     assert "sort(" not in code[start : code.index("function readLocalWatchlist(", start)]

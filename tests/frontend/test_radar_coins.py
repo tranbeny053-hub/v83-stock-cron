@@ -26,6 +26,88 @@ APART = """📡 RADAR: coin đáng chú ý, chỉ để theo dõi (chưa có UCP
 3. CRCLB/USDT: giá 24h -2.8%
 Vàng, PAXG/USDT: giá 24h -0.4%"""
 STOCKS = ["SNDKB", "MSTRB", "CRCLB", "PAXG"]
+
+
+def _notes(*more: str) -> str:
+    return "\n".join(
+        [
+            "Lưu ý",
+            "- Chỉ để theo dõi. KHÔNG phải tín hiệu mua hay bán.",
+            *more,
+            "- Chưa có phân tích UCPE, chưa có điểm vào, cắt lỗ hay mục tiêu.",
+            "- Cách xếp hạng còn đơn giản (trọng số chia đều), chưa được kiểm chứng.",
+            "- Giờ ghi nhận là giờ sự kiện của sàn, không phải giờ khớp lệnh.",
+            "- Tin RADAR tiếp theo sớm nhất vào 8 giờ sáng mai, và chỉ khi danh sách thay đổi.",
+        ]
+    )
+
+
+# Radar's messages, whole. The first is the one of 29 December.
+_HEAD = """📡 RADAR: coin đáng chú ý, chỉ để theo dõi (chưa có UCPE)
+
+Dữ liệu sàn Binance, 08:01 giờ VN ngày 29/12
+
+1. HOME/USDT (từng có trong danh sách, nay có thay đổi)
+   Đứng 3/29 coin lọt bộ lọc
+   Giá 24h: +50.7%
+"""
+_WHY = (
+    "   Nổi bật: biến động giá 24h cao hơn 96% số coin; biên độ dao động 24h cao hơn 96%; "
+    "độ lệch khỏi giá trung bình 24h cao hơn 96%\n\n"
+)
+_ONLY_WITH = (
+    "Bảng này chỉ đi kèm tin coin, không có tin riêng khi cổ phiếu hay vàng thay đổi.\n"
+)
+_TABLE = (
+    "\n".join(APART.split("\n")[2:])
+    + "\nXếp trong 6 token cổ phiếu lọt bộ lọc, cùng cách với coin. Không tính quỹ đòn bẩy. "
+    "(stock-gold-list-v1)\n" + _ONLY_WITH + "\n"
+)
+FIRST = _HEAD + _WHY + _TABLE + _notes()
+# The form of 19 January: two more lines for a coin, one more note.
+SECOND = (
+    _HEAD
+    + "   Giá 1h (07:00-08:00): -1.2%\n   Chênh giá mua/bán: 0.08%\n"
+    + _WHY
+    + _TABLE
+    + _notes("- Giá vừa tăng hay giảm mạnh không cho biết giá sẽ đi hướng nào tiếp theo.")
+)
+# And with the app's address under it, naming the same coins once more.
+THIRD = SECOND + (
+    "\n\n\nMở các mã này trong UCPE:\n"
+    "https://beny053-ultimate-crypto-probability-engine.hf.space/#coins=HOME"
+)
+
+
+_MOVE = "biến động giá 24h cao hơn"
+_RANGE = "biên độ dao động 24h cao hơn"
+_AWAY = "độ lệch khỏi giá trung bình 24h cao hơn"
+
+
+def _coin(name: str, rank: str, day: str, why: str) -> str:
+    return f"{name}   Đứng {rank}/27 coin lọt bộ lọc   Giá 24h: {day}   Nổi bật: {why}"
+
+
+_CHANGED = "từng có trong danh sách, nay có thay đổi"
+# The message of 27 December as it came out of a paste: line breaks lost, the table's heading in the
+# middle of a line, and a table that is empty.
+FOURTH = "\n".join(
+    [
+        "📡 RADAR: coin đáng chú ý, chỉ để theo dõi (chưa có UCPE)",
+        "Dữ liệu sàn Binance, 08:01 giờ VN ngày 27/12\n",
+        _coin(f"1. SUI/USDT ({_CHANGED})", "2", "-4.2%",
+              f"{_MOVE} 70% số coin; {_AWAY} 62%; {_RANGE} 55%"),
+        _coin("2. TAO/USDT (mới vào danh sách)", "3", "+5.3%",
+              f"{_MOVE} 77% số coin; {_RANGE} 70%; {_AWAY} 70%"),
+        _coin(f"3. AT/USDT ({_CHANGED})", "6", "-14.0%",
+              f"{_MOVE} 88% số coin; {_RANGE} 81%; {_AWAY} 77%")
+        + "📊 Cổ phiếu và vàng trên Binance (bảng riêng)\n",
+        "Cổ phiếu: lần này không có token nào lọt bộ lọc.",
+        "Vàng: lần này không có token nào lọt bộ lọc.",
+        "Không tính quỹ đòn bẩy. (stock-gold-list-v1)",
+        _ONLY_WITH + _notes().replace("Lưu ý\n", "Lưu ý\n\n").replace("\n- ", "\n* "),
+    ]
+)
 SEVEN = " ".join(f"{name}/USDT" for name in ("A1", "B2", "C3", "D4", "E5", "F6", "G7"))
 MARKUP = "<img src=x onerror=alert(1)>"
 
@@ -116,6 +198,91 @@ def test_the_stocks_and_gold_of_a_message_are_told_from_its_coins() -> None:
     )
     for (name, (_, coins, others)), got in zip(cases.items(), found, strict=True):
         assert got == {"coins": coins, "others": others}, name
+
+
+def test_the_four_messages_of_radar_with_and_without_their_line_breaks() -> None:
+    expected = [
+        *[{"coins": ["HOME"], "others": STOCKS}] * 3,
+        {"coins": ["SUI", "TAO", "AT"], "others": []},
+    ]
+    messages = [FIRST, SECOND, THIRD, FOURTH]
+    spaced = [message.replace("\n", " ") for message in messages]
+    joined = [message.replace("\n", "") for message in messages]
+    lines = [message.replace("\n", "\r\n") for message in messages]
+    parts = [unicodedata.normalize("NFD", message) for message in messages]
+    all_of_them = [*messages, *spaced, *joined, *lines, *parts]
+    assert run_page("return texts.map(radarNames);", texts=all_of_them) == expected * 5
+
+
+def test_the_table_of_stocks_and_gold_in_its_other_forms() -> None:
+    top = "📡 RADAR: coin đáng chú ý\n⚠️ Dữ liệu trễ 20 phút.\n1. HOME/USDT (đồng hạng)\n"
+    heading = "📊 Cổ phiếu và vàng trên Binance (bảng riêng)\n"
+    none = "lần này không có token nào lọt bộ lọc."
+    tied = "Cổ phiếu: hơn 3 mã cùng đứng đầu, nên không nêu mã nào.\n"
+    gold = "Vàng, PAXG/USDT: giá 24h -0.4%\n"
+    end = "Lưu ý\n- Chỉ để theo dõi."
+    cases = {
+        # The part that is empty is said, and the gold follows: it is no coin.
+        "no stock": (f"{top}{heading}Cổ phiếu: {none}\n{gold}{end}", ["HOME"], ["PAXG"]),
+        "stocks tied": (f"{top}{heading}{tied}{gold}{end}", ["HOME"], ["PAXG"]),
+        "stocks of one rank, no gold": (
+            f"{top}{heading}1. A1/USDT: giá 24h +0.4% (đồng hạng)\n"
+            f"2. B2/USDT: giá 24h +0.4% (đồng hạng)\nVàng: {none}\n{end}",
+            ["HOME"],
+            ["A1", "B2"],
+        ),
+        "nothing in it": (
+            f"{top}{heading}Cổ phiếu: {none}\nVàng: {none}\n{end}", ["HOME"], []
+        ),
+        "no table made": (
+            f"{top}{heading}Lần này không lập được bảng. (stock-gold-list-v1)\n{end}",
+            ["HOME"],
+            [],
+        ),
+        # The notes end it, and what they name is a coin; the same coin again is counted once.
+        "a coin in the notes": (
+            f"{top}{heading}1. A1/USDT\nLưu ý SOL/USDT, HOME/USDT\nXRP/USDT\n"
+            "https://app.example/#coins=HOME,SOL",
+            ["HOME", "SOL", "XRP"],
+            ["A1"],
+        ),
+        # The table's own words mean that only inside it.
+        "the words without a table": (f"Cổ phiếu: {none}\n{gold}", ["PAXG"], []),
+        "the words after it": (f"{heading}A1/USDT\n{end}\nVàng: {none}\n{gold}", ["PAXG"],
+                               ["A1"]),
+    }
+    texts = [text for text, _, _ in cases.values()]
+    found = run_page(
+        "return [texts.map(radarNames), texts.map((one) =>"
+        " radarNames(one.replaceAll('\\n', ' ')))];",
+        texts=texts,
+    )
+    for (name, (_, coins, others)), got, spaced in zip(cases.items(), *found, strict=True):
+        assert got == {"coins": coins, "others": others}, name
+        assert spaced == got, f"{name}, in one line"
+
+
+def test_an_empty_table_is_normal_and_nothing_is_said_of_it() -> None:
+    result = run_page(
+        _OFFERS
+        + """
+  await paste(message);
+  const out = [see()];
+  await paste(message.replaceAll("\\n", " "));
+  return [...out, see()];
+""",
+        message=FOURTH,
+    )
+    assert result == [
+        {
+            "chips": ["SUI", "TAO", "AT"],
+            "said": None,
+            "offered": [],
+            "shut": False,
+            "status": "App tìm thấy 3 coin (nhiều nhất 5).",
+            "sent": 0,
+        }
+    ] * 2
 
 
 def test_a_message_without_that_section_gives_what_it_always_gave() -> None:
