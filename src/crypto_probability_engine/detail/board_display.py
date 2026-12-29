@@ -1,9 +1,9 @@
-"""What the overview's board says about one analysis: the red blocks, the falls behind them, and the
-loss line as an example in money.
+"""What the overview's board says about one analysis: the red blocks and the falls behind them;
+beside the loss line, an example in money and one more sentence; and when a 4H result gets old.
 
-The owner approved these sentences on 2026-12-29 (points 3 and 5 of the board's ruling); the figures
-in them are filled in here. PROVISIONAL are only the sentences for cases the ruling did not show:
-no fall at all, one that needs its rounding explained, and falls below 0.1% or above 99.9%.
+The words are the owner's ruling on the board of 2026-12-29 (points 3 and 5) and points 5 and 17 to
+19 of the list of sentences of that day (CAU_MOI_UCPE_20261229.md, sha256 c69f726e...). The figures
+in them are filled in here.
 
 Display only. It is built after the hash and the forecast row, from what the analysis already holds:
 the closes that the tail measure read, that measure, its level and the gate's own decision. It is
@@ -18,18 +18,28 @@ different falls.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from math import expm1, isclose, log
 from typing import Any
 
 from crypto_probability_engine.config.defaults import DEFAULT_PHASE1A
+from crypto_probability_engine.normalizers.bar_time import bar_close
 
 SCHEMA = "board-display.v1"
 TAIL_BLOCK = "TAIL_RISK_BREACH"
 MOST_BLOCKS = 5
 # The same amount for every coin. It is an example, never a suggestion of a size.
 EXAMPLE_AMOUNT_VND = 1_000_000
+# A 4H result is old once the next 4-hour candle has closed and a new analysis can count from it. An
+# answer remembered from before a close is not used after it (adapters/provider_selection.py), so
+# these minutes are for the exchange's new candle, and for a phone whose clock runs ahead.
+OLD_AFTER_THE_NEXT_CLOSE = timedelta(minutes=3)
+OVER_AFTER = timedelta(hours=24)
+LOSS_NOTE = (
+    "Số này chỉ nói về một ngày. Những ngày giảm mạnh có thể đến liền nhau, nên giữ lâu có thể mất "
+    "nhiều hơn hẳn số này."
+)
 _NAMES = {
     "15m": "nến 15 phút",
     "1H": "nến 1 giờ",
@@ -38,8 +48,9 @@ _NAMES = {
     "1W": "nến 1 tuần",
     "1M": "tháng",
 }
-_COUNTS = {1: "", 2: "hai ", 3: "ba ", 4: "bốn "}
-_CLOSING = "Đây không phải xác suất lỗ."
+_COUNTS = {1: "một", 2: "hai", 3: "ba", 4: "bốn"}
+_CLOSING = " Đây không phải xác suất lỗ."
+_NOTHING_FELL = " Giá có thể đã đứng yên. Điều này không cho biết giá sẽ tăng."
 
 
 def build_board_display(
@@ -61,6 +72,9 @@ def build_board_display(
         if enough
         else None,
         "example": _example(loss_pct_1dp),
+        "loss_note": None if loss_pct_1dp is None else LOSS_NOTE,
+        # With a loss figure or without one: a board of coins that have none gets old as well.
+        "age": _age(candles[-1].close_time_utc) if enough and timeframe == "4H" else None,
     }
 
 
@@ -90,7 +104,7 @@ def _falls(
     blocks = min(MOST_BLOCKS, max(1, fall_tenths // level_tenths)) if breach else 0
     span = _span(steps[0][0].close_time_utc, steps[-1][1].close_time_utc, timeframe)
     fall = _percent(fall_tenths) if measured > 0 else None
-    what = _what_fell(_NAMES[timeframe], timeframe == "1M", worst, fall)
+    what, closing = _what_fell(_NAMES[timeframe], timeframe == "1M", worst, fall)
     if fall is None:
         verdict = ", nên ô này chưa có vạch đỏ."
     else:
@@ -105,23 +119,40 @@ def _falls(
         "span": span,
         "fall": fall,
         "level": _percent(level_tenths),
-        "line": f"Trong khoảng {span} qua, {what}{verdict} {_CLOSING}",
+        "line": f"Trong khoảng {span} qua, {what}{verdict}{closing}",
     }
 
 
-def _what_fell(name: str, monthly: bool, worst: Sequence[float], fall: str | None) -> str:
-    several = f"{_COUNTS.get(len(worst), f'{len(worst)} ')}{name}"
-    if worst[0] <= 0:
-        return f"không có {name} nào đóng thấp hơn {name.split()[0]} trước đó"
-    if fall is None:
-        return f"{several} yếu nhất tính trung bình thì không giảm"
-    # The weakest candles did not all fall: "giảm mạnh nhất" would be said of one that rose.
-    which = "giảm mạnh nhất" if worst[-1] > 0 else "yếu nhất"
-    how = "giảm trung bình" if len(worst) > 1 else "giảm"
+def _what_fell(
+    name: str, monthly: bool, worst: Sequence[float], fall: str | None
+) -> tuple[str, str]:
+    """What the weakest candles did, up to the app's verdict, and the sentence after the verdict.
+    "Not a probability of loss" stands wherever there is a percentage to mistake for one."""
+
+    one = name.split()[0]  # "nến", or "tháng"
     counted = (
         "tính từ cuối tháng này đến cuối tháng sau" if monthly else "tính theo giá đóng nến"
     )
-    return f"{several} {which} {how} {fall}, {counted}"
+    how_many = len(worst)
+    fell = sum(loss > 0 for loss in worst)
+    if not fell:
+        return f"không có {name} nào đóng thấp hơn {one} trước đó", _NOTHING_FELL
+    if fell == how_many:
+        several = f"{_count(how_many)} {name}" if how_many > 1 else name
+        how = "giảm trung bình" if how_many > 1 else "giảm"
+        return f"{several} giảm mạnh nhất {how} {fall}, {counted}", _CLOSING
+    # The weakest candles did not all fall, so none may be called one of the strongest falls.
+    some = (
+        f"{counted}: trong {_count(how_many)} {name} yếu nhất, chỉ {_count(fell)} {one} giảm. "
+        f"Tính cả {_count(how_many)}"
+    )
+    if fall is None:
+        return f"{some} thì trung bình không giảm", ""
+    return f"{some}, mức giảm trung bình là {fall}", _CLOSING
+
+
+def _count(number: int) -> str:
+    return _COUNTS.get(number, str(number))
 
 
 def _tenths(logarithmic: float) -> int:
@@ -173,3 +204,19 @@ def _example(loss_pct_1dp: str | None) -> dict | None:
 
 def _dong(amount: int) -> str:
     return f"{amount:,}".replace(",", ".") + "\u00a0₫"
+
+
+def _age(last_close: datetime) -> dict:
+    """The last closed 4H candle that the analysis used, which is also where the loss line's 24
+    hours start; when the result gets old; and when those hours are over. The page compares these
+    with its clock and works nothing out."""
+
+    return {
+        "from_utc": _z(last_close),
+        "old_from_utc": _z(bar_close(last_close, "4H") + OLD_AFTER_THE_NEXT_CLOSE),
+        "over_from_utc": _z(last_close + OVER_AFTER),
+    }
+
+
+def _z(moment: datetime) -> str:
+    return moment.isoformat().replace("+00:00", "Z")

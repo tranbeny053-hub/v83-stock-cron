@@ -305,7 +305,7 @@ def test_response_schema_keeps_prior_contract_outside_ng_and_reference_additions
     # Pin the three optional displays separately and retain the exact M53 contract below.
     assert "board_display" not in current["required"]
     assert _canonical_sha(current["properties"].pop("board_display")) == (
-        "9b2db1d99f167f60d87755231543f7ddb685a5c5b198011f1790db009f457750"
+        "9f02580e4a24868b2d266082e084191d63f13ade10dde3a5b4134f04a55102d5"
     )
     assert "first_screen" not in current["required"]
     assert _canonical_sha(current["properties"].pop("first_screen")) == (

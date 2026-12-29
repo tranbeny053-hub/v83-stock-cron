@@ -59,9 +59,35 @@ def test_every_timeframe_carries_it_and_agrees_with_its_gate(monkeypatch, timefr
     line = payload.get("risk_line")
     assert (line is not None) == (timeframe == "4H")
     assert (board["example"] is not None) == bool(line and line["status"] == "AVAILABLE")
+    assert (board["loss_note"] is None) == (board["example"] is None)
+    assert (board["age"] is not None) == (timeframe == "4H")
     if board["example"]:
         # Exactly the percentage that the line beside it shows, not the unrounded one.
         assert board["example"]["loss_over_vnd"] == round(10 * float(line["loss_pct_1dp"])) * 1000
+        # And its 24 hours: they count from the close that the line names.
+        assert board["age"]["from_utc"] == line["anchor_close_utc"]
+        assert "giữ lâu có thể mất nhiều hơn hẳn số này" in board["loss_note"]
+
+
+@pytest.mark.parametrize(
+    ("symbol", "venue", "reason"),
+    [("PAXG", "binance", "PEGGED_COIN"), ("SOL", "okx", "VENUE_NOT_BINANCE"),
+     ("SOL", "binance", None)],
+)
+def test_a_4h_result_has_its_times_with_a_loss_figure_and_without_one(
+    monkeypatch, symbol, venue, reason
+) -> None:
+    """Otherwise a board of such coins, or one made while Binance is down, never says it is old."""
+
+    snapshot = _setup(monkeypatch, provider=venue)
+    payload = _analyze(symbol=symbol)
+    _response_validator().validate(payload)
+    line, board = payload["risk_line"], payload["board_display"]
+    assert line["reason"] == reason
+    assert (board["example"] is None) == (board["loss_note"] is None) == (reason is not None)
+    last_close = snapshot.candles[-1].close_time_utc.isoformat().replace("+00:00", "Z")
+    assert board["age"]["from_utc"] == last_close
+    assert line["anchor_close_utc"] == (None if reason else last_close)
 
 
 def test_a_reference_answer_carries_it_too(monkeypatch) -> None:
@@ -98,7 +124,9 @@ def test_hash_forecast_and_every_stored_byte_are_the_same_with_and_without_it(
     assert detail == detail_without
     assert board["falls"]["line"] and board["example"]["line"]
     stored = b"".join(sent).decode() + json.dumps(detail, ensure_ascii=False)
-    for said in ("board_display", "board-display", "vạch đỏ", "Ví dụ: với"):
+    for said in (
+        "board_display", "board-display", "vạch đỏ", "Ví dụ: với", "old_from_utc", "giữ lâu"
+    ):
         assert said not in stored and json.dumps(said)[1:-1] not in stored
 
 
@@ -115,7 +143,13 @@ def test_the_automatic_analysis_and_every_other_origin_have_none() -> None:
 
 
 @pytest.mark.parametrize(
-    "built", [{}, {"schema": "board-display.v2", "falls": None, "example": None}, None]
+    "built",
+    [
+        {},
+        None,
+        {"schema": "board-display.v2", "falls": None, "example": None, "loss_note": None,
+         "age": None},
+    ],
 )
 def test_a_block_of_another_shape_costs_only_itself(monkeypatch, built) -> None:
     expected = _analyze(symbol="XRP")
@@ -136,7 +170,11 @@ def test_both_validators_refuse_a_malformed_field(monkeypatch) -> None:
         (("falls", "averaged"), 0), (("falls", "line"), None), (("falls", "extra"), 1),
         (("falls", "fall"), 7), (("example", "loss_over_vnd"), 159_500),
         (("example", "amount_vnd"), 2_000_000), (("schema",), "board-display.v2"),
-        (("extra",), 1),
+        (("extra",), 1), (("loss_note",), 7), (("age", "extra"), 1),
+        (("age", "from_utc"), "2026-12-29T04:00:00"), (("age", "old_from_utc"), None),
+        (("age", "over_from_utc"), "2026-12-30T04:00:00+00:00"),
+        # The example and the note stand together, and never without the times.
+        (("example",), None), (("loss_note",), None), (("age",), None),
     ):
         bad = deepcopy(good)
         place = bad
@@ -151,6 +189,23 @@ def test_both_validators_refuse_a_malformed_field(monkeypatch) -> None:
     assert not check.is_valid(blocks_of_nothing)
     with pytest.raises(ValidationError):
         BoardDisplay.model_validate(blocks_of_nothing)
-    empty = {"schema": "board-display.v1", "falls": None, "example": None}
-    check.validate(empty)
-    BoardDisplay.model_validate(empty)
+    empty = {"schema": "board-display.v1", "falls": None, "example": None, "loss_note": None,
+             "age": None}
+    for fine in (empty, {**empty, "age": good["age"]}):
+        check.validate(fine)
+        BoardDisplay.model_validate(fine)
+    for missing in empty:
+        partial = {key: value for key, value in empty.items() if key != missing}
+        assert not check.is_valid(partial), missing
+        with pytest.raises(ValidationError):
+            BoardDisplay.model_validate(partial)
+
+
+def test_the_times_of_the_figure_come_in_their_order(monkeypatch) -> None:
+    good = _analyze(symbol="XRP")["board_display"]
+    start, old, over = (good["age"][key] for key in ("from_utc", "old_from_utc", "over_from_utc"))
+    for times in ((old, start, over), (start, over, old), (start, start, over), (start, old, old)):
+        bad = deepcopy(good)
+        bad["age"] = dict(zip(good["age"], times, strict=True))
+        with pytest.raises(ValidationError):
+            BoardDisplay.model_validate(bad)

@@ -192,3 +192,58 @@ def test_the_reference_is_served_on_both_sides_of_a_close(
         work = analysis_service._persistence_work(payload, "OK")  # noqa: SLF001
         seen.append((state["status"], state["reason"], len(work.prediction_rows)))
     assert seen == [("SERVED", None, 0), ("SERVED", None, 0)]
+
+
+@pytest.mark.parametrize("thin", [False, True])
+def test_asking_again_when_the_loss_figure_is_old_counts_from_the_next_close(
+    clock, monkeypatch, thin
+) -> None:
+    """The page offers a new analysis from ``age.old_from_utc`` on. The answer remembered from a
+    minute before the close must not come back then. Only an exchange that has no row for the new
+    candle yet (``thin``) can still give the older close, and then the answer says itself that its
+    figure is old already."""
+
+    seconds, rows_missing = 4 * 3600, 0
+
+    def answer(self, *, path, params, **_other):
+        if path.endswith("exchangeInfo"):
+            return {"symbols": [{"baseAsset": "SOL", "quoteAsset": "USDT", "status": "TRADING"}]}
+        if path.endswith("klines"):
+            newest = int(clock.now.timestamp()) // seconds - rows_missing
+            return [
+                [bar * seconds * 1000, *[str(100 + bar % 3)] * 4, "9"]
+                for bar in range(newest - params["limit"] + 1, newest + 1)
+            ]
+        return {"bids": [["1", "200"]], "asks": [["1.001", "200"]]}
+
+    monkeypatch.setattr(public_market.PublicHttpClient, "get_json", answer)
+    for module in (public_market, candle_history, analysis_service):
+        monkeypatch.setattr(module, "utc_now", clock.utc)
+    monkeypatch.setattr(analysis_service, "_stamp_clock", clock.utc)
+    settings = Settings(
+        data_mode="live", provider_priority=("binance",), candle_cache_ttl_seconds=TTL_SECONDS
+    )
+
+    def age() -> dict:
+        payload = analysis_service.analyze_request(
+            AnalysisRequest(symbol="SOL", timeframe="4H"),
+            settings=settings, run_store=InMemoryRunStore(),
+        )
+        assert payload["risk_line"]["status"] == "AVAILABLE"
+        return payload["board_display"]["age"]
+
+    clock.now = datetime(2027, 1, 5, 7, 59, tzinfo=UTC)
+    before = age()
+    assert before == {
+        "from_utc": "2027-01-05T04:00:00Z", "old_from_utc": "2027-01-05T08:03:00Z",
+        "over_from_utc": "2027-01-06T04:00:00Z",
+    }
+    clock.now = datetime.fromisoformat(before["old_from_utc"])
+    rows_missing = int(thin)
+    after = age()
+    if thin:
+        assert after == before and datetime.fromisoformat(after["old_from_utc"]) <= clock.now
+        rows_missing = 0  # The row is there: the very next question gets it.
+        after = age()
+    assert after["from_utc"] == "2027-01-05T08:00:00Z"
+    assert datetime.fromisoformat(after["old_from_utc"]) > clock.now

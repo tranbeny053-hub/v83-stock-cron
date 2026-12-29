@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from math import exp
 
@@ -21,6 +22,7 @@ from crypto_probability_engine.config.defaults import (
 )
 from crypto_probability_engine.detail.board_display import (
     EXAMPLE_AMOUNT_VND,
+    LOSS_NOTE,
     TAIL_BLOCK,
     build_board_display,
 )
@@ -240,24 +242,69 @@ def test_no_rounding_ever_contradicts_the_gate(timeframe: str) -> None:
 def test_when_nothing_fell_it_says_so(timeframe: str, what: str, step: float) -> None:
     answer = falls_of(timeframe, (), step=step)
     assert answer["fall"] is None and answer["blocks"] == 0
-    assert answer["line"] == f"Trong khoảng {what}, nên ô này chưa có vạch đỏ.{CLOSING}"
+    assert answer["line"] == (
+        f"Trong khoảng {what}, nên ô này chưa có vạch đỏ. Giá có thể đã đứng yên. Điều này không "
+        "cho biết giá sẽ tăng."
+    )
 
 
-def test_one_fall_among_flat_candles_is_not_called_two_falls() -> None:
+def test_when_nothing_fell_a_measure_of_one_candle_says_the_same() -> None:
+    answer = falls_of("1H", (), count=200, step=0.0)
+    assert (answer["averaged"], answer["fall"], answer["blocks"]) == (1, None, 0)
+    assert "không có nến 1 giờ nào đóng thấp hơn nến trước đó" in answer["line"]
+
+
+@pytest.mark.parametrize("step", [0.0, 0.0005])
+def test_one_fall_among_flat_candles_is_not_called_two_falls(step: float) -> None:
     """The measure averages the two weakest candles, and only one of them fell: 6% and 0%."""
 
-    answer = falls_of("1H", (0.06,), step=0.0)
-    assert answer["line"].startswith(
-        "Trong khoảng 8 ngày qua, hai nến 1 giờ yếu nhất giảm trung bình 3,0%, tính theo giá đóng "
-        "nến."
+    answer = falls_of("1H", (0.06,), step=step)
+    assert (answer["fall"], answer["blocks"]) == ("3,0%", 1)
+    assert answer["line"] == (
+        "Trong khoảng 8 ngày qua, tính theo giá đóng nến: trong hai nến 1 giờ yếu nhất, chỉ một "
+        "nến giảm. Tính cả hai, mức giảm trung bình là 3,0%. App coi vượt 2,5% là quá mạnh, nên ô "
+        "này có 1 vạch đỏ." + CLOSING
     )
-    assert answer["blocks"] == 1
+
+
+def test_one_small_fall_among_rising_candles_is_no_fall_on_average() -> None:
     answer = falls_of("1H", (0.01,), step=0.02)
     assert (answer["fall"], answer["blocks"]) == (None, 0)
     assert answer["line"] == (
-        "Trong khoảng 8 ngày qua, hai nến 1 giờ yếu nhất tính trung bình thì không giảm, nên ô này "
-        "chưa có vạch đỏ." + CLOSING
+        "Trong khoảng 8 ngày qua, tính theo giá đóng nến: trong hai nến 1 giờ yếu nhất, chỉ một "
+        "nến giảm. Tính cả hai thì trung bình không giảm, nên ô này chưa có vạch đỏ."
     )
+
+
+def test_a_longer_history_counts_the_candles_that_fell() -> None:
+    """Three candles are averaged from 301 closes on, more than an analysis holds today."""
+
+    answer = falls_of("1H", (0.09, 0.09), count=301, step=0.0)
+    assert answer["averaged"] == 3
+    assert (
+        ": trong ba nến 1 giờ yếu nhất, chỉ hai nến giảm. Tính cả ba, mức giảm trung bình là 6,1%."
+    ) in answer["line"]
+
+
+@pytest.mark.parametrize("timeframe", list(TIMEFRAME_SECONDS))
+def test_what_is_said_of_the_weakest_candles_is_true_of_them(timeframe: str) -> None:
+    """Any number of falls, among flat and among rising candles: the case is the one that holds, and
+    "not a probability of loss" stands exactly where there is a percentage."""
+
+    several = timeframe != "1M"  # one month alone is measured, so it cannot be "one of two"
+    seen = set()
+    for falls in ((), (0.05,), (0.001,), (0.05, 0.02), (0.3, 0.3, 0.3)):
+        for step in (0.0, 0.0005, 0.02):
+            answer = falls_of(timeframe, falls, step=step)
+            line = answer["line"]
+            only_one = len(falls) == 1 and several
+            assert ("không có" in line) == ("Giá có thể đã đứng yên" in line) == (not falls)
+            assert ("chỉ một nến giảm" in line) == only_one
+            assert ("giảm mạnh nhất" in line) == (bool(falls) and not only_one)
+            assert ("trung bình không giảm" in line) == (only_one and answer["fall"] is None)
+            assert line.endswith(CLOSING) == ("%" in line) == (answer["fall"] is not None)
+            seen.add((bool(falls), only_one, answer["fall"] is None))
+    assert len(seen) == (4 if several else 2)
 
 
 @pytest.mark.parametrize(
@@ -292,10 +339,12 @@ def test_the_span_runs_from_the_first_close_to_the_last(timeframe, count, span) 
     assert falls_of(timeframe, (0.01, 0.01), count=count)["span"] == span
 
 
+@pytest.mark.parametrize("timeframe", ["1H", "4H"])
 @pytest.mark.parametrize("missing", [{"action": "ABORT"}, {"live": False}, {"live": None}])
-def test_too_little_data_or_demo_prices_say_nothing(missing) -> None:
-    assert shown("1H", candles_with("1H", (0.078, 0.078)), **missing) == {
-        "schema": "board-display.v1", "falls": None, "example": None,
+def test_too_little_data_or_demo_prices_say_nothing(timeframe, missing) -> None:
+    assert shown(timeframe, candles_with(timeframe, (0.078, 0.078)), **missing) == {
+        "schema": "board-display.v1", "falls": None, "example": None, "loss_note": None,
+        "age": None,
     }
 
 
@@ -321,5 +370,49 @@ def test_every_percentage_the_line_can_show_gives_its_own_whole_amount() -> None
         assert example["amount_vnd"] == EXAMPLE_AMOUNT_VND == 1_000_000
 
 
-def test_without_a_percentage_there_is_no_example() -> None:
-    assert shown("4H", candles_with("4H", ()), loss_pct_1dp=None)["example"] is None
+def test_without_a_percentage_there_is_no_example_and_no_note() -> None:
+    board = shown("4H", candles_with("4H", ()), loss_pct_1dp=None)
+    assert (board["example"], board["loss_note"]) == (None, None)
+
+
+# ------------------------------------------------------------------------ beside the loss figure
+
+
+def test_the_note_beside_the_figure_word_for_word() -> None:
+    board = shown("4H", candles_with("4H", ()), loss_pct_1dp="16.0")
+    assert board["loss_note"] == LOSS_NOTE == (
+        "Số này chỉ nói về một ngày. Những ngày giảm mạnh có thể đến liền nhau, nên giữ lâu có thể "
+        "mất nhiều hơn hẳn số này."
+    )
+
+
+# ------------------------------------------------------------------------ when a result gets old
+
+
+@pytest.mark.parametrize("figure", ["16.0", None])
+@pytest.mark.parametrize(
+    ("start", "old", "over"),
+    [
+        ("2026-12-29T04:00:00Z", "2026-12-29T08:03:00Z", "2026-12-30T04:00:00Z"),
+        ("2026-12-31T20:00:00Z", "2027-01-01T00:03:00Z", "2027-01-01T20:00:00Z"),
+        ("2028-02-28T20:00:00Z", "2028-02-29T00:03:00Z", "2028-02-29T20:00:00Z"),
+    ],
+)
+def test_a_4h_result_gets_old_after_the_next_close_and_its_hours_are_over_after_a_day(
+    start, old, over, figure
+) -> None:
+    """From the last close that it used, and with a loss figure or without one."""
+
+    later = datetime.fromisoformat(start) - LAST_CLOSE
+    candles = [
+        replace(one, open_time_utc=one.open_time_utc + later,
+                close_time_utc=one.close_time_utc + later)
+        for one in candles_with("4H", ())
+    ]
+    board = shown("4H", candles, loss_pct_1dp=figure)
+    assert board["age"] == {"from_utc": start, "old_from_utc": old, "over_from_utc": over}
+
+
+@pytest.mark.parametrize("timeframe", [one for one in TIMEFRAME_SECONDS if one != "4H"])
+def test_only_a_4h_result_has_times(timeframe: str) -> None:
+    assert shown(timeframe, candles_with(timeframe, ()))["age"] is None
