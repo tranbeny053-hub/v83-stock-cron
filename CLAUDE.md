@@ -7,8 +7,8 @@ Canonical doctrine: `docs/OPERATING_DOCTRINE.md` — read once per session; it i
 The master picks its model and effort per milestone: the minimum sufficient, with a margin,
 escalating when the task needs it. **Opus Medium** — routine docs, Git inspection, mechanical
 checks. **Opus High** — execution, operational review. **Opus XHIGH** — architecture, security,
-contract reconciliation, high-risk review. **Fable XHIGH** — frontier quant, leakage, statistical
-validation. **Fable Max** — exceptional unresolved scientific ambiguity.
+contract reconciliation, high-risk review, frontier quant, leakage, statistical validation.
+**Fable and Astra** — only for the expert council (owner, 2026-12-29); all other Claude work is Opus.
 **Codex** for mechanical work: implementation, tests, repo search, debugging, bounded repair.
 **GPT sidecar** only when materially valuable and never in the loop (see below).
 Owner-facing doctrine — Quant North Star, free-resource discipline, safe learning, whole-product
