@@ -12,7 +12,9 @@ WIRED (the owner authorized the pinned crossing, 2026-10-03). The design is
 the REST repository's read_core_strict: the database's own answer, or None (Unreadable). Unlike
 get_run, that read never falls back to the in-memory mirror, which could "confirm" a commit that
 never happened. S8 is the owner's Option 1: "honest NOT_SAVED during the open-circuit/outage window;
-no payload retry, no durable outbox, no new HF dataset/secret."
+no payload retry, no durable outbox, no new HF dataset/secret." Beside it stands the owner's word of
+2026-12-29 (persistence/store_question.py): after a failure the store is asked ONCE whether it still
+works, and if it does the saves that were never sent are sent. No payload is sent twice.
 
 Nothing here keeps a payload, so nothing here pretends durability (§8.1). An unknown commit that the
 process does not live to reconcile stays COMMIT_UNKNOWN, honestly.

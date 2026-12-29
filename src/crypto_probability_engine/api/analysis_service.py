@@ -99,6 +99,7 @@ from crypto_probability_engine.persistence.repository import (
     SupabaseRestRepository,
 )
 from crypto_probability_engine.persistence.run_store import InMemoryRunStore
+from crypto_probability_engine.persistence.store_question import ask_after_a_failure
 from crypto_probability_engine.quant.pipeline import run_quant_pipeline, stable_hash
 from crypto_probability_engine.quant_ng.pipeline_ng import run_pipeline_ng, run_pipeline_reference
 from crypto_probability_engine.quant_ng.reference_pooled import (
@@ -1127,9 +1128,29 @@ def _run_persistence_work_with_permit(
     admission: threading.BoundedSemaphore,
 ) -> str:
     try:
+        _ask_the_store(work, repository)
         return _best_effort_persist(work, repository)
     finally:
         admission.release()
+
+
+def _ask_the_store(work: PersistenceWork, repository: PersistenceRepository) -> None:
+    """Before a waiting save would be refused by an open circuit: persistence/store_question.py.
+
+    Also while the app is stopping. It can lengthen the stop, by one read for each failure, but only
+    inside the time that the stop has anyway, and that time is there for the saves that wait.
+    """
+
+    started = time.perf_counter()
+    answered = ask_after_a_failure(repository)
+    if answered is not None:
+        _emit_persistence_event(
+            "persistence_store_asked",
+            work,
+            repository,
+            store_answered=answered,
+            duration_ms=(time.perf_counter() - started) * 1000,
+        )
 
 
 def _best_effort_persist(
@@ -1160,6 +1181,8 @@ def _best_effort_persist(
 # nothing here pretends durability (§8.1); what the process does not live to read stays
 # COMMIT_UNKNOWN, honestly. S8, the owner's Option 1: "honest NOT_SAVED during the
 # open-circuit/outage window; no payload retry, no durable outbox, no new HF dataset/secret."
+# Beside it stands the owner's word of 2026-12-29 (persistence/store_question.py): after a failure
+# the store is asked ONCE whether it still works; if so, the saves that wait are sent, none twice.
 _UNKNOWN_COMMITS = _reconciliation.UnknownCommits()
 _UNKNOWN_COMMITS_LOCK = threading.Lock()
 

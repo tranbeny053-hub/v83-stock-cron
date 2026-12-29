@@ -314,18 +314,51 @@ def test_served_reference_receipt_requires_durable_run_and_detail_acknowledgemen
     assert no_detail_store.sent("POST", "analysis_run_details") == 0
 
 
-def test_unavailable_storage_reads_failed_and_sends_nothing() -> None:
-    store = Store()
+@pytest.mark.parametrize(
+    "silence",
+    [httpx.Response(503), httpx.Response(401), httpx.ReadTimeout("3 s"), httpx.ConnectError("no")],
+    ids=["503", "refused", "hangs", "unreachable"],
+)
+def test_unavailable_storage_reads_failed_and_sends_nothing(silence: object) -> None:
+    """The store is asked once whether it still works (owner, 2026-12-29). Without an answer an
+    open circuit sends no save, and the next analyses do not ask again."""
+
+    class Silent(Store):
+        def _read(self, path: str, params: httpx.QueryParams) -> httpx.Response:
+            if isinstance(silence, Exception):
+                raise silence
+            return silence
+
+    store = Silent()
     repository = rest(store)
     repository.mark_unavailable()
     assert repository.circuit_state() == "OPEN"
     client = client_with(repository)
 
+    for _ in range(3):
+        payload = analyze(client)
+        assert payload["debug"]["persistence_status"] == "UNAVAILABLE"
+        assert state(client, payload["run_id"]) == "FAILED"
+
+    assert store.calls == [("GET", "analysis_runs")], "one question, and no save"
+    assert repository.circuit_state() == "OPEN"
+
+
+@pytest.mark.usefixtures("lean_reference_off")
+def test_storage_that_answers_the_question_saves_the_analysis_that_asked() -> None:
+    store = Store()
+    repository = rest(store)
+    repository.mark_unavailable()
+    client = client_with(repository)
+
     payload = analyze(client)
 
-    assert payload["debug"]["persistence_status"] == "UNAVAILABLE"
-    assert state(client, payload["run_id"]) == "FAILED"
-    assert store.sent("POST", FORECAST) == 0, "an open circuit sends no save"
+    assert payload["debug"]["persistence_status"] == "UNAVAILABLE", "as it was when it was asked"
+    assert state(client, payload["run_id"]) == "SAVED"
+    assert store.calls[:2] == [("GET", "analysis_runs"), ("POST", FORECAST)]
+    assert store.sent("POST", FORECAST) == 1
+    assert analyze(client)["debug"]["persistence_status"] == "OK"
+    assert store.sent("GET", "analysis_runs") == 1, "nothing failed since, so nothing is asked"
 
 
 def test_no_durable_store_reads_not_retained() -> None:

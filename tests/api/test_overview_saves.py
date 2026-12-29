@@ -12,6 +12,7 @@ The store is production's REST writer over a stand-in; the market is the shared 
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 import time
 from collections import Counter
@@ -43,19 +44,31 @@ HANG_GUARD_SECONDS = 20.0
 
 class SlowStore(Store):
     """Holds every write until all the answers are out: the slowest store there can be. ``faults``
-    maps a path to what its first writes get instead of the store's answer (None: that one)."""
+    maps a path to what its first writes get instead of the store's answer (None: that one).
+    ``silence`` is what every read gets: a store that is gone does not answer a question either."""
 
-    def __init__(self, *, seconds: float = 0.001, **faults: list) -> None:
+    def __init__(self, *, seconds: float = 0.001, silence: object = None, **faults: list) -> None:
         super().__init__()
         self.seconds = seconds
+        self.silence = silence
         self.faults = faults
+        self.forecasts: list[str] = []  # every forecast that was sent, whatever came of it
+        self.questions = 0  # the strict re-read of an unknown save asks for the hash as well
         self.answers_are_out = threading.Event()
         self.lock = threading.Lock()
         self.writing = self.most_at_once = 0
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.method != "POST":
-            return super().__call__(request)
+            self.questions += dict(request.url.params) == {"select": "run_id", "limit": "1"}
+            if self.silence is None:
+                return super().__call__(request)
+            self.calls.append((request.method, request.url.path.removeprefix("/rest/v1/")))
+            if isinstance(self.silence, Exception):
+                raise self.silence
+            return self.silence
+        if request.url.path.endswith("/save_forecast_bundle"):
+            self.forecasts.append(json.loads(request.content)["p_run"]["run_id"])
         with self.lock:
             self.writing += 1
             self.most_at_once = max(self.most_at_once, self.writing)
@@ -217,10 +230,13 @@ def test_one_refused_note_costs_none_of_the_thirty_saves(client, events, table, 
     }
 
 
-def test_a_dead_store_holds_no_worker(client) -> None:
-    """The first forecasts fail and open the circuit: nothing else is sent, no note among it."""
+@pytest.mark.parametrize("gone", [httpx.Response(503), httpx.ReadTimeout("3 s")],
+                         ids=["answers_503", "hangs"])
+def test_a_dead_store_holds_no_worker(client, events, gone) -> None:
+    """The first forecasts fail and open the circuit. The store is asked whether it still works,
+    does not answer, and nothing else is sent, no note among it."""
 
-    store = SlowStore(save_forecast_bundle=[httpx.ReadTimeout("3 s")] * 30)
+    store = SlowStore(silence=gone, save_forecast_bundle=[gone] * 30)
     repository = client.app.state.persistence_repository = rest(store)
     try:
         run_ids = one_press(client)
@@ -229,9 +245,100 @@ def test_a_dead_store_holds_no_worker(client) -> None:
 
     assert settled(client, run_ids) == {FAILED: 30}
     assert repository.circuit_state() == "OPEN"
-    waited = 30 - len(store.faults["save_forecast_bundle"])
-    assert 1 <= waited <= 2, "one timeout for each worker, not one for each analysis"
-    assert store.calls == [], "and no note was sent"
+    assert 1 <= len(store.forecasts) <= 2, "one timeout for each worker, not one for each analysis"
+    asked = events.named("persistence_store_asked")
+    assert [event["store_answered"] for event in asked] == [False] * len(asked)
+    assert 1 <= len(asked) <= len(store.forecasts), "one question for one failure at most"
+    assert store.questions == len(asked)
+    assert store.calls == [("GET", "analysis_runs")] * len(asked), "and no note was sent"
+
+
+# ------------------------------------------------------------------------ one question (point 11)
+
+
+@pytest.mark.parametrize("refusal", [httpx.Response(400), httpx.Response(503),
+                                     httpx.ReadTimeout("3 s")], ids=["400", "503", "timeout"])
+def test_one_refused_forecast_costs_one_analysis(client, events, refusal) -> None:
+    """The store is well and refuses one forecast. It used to cost up to 27 of the 30."""
+
+    store = SlowStore(save_forecast_bundle=[None] * 3 + [refusal])
+    repository = client.app.state.persistence_repository = rest(store)
+    try:
+        run_ids = one_press(client)
+    finally:
+        store.answers_are_out.set()
+
+    assert settled(client, run_ids) == {SAVED: 29, FAILED: 1}
+    assert repository.circuit_state() == "CLOSED"
+    assert sorted(store.forecasts) == sorted(run_ids), "every analysis was sent, and none twice"
+    failed = [run_id for run_id in run_ids if state(client, run_id) == FAILED]
+    assert set(store.kept) == set(run_ids) - set(failed)
+    # Without a question only if the other worker's next answer closed the circuit first.
+    asked = events.named("persistence_store_asked")
+    assert [event["store_answered"] for event in asked] in ([], [True])
+    assert store.questions == len(asked)
+
+
+def test_one_refused_watchlist_request_costs_no_analysis(client, monkeypatch) -> None:
+    waiting = HeldExecutor()
+    monkeypatch.setattr(analysis_service, "_PERSISTENCE_EXECUTOR", waiting)
+    store = SlowStore()
+    store.answers_are_out.set()
+    repository = client.app.state.persistence_repository = rest(store)
+    run_ids = one_press(client)
+    store.silence = httpx.Response(503)
+    assert client.get("/v1/watchlist").json()["persistence_status"] == "UNAVAILABLE"
+    assert repository.circuit_state() == "OPEN"
+    store.silence = None
+
+    waiting.run()
+
+    assert settled(client, run_ids) == {SAVED: 30}
+    assert sorted(store.forecasts) == sorted(run_ids)
+    assert store.questions == 1, "one question for one failure"
+    assert client.get("/v1/watchlist").json()["persistence_status"] == "OK"
+
+
+def test_five_refused_forecasts_cost_five_analyses_and_five_questions(
+    client, events, monkeypatch
+) -> None:
+    waiting = HeldExecutor()
+    monkeypatch.setattr(analysis_service, "_PERSISTENCE_EXECUTOR", waiting)
+    refused = httpx.Response(400)
+    store = SlowStore(save_forecast_bundle=[None, refused, refused, None, refused] * 2)
+    store.faults["save_forecast_bundle"].pop()  # the last one: five in all
+    store.answers_are_out.set()
+    client.app.state.persistence_repository = rest(store)
+    run_ids = one_press(client)
+
+    waiting.run()
+
+    assert settled(client, run_ids) == {SAVED: 25, FAILED: 5}
+    assert sorted(store.forecasts) == sorted(run_ids), "every analysis was sent, and none twice"
+    asked = events.named("persistence_store_asked")
+    assert [event["store_answered"] for event in asked] == [True] * 5
+    assert store.questions == 5
+
+
+def test_no_analysis_is_ever_sent_twice_by_two_workers(client, events) -> None:
+    """The same with both workers at once, where a failure can come in beside a question."""
+
+    refused = httpx.Response(503)
+    store = SlowStore(save_forecast_bundle=[None, refused, None, None, refused] * 4)
+    client.app.state.persistence_repository = rest(store)
+    try:
+        run_ids = one_press(client)
+    finally:
+        store.answers_are_out.set()
+
+    ends = settled(client, run_ids)
+    assert ends[SAVED] + ends[FAILED] == 30 and ends[SAVED] >= 18
+    assert len(store.forecasts) == len(set(store.forecasts))
+    assert set(store.forecasts) <= set(run_ids) and set(store.kept) <= set(store.forecasts)
+    assert len(events.named("persistence_store_asked")) <= 8, "never more questions than failures"
+
+
+# ------------------------------------------------------------------------ one missing snapshot
 
 
 def test_one_snapshot_that_cannot_be_built_costs_only_its_own_analysis(
@@ -384,7 +491,8 @@ def test_a_store_that_fails_during_the_stop_ends_it_early(app_with, events) -> N
     """Five forecasts are kept, then the store stops answering. The circuit opens, the rest is
     refused without a request, and the stop does not wait for its twenty seconds."""
 
-    store = SlowStore(save_forecast_bundle=[None] * 5 + [httpx.ReadTimeout("3 s")] * 25)
+    gone = httpx.ReadTimeout("3 s")
+    store = SlowStore(silence=gone, save_forecast_bundle=[None] * 5 + [gone] * 25)
     app_client = app_with(store)
     started = time.monotonic()
     with app_client:
@@ -397,6 +505,21 @@ def test_a_store_that_fails_during_the_stop_ends_it_early(app_with, events) -> N
     assert (stopped["saves_waited_for"], stopped["saves_left"]) == (30, 0)
     # Only the few that were under way asked the dead store.
     assert len(store.faults["save_forecast_bundle"]) >= 20
+
+
+def test_a_forecast_refused_during_the_stop_still_costs_only_itself(app_with, events) -> None:
+    """The question is asked during a stop too: the time of the stop is there for these saves."""
+
+    store = SlowStore(save_forecast_bundle=[None] * 2 + [httpx.Response(400)])
+    app_client = app_with(store)
+    with app_client:
+        login(app_client)
+        run_ids = one_press(app_client)
+        answer_once_the_stop_has_begun(app_client, store)
+    assert receipts_of(run_ids) == {SAVED: 29, FAILED: 1}
+    assert sorted(store.forecasts) == sorted(run_ids)
+    (stopped,) = events.named("persistence_shutdown")
+    assert (stopped["saves_waited_for"], stopped["saves_left"]) == (30, 0)
 
 
 def test_a_refused_note_and_then_a_stop_lose_no_analysis(app_with, events) -> None:
