@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import wait as wait_for_futures
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -80,6 +82,7 @@ from crypto_probability_engine.persistence.derivatives_snapshot import (
     build_derivatives_snapshot,
 )
 from crypto_probability_engine.persistence.feature_snapshot import build_feature_snapshot
+from crypto_probability_engine.persistence.note_writes import send_notes
 from crypto_probability_engine.persistence.prediction_origin import (
     DEFAULT_PREDICTION_ORIGIN,
     PredictionOrigin,
@@ -91,6 +94,7 @@ from crypto_probability_engine.persistence.repository import (
     PersistenceRepository,
     PredictionBundleWrite,
     PredictionWriteStatus,
+    SupabaseRestRepository,
 )
 from crypto_probability_engine.persistence.run_store import InMemoryRunStore
 from crypto_probability_engine.quant.pipeline import run_quant_pipeline, stable_hash
@@ -139,6 +143,13 @@ NG_EMPTY_REGISTRY = {"schema": SCHEMA_ID, "slot_policy": SLOT_POLICY, "cells": [
 # one press came faster than two workers could save them, and the rest was refused.
 _MAX_IN_FLIGHT_PERSISTENCE_JOBS = 36
 _PERSISTENCE_ADMISSION = threading.BoundedSemaphore(_MAX_IN_FLIGHT_PERSISTENCE_JOBS)
+# How long a stopping app waits for the saves it has accepted (finish_waiting_saves).
+SAVE_FINISH_SECONDS = 20.0
+# The accepted saves that have not finished, each with its repository; and the repositories whose
+# app is stopping: the id of each, and how many analyses have lost notes to the stop.
+_UNFINISHED_SAVES: dict[Future, PersistenceRepository] = {}
+_STOPPING_REPOSITORIES: dict[int, int] = {}
+_UNFINISHED_SAVES_LOCK = threading.Lock()
 _PENDING_PREDICTION_ROWS: dict[str, dict] = {}
 _PENDING_FEATURE_SNAPSHOT_ROWS: dict[str, dict | None] = {}
 _PENDING_DERIVATIVES_SNAPSHOT_ROWS: dict[str, dict | None] = {}
@@ -1010,19 +1021,24 @@ def _settle_save_receipt(work: PersistenceWork, state: str) -> None:
 
 def _submit_persistence_work(repository: PersistenceRepository, work: PersistenceWork) -> None:
     admission = _PERSISTENCE_ADMISSION
-    if not admission.acquire(blocking=False):
-        # Never sent: the save queue is full. That says nothing about the store, so its status is
-        # left alone: marking it unavailable made the saves already waiting fail as well.
+    if id(repository) in _STOPPING_REPOSITORIES or not admission.acquire(blocking=False):
+        # Never sent: the save queue is full, or the app is stopping. That says nothing about the
+        # store, so its status is left alone: marking it unavailable made the saves already waiting
+        # fail as well.
         _settle_save_receipt(work, _save_receipt.FAILED)
         _emit_persistence_event("persistence_admission_refused", work, repository)
         return
     try:
-        _PERSISTENCE_EXECUTOR.submit(
+        submitted = _PERSISTENCE_EXECUTOR.submit(
             _run_persistence_work_with_permit,
             work,
             repository,
             admission,
         )
+        if isinstance(submitted, Future):
+            with _UNFINISHED_SAVES_LOCK:
+                _UNFINISHED_SAVES[submitted] = repository
+            submitted.add_done_callback(_forget_save)
     except Exception as exc:
         admission.release()
         _mark_repository_unavailable(repository)
@@ -1030,6 +1046,57 @@ def _submit_persistence_work(repository: PersistenceRepository, work: Persistenc
         _emit_persistence_event(
             "persistence_submit_failed", work, repository, error_class=type(exc).__name__
         )
+
+
+def _forget_save(finished: Future) -> None:
+    with _UNFINISHED_SAVES_LOCK:
+        _UNFINISHED_SAVES.pop(finished, None)
+
+
+async def finish_waiting_saves(
+    repository: PersistenceRepository, timeout_seconds: float = SAVE_FINISH_SECONDS
+) -> None:
+    """Before an app closes its store: take no new save for it, and let the accepted ones finish.
+
+    Without it, a restart just after a press loses every analysis that still waits. The price: from
+    now on no note is sent, so the analyses that still wait are stored without their notes. Their
+    run, detail and forecast are what the time is for, and with news 30 notes stand before each.
+
+    It waits in a thread, so the event loop goes on, and not at all when nothing waits. What is left
+    after the time meets a closed store and fails at once, with its receipt. It holds no place in
+    the queue, and the stop ends with it: another app in this process saves as before. Never raises.
+    """
+
+    _STOPPING_REPOSITORIES[id(repository)] = 0
+    try:
+        with _UNFINISHED_SAVES_LOCK:
+            waiting = [save for save, store in _UNFINISHED_SAVES.items() if store is repository]
+        if not waiting:
+            return
+        started = time.perf_counter()
+        _done, left = await asyncio.to_thread(wait_for_futures, waiting, timeout_seconds)
+        emit(
+            "persistence_shutdown",
+            repository=type(repository).__name__,
+            saves_waited_for=len(waiting),
+            saves_left=len(left),
+            saves_without_notes=_STOPPING_REPOSITORIES[id(repository)],
+            duration_ms=(time.perf_counter() - started) * 1000,
+        )
+    except Exception:
+        return
+    finally:
+        _STOPPING_REPOSITORIES.pop(id(repository), None)
+
+
+def _stop_cuts_notes(repository: PersistenceRepository) -> bool:
+    """Whether the app of this repository is stopping. Counts the analysis that asks, once."""
+
+    with _UNFINISHED_SAVES_LOCK:
+        if id(repository) not in _STOPPING_REPOSITORIES:
+            return False
+        _STOPPING_REPOSITORIES[id(repository)] += 1
+        return True
 
 
 def _run_persistence_work_with_permit(
@@ -1104,7 +1171,7 @@ def _reconcile_unknown_commits(
                 _emit_reconciled(evicted, repository, expired, reads=0)
             return
         if receipt != RECEIPT_SAVED or _circuit_open(repository):
-            # A note may have failed after the SAVED core: an open circuit sends no read at all.
+            # The circuit may have opened since this core was saved: it would send no read at all.
             return
         with _UNKNOWN_COMMITS_LOCK:
             due = _UNKNOWN_COMMITS.due()
@@ -1528,30 +1595,31 @@ def _save_notes(
 ) -> tuple[list[str | None], bool]:
     """Send the small notes of one analysis, in their order: their statuses, and whether one raised.
 
-    They are sent after the core (the run, the detail and every forecast bundle): one failed note
-    opens the repository's circuit, and nothing after it is sent for 60 seconds. With the notes
-    first, that cost the forecast itself (audit finding F2, 2026-12-29). With the circuit already
-    open no note would be sent, so none is counted: what failed in the core speaks for the save.
-    Never raises.
+    They are sent after the core (the run, the detail and every forecast bundle), so a note that
+    fails never costs the forecast (audit finding F2, 2026-12-29). The REST writer sends them beside
+    its circuit, so it never costs the analyses that wait either (persistence/note_writes.py). With
+    the circuit already open no note is sent, so none is counted: what failed in the core speaks for
+    the save. A stopping app sends no more notes (finish_waiting_saves). Never raises.
     """
 
     statuses: list[str | None] = []
     if _circuit_open(repository):
         return statuses, False
+    notes = [
+        ("save_timeframe_result", work.timeframe_result),
+        *(("save_provider_observation", row) for row in work.provider_observations),
+        *(("save_news_item", row) for row in work.news_items),
+        *(("save_news_cluster", row) for row in work.news_clusters),
+        *(("save_news_evidence_link", row) for row in work.news_evidence_links),
+    ]
+    if isinstance(repository, SupabaseRestRepository):
+        return [*send_notes(repository, notes, lambda: _stop_cuts_notes(repository))], False
     try:
-        statuses.append(_status_text(repository.save_timeframe_result(work.timeframe_result)))
-        statuses.extend(
-            _status_text(repository.save_provider_observation(row))
-            for row in work.provider_observations
-        )
-        statuses.extend(_status_text(repository.save_news_item(row)) for row in work.news_items)
-        statuses.extend(
-            _status_text(repository.save_news_cluster(row)) for row in work.news_clusters
-        )
-        statuses.extend(
-            _status_text(repository.save_news_evidence_link(row))
-            for row in work.news_evidence_links
-        )
+        for method, row in notes:
+            if _stop_cuts_notes(repository):
+                statuses.append("UNAVAILABLE")
+                break
+            statuses.append(_status_text(getattr(repository, method)(row)))
     except Exception:
         return statuses, True
     return statuses, False

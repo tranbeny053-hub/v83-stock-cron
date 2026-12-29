@@ -322,7 +322,12 @@ def test_all_writes_and_reopened_detail_exclude_risk_line(monkeypatch, symbol, u
     block = payload["risk_line"]
     assert block["status"] == "AVAILABLE"
     names = {name for name, _, _ in writes}
-    assert {"save_timeframe_result", "save_provider_observation"} <= names
+    if use_rest:
+        # The REST writer's notes are sent beside its own methods (persistence/note_writes.py).
+        assert store.sent("POST", "analysis_timeframe_results") == 1
+        assert store.sent("POST", "provider_observations") == 1
+    else:
+        assert {"save_timeframe_result", "save_provider_observation"} <= names
     if use_rest and symbol == "XRP":
         assert "save_forecast_bundle" in names
         assert store.sent("POST", FORECAST) == 1

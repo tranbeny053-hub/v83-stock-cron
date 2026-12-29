@@ -4,6 +4,10 @@ An analysis stores a time-frame note, provider notes and, with news, about 30 ne
 to go first, and the first one that failed opened the circuit, so the forecast was never sent. Now
 the core goes first (the run, the detail and every forecast bundle) and the notes follow, in their
 old order. Production's REST writer runs unchanged against an httpx.MockTransport.
+
+Since the review OV-R1 the REST writer sends its notes beside its circuit, so a failed note costs
+nothing but itself (test_note_writes.py). Every other repository type keeps its own methods, and
+OtherWriter stands for one: it has the REST writer's methods without being one.
 """
 
 from __future__ import annotations
@@ -72,16 +76,23 @@ class Endpoint:
         return [table for table, _body in self.calls]
 
 
-class B9Writer:
-    """The REST writer without save_forecast_bundle: run and detail are written beside the bundle"""
+class OtherWriter:
+    """Another repository type with the same methods: its notes go through its own circuit."""
 
     def __init__(self, inner: SupabaseRestRepository) -> None:
         self._inner = inner
 
     def __getattr__(self, name: str):
+        return getattr(self._inner, name)
+
+
+class B9Writer(OtherWriter):
+    """The REST writer without save_forecast_bundle: run and detail are written beside the bundle"""
+
+    def __getattr__(self, name: str):
         if name == "save_forecast_bundle":
             raise AttributeError(name)
-        return getattr(self._inner, name)
+        return super().__getattr__(name)
 
 
 def rest(endpoint: Endpoint, kind: type = SupabaseRestRepository, **options: Any):
@@ -130,20 +141,27 @@ def test_503_on_the_first_provider_note_does_not_cost_the_forecast() -> None:
     endpoint = Endpoint(provider_observations=[httpx.Response(503)])
     repository = rest(endpoint)
     confirmation = _persist_work_confirmed(work(), repository)
-    assert endpoint.tables() == [
-        FORECAST, "analysis_timeframe_results", "provider_observations"
-    ], "the forecast goes first; the failed note opens the circuit for the notes after it"
+    assert endpoint.tables() == [FORECAST, *NOTES], "the forecast first, and the other notes too"
     assert receipt(confirmation) == (RECEIPT_SAVED, None)
     assert confirmation.prediction == "OK" and confirmation.feature_snapshot == "INSERTED"
     # The analysis is stored; the save as a whole still reports the missing note, as before.
     assert confirmation.overall == confirmation.background_status == "UNAVAILABLE"
-    assert repository.circuit_state() == "OPEN"
+    assert repository.circuit_state() == "CLOSED" and repository.persistence_status() == "OK"
+
+
+def test_another_writer_keeps_its_own_methods_and_its_own_circuit() -> None:
+    endpoint = Endpoint(provider_observations=[httpx.Response(503)])
+    repository = rest(endpoint)
+    confirmation = _persist_work_confirmed(work(), OtherWriter(repository))
+    assert endpoint.tables() == [FORECAST, "analysis_timeframe_results", "provider_observations"]
+    assert receipt(confirmation) == (RECEIPT_SAVED, None)
+    assert confirmation.overall == "UNAVAILABLE" and repository.circuit_state() == "OPEN"
 
 
 def test_the_first_note_that_times_out_does_not_cost_the_forecast() -> None:
     endpoint = Endpoint(analysis_timeframe_results=[httpx.ReadTimeout("3 s")])
     confirmation = _persist_work_confirmed(work(), rest(endpoint))
-    assert endpoint.tables() == [FORECAST, "analysis_timeframe_results"]
+    assert endpoint.tables() == [FORECAST, *NOTES]
     assert receipt(confirmation) == (RECEIPT_SAVED, None)
 
 
@@ -155,10 +173,11 @@ def test_a_news_run_sends_its_forecast_before_its_33_notes(failing: int) -> None
     table = order[failing]
     earlier = order[:failing].count(table)
     endpoint = Endpoint(**{table: [None] * earlier + [httpx.Response(503)]})
-    confirmation = _persist_work_confirmed(work(news=10), rest(endpoint))
-    assert endpoint.tables() == [FORECAST, *order[: failing + 1]]
+    repository = rest(endpoint)
+    confirmation = _persist_work_confirmed(work(news=10), repository)
+    assert endpoint.tables() == [FORECAST, *order]
     assert receipt(confirmation) == (RECEIPT_SAVED, None)
-    assert confirmation.overall == "UNAVAILABLE"
+    assert confirmation.overall == "UNAVAILABLE" and repository.circuit_state() == "CLOSED"
 
 
 def test_a_note_that_is_not_kept_still_counts_when_the_store_answers_again() -> None:
@@ -167,7 +186,7 @@ def test_a_note_that_is_not_kept_still_counts_when_the_store_answers_again() -> 
             return "UNAVAILABLE"
 
     endpoint = Endpoint()
-    repository = rest(endpoint, Refusing)
+    repository = OtherWriter(rest(endpoint, Refusing))
     confirmation = _persist_work_confirmed(work(), repository)
     assert repository.persistence_status() == "OK"
     assert receipt(confirmation) == (RECEIPT_SAVED, None)
@@ -211,9 +230,7 @@ def test_a_reference_answer_without_a_forecast_stores_its_detail_before_the_note
     endpoint = Endpoint(analysis_timeframe_results=[httpx.Response(503)])
     served = work(prediction_rows=(), feature_snapshot_rows=(), reference_served=True)
     confirmation = _persist_work_confirmed(served, rest(endpoint))
-    assert endpoint.tables() == [
-        "analysis_runs", "analysis_run_details", "analysis_timeframe_results"
-    ]
+    assert endpoint.tables() == ["analysis_runs", "analysis_run_details", *NOTES]
     assert receipt(confirmation) == (RECEIPT_SAVED, None)
 
 
@@ -263,7 +280,7 @@ def test_an_occupied_oos_identity_still_raises_and_still_leaves_its_notes() -> N
     assert endpoint.tables() == ["analysis_runs", *NOTES]
     with pytest.raises(OOSArmIdentityConflict):
         _persist_work_confirmed(
-            work(prediction(OOS_ID), detail=None), rest(Endpoint(), OccupiedAndBroken)
+            work(prediction(OOS_ID), detail=None), OtherWriter(rest(Endpoint(), OccupiedAndBroken))
         )
 
 
@@ -284,7 +301,7 @@ def raising(*methods: str) -> type:
 @pytest.mark.parametrize("method", NOTE_WRITERS)
 def test_a_note_that_raises_never_makes_a_saved_bundle_unknown(method: str) -> None:
     endpoint = Endpoint()
-    repository = rest(endpoint, raising(method))
+    repository = OtherWriter(rest(endpoint, raising(method)))
     confirmation = _persist_work_confirmed(work(news=2), repository)
     assert endpoint.tables()[0] == FORECAST
     assert receipt(confirmation) == (RECEIPT_SAVED, None)
@@ -302,7 +319,7 @@ def test_a_note_that_raises_never_improves_a_receipt() -> None:
     ):
         endpoint = Endpoint(save_forecast_bundle=[answer])
         confirmation = _persist_work_confirmed(
-            work(), rest(endpoint, raising("save_timeframe_result"))
+            work(), OtherWriter(rest(endpoint, raising("save_timeframe_result")))
         )
         assert receipt(confirmation) == expected
 
@@ -336,16 +353,17 @@ def test_the_save_line_says_saved_when_only_a_note_failed(monkeypatch) -> None:
     assert receipts.get("run_r") == save_receipt.SAVED
 
 
-def test_an_unknown_commit_waits_when_a_failed_note_left_the_circuit_open(monkeypatch) -> None:
-    """A SAVED receipt used to mean that the store answered last. With an open circuit the strict
-    read would not be sent at all, so it must not use up one of the pending commit's attempts."""
+def test_an_unknown_commit_waits_while_the_circuit_is_open(monkeypatch) -> None:
+    """A SAVED receipt does not mean that the store answered last: a note of another writer, or
+    another analysis, may have opened the circuit since. The strict read would not be sent at all,
+    so it must not use up one of the pending commit's attempts."""
 
     pending = analysis_service._reconciliation.UnknownCommits()  # noqa: SLF001
     monkeypatch.setattr(analysis_service, "_UNKNOWN_COMMITS", pending)
     pending.add(analysis_service._reconciliation.UnknownCommit(  # noqa: SLF001
         "run_old", "h" * 64, ("run_old:4H",), first_seen=0.0))
     endpoint = Endpoint(provider_observations=[httpx.Response(503)])
-    _best_effort_persist(work(), rest(endpoint))
+    _best_effort_persist(work(), OtherWriter(rest(endpoint)))
     assert [commit.attempts for commit in pending.due()] == [0]
 
 
@@ -353,9 +371,11 @@ def test_after_the_minute_of_silence_the_forecast_is_the_trial_write() -> None:
     """The first write after an open circuit decides whether it closes. It is now the forecast."""
 
     now = [0.0]
-    endpoint = Endpoint(provider_observations=[httpx.Response(503)])
+    endpoint = Endpoint(save_forecast_bundle=[httpx.Response(503)])
     repository = rest(endpoint, clock=lambda: now[0])
-    _persist_work_confirmed(work(), repository)
+    assert receipt(_persist_work_confirmed(work(), repository)) == (
+        RECEIPT_COMMIT_UNKNOWN, "NO_CONFIRMATION")
+    assert endpoint.tables() == [FORECAST], "a failed forecast opens the circuit: no note is sent"
     now[0] = 59.0
     sent = len(endpoint.calls)
     assert receipt(_persist_work_confirmed(work(), repository)) == (

@@ -19,6 +19,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from crypto_probability_engine.api import app as app_module
 from crypto_probability_engine.api.app import RUN_LIST_LIMIT, create_app
 from crypto_probability_engine.api.auth import dev_limiter, hash_code, session_limiter
 from crypto_probability_engine.config.settings import Settings
@@ -32,6 +33,7 @@ from crypto_probability_engine.persistence.repository import (
     InMemoryPersistenceRepository,
     SupabaseRestRepository,
 )
+from crypto_probability_engine.persistence.run_store import InMemoryRunStore
 
 BASE = "https://project.example.invalid"
 USER = "USER_REQUESTED"
@@ -140,8 +142,7 @@ def rest(store: Store) -> SupabaseRestRepository:
     )
 
 
-@pytest.fixture
-def client() -> Iterator[TestClient]:
+def signed_in() -> TestClient:
     session_limiter.reset()
     dev_limiter.reset()
     settings = Settings(
@@ -150,8 +151,14 @@ def client() -> Iterator[TestClient]:
         session_cookie_secure=False,
         data_mode="fixture",
     )
-    with TestClient(create_app(settings)) as opened:
-        assert opened.post("/v1/auth/login", json={"code": "operator-test-code"}).status_code == 200
+    opened = TestClient(create_app(settings))
+    assert opened.post("/v1/auth/login", json={"code": "operator-test-code"}).status_code == 200
+    return opened
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with signed_in() as opened:
         yield opened
 
 
@@ -169,10 +176,9 @@ def test_the_history_opens_with_2349_stored_runs_and_the_next_save_goes_out(clie
     assert [row["run_id"] for row in listed["runs"]] == [run_id(index) for index in range(300)]
     assert all(row["detail_available"] for row in listed["runs"])
     assert store.longest <= LONGEST_ALLOWED_BYTES
-    # One names the runs, three read them, and the pinned lookup asks twice for each hundred.
+    # One names the runs, three read them, and three ask which of them have a detail.
     assert store.tables() == [
-        "GET predictions", *["GET analysis_runs"] * 3,
-        *["GET predictions", "GET analysis_run_details"] * 3,
+        "GET predictions", *["GET analysis_runs"] * 3, *["GET analysis_run_details"] * 3,
     ]
     assert repository.circuit_state() == "CLOSED"
     sent = len(store.requests)
@@ -243,7 +249,7 @@ def test_the_owners_runs_are_found_behind_any_number_of_automatic_ones(client) -
     assert [row["run_id"] for row in listed["runs"]] == [
         run_id(2000 + 3 * index) for index in range(40)
     ]
-    assert store.tables()[:3] == ["GET predictions", "GET analysis_runs", "GET predictions"]
+    assert store.tables() == ["GET predictions", "GET analysis_runs", "GET analysis_run_details"]
     replaced = rest(Store(store_origins(store), refused_above=10**6))
     assert replaced.recent_runs_for_origin(100, prediction_origin=USER) == []
 
@@ -397,17 +403,129 @@ def test_another_repository_keeps_its_own_method_and_status_check() -> None:
 
 
 def test_the_details_are_asked_for_in_batches_and_joined() -> None:
-    """The pinned lookup puts all its ids into one address: 300 ids would make 13 KB."""
+    """300 ids in one address would make 13 KB."""
 
     ids = [run_id(index) for index in range(250)]
     store = Store([(USER,)] * 250)
     found = run_ids_with_detail(rest(store), ids, prediction_origin=USER)
     assert found == set(ids)
     assert store.longest <= LONGEST_ALLOWED_BYTES
-    assert [len(asked_ids(request)) for request in store.requests] == [100, 100, 100, 100, 50, 50]
+    assert store.tables() == ["GET analysis_run_details"] * 3
+    assert [len(asked_ids(request)) for request in store.requests] == [100, 100, 50]
     nothing = Store([])
     assert run_ids_with_detail(rest(nothing), [], prediction_origin=USER) == set()
     assert nothing.requests == []
+
+
+@pytest.mark.parametrize("failure", ["503", "timeout", "malformed"])
+def test_a_batch_of_details_that_fails_costs_only_its_own_runs(failure: str) -> None:
+    def second_fails(_request: httpx.Request, count: int) -> httpx.Response | None:
+        if count != 2:
+            return None
+        if failure == "timeout":
+            raise httpx.ReadTimeout("3 s")
+        return httpx.Response(503) if failure == "503" else httpx.Response(200, json={})
+
+    ids = [run_id(index) for index in range(250)]
+    store = Store([(USER,)] * 250, answer=second_fails)
+    repository = rest(store)
+    found = run_ids_with_detail(repository, ids, prediction_origin=USER)
+    assert found == set(ids[:100] + ids[200:])
+    assert repository.circuit_state() == "CLOSED"
+
+
+def test_another_repository_is_asked_through_its_own_lookup() -> None:
+    asked: list[tuple[int, str]] = []
+
+    class Direct:
+        def run_ids_with_detail(self, run_ids, *, prediction_origin: str) -> set[str]:
+            asked.append((len(run_ids), prediction_origin))
+            return set(run_ids[:1])
+
+    ids = [run_id(index) for index in range(150)]
+    found = run_ids_with_detail(Direct(), ids, prediction_origin=USER)
+    assert found == {ids[0], ids[100]} and asked == [(100, USER), (50, USER)]
+
+
+def test_only_the_run_id_is_ever_read_from_the_predictions(client) -> None:
+    """The stored probabilities have their own rule: reading them is an evaluation. The history
+    needs the runs' names and nothing else, so no other column may ever be asked for here."""
+
+    store = Store([(USER,), (SMOKE,)] * 700)
+    repository = client.app.state.persistence_repository = rest(store)
+    assert len(client.get("/v1/runs").json()["runs"]) == 300
+    recent_runs_for_origin(repository, 7, prediction_origin=USER)
+    run_ids_with_detail(repository, [run_id(0)], prediction_origin=USER)
+
+    reads = [request.url.params for request in store.requests
+             if request.url.path.endswith("/predictions")]
+    assert len(reads) == 2
+    for params in reads:
+        assert params["select"] == "run_id"
+        # Nothing is filtered or sorted by another column either.
+        assert set(params) == {"select", "prediction_origin", "order", "limit"}
+        assert params["order"] == "created_at.desc"
+
+
+# ---------------------------------------------------------------------------- whose details
+
+
+class Forgetful:
+    """The run store at the one bad moment: a run it has just listed is gone when asked again."""
+
+    def __init__(self, store: InMemoryRunStore) -> None:
+        self.store, self.asked = store, set()
+
+    def __getattr__(self, name: str):
+        return getattr(self.store, name)
+
+    def get(self, wanted: str) -> dict | None:
+        if wanted in self.asked:
+            return None
+        self.asked.add(wanted)
+        return self.store.get(wanted)
+
+
+@pytest.mark.parametrize("way", ["durable", "in_process"])
+def test_details_are_asked_only_for_runs_that_the_list_has_proven(monkeypatch, way: str) -> None:
+    """The route has rows from the durable list and rows from this process. Only the first are
+    proven to have a prediction of the owner's, which the detail route requires. So a run of this
+    process is never asked for, even when the process has just let it go."""
+
+    held = {
+        "symbol": "BTC", "normalized_symbol": "BTC/USDT", "analysis_mode": "METRICS_ONLY",
+        "as_of_utc": "2026-12-29T01:00:00Z", "analysis_hash": "h", "timeframes": {"primary": "4H"},
+        "run_id": "run_reference", "reference_state": {"status": "SERVED"},
+    }
+    kept: list[Forgetful] = []
+
+    def forgetful(limit: int) -> Forgetful:
+        kept.append(Forgetful(InMemoryRunStore(limit=limit)))
+        return kept[-1]
+
+    monkeypatch.setattr(app_module, "InMemoryRunStore", forgetful)
+    opened = signed_in()
+    kept[-1].put("run_reference", held, prediction_origin=USER)
+    refused = (lambda request, _count: None) if way == "durable" else (
+        lambda request, _count: httpx.Response(520)
+        if request.url.path.endswith("/predictions") else None)
+    store = Store([(USER,)] * 3, answer=refused)
+    opened.app.state.persistence_repository = rest(store)
+    if way == "in_process":
+        kept[-1].asked.add("run_reference")  # this way asks once, for the detail only
+
+    listed = opened.get("/v1/runs").json()
+
+    assert listed["source"] == way
+    rows = {row["run_id"]: row["detail_available"] for row in listed["runs"]}
+    asked = [found for request in store.requests
+             if request.url.path.endswith("/analysis_run_details") for found in asked_ids(request)]
+    assert rows.pop("run_reference") is False
+    if way == "durable":
+        assert rows == {run_id(index): True for index in range(3)}
+        assert sorted(asked) == [run_id(index) for index in range(3)]
+    else:
+        assert rows == {} and asked == []
 
 
 def test_an_unknown_origin_is_refused_before_any_request() -> None:

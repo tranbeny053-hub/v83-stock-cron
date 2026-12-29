@@ -59,6 +59,8 @@ EVENTS = frozenset(
         "persistence_reconciled",
         "persistence_admission_refused",
         "persistence_submit_failed",
+        # once per stop that found saves waiting
+        "persistence_shutdown",
         # E2 (plan §8.3): the evidence reader's role, redacted, once per process start
         "evidence_reader_identity",
         "lattice_pilot_state",
@@ -104,6 +106,11 @@ FIELDS = frozenset(
         "receipt_reason",
         # how many strict reads an unknown commit took to decide (R-1a)
         "attempts",
+        # the saves that a stopping app waited for, those that did not finish in time, and the
+        # analyses whose notes were not sent because of the stop
+        "saves_waited_for",
+        "saves_left",
+        "saves_without_notes",
         # the evidence reader's identity (E2): the secret's NAME, the role (ucpe_* or OTHER), the
         # verdict, and the role's capabilities as booleans and counts
         "db_url_source",

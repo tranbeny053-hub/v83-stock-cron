@@ -59,13 +59,25 @@ def recent_runs_for_origin(
 def run_ids_with_detail(
     repository: PersistenceRepository, run_ids: Sequence[str], *, prediction_origin: str
 ) -> set[str]:
-    """The repository's own lookup, asked in batches: it puts all the ids into one address."""
+    """Which of these runs have a stored detail. Asked in batches, for the address's length.
+
+    ``run_ids`` must come from recent_runs_for_origin with the same origin. The repository's own
+    lookup first asks which runs have a prediction of the origin, and that list has just proven it,
+    so the REST writer is asked for the details alone. A batch that cannot be read counts as without
+    detail, for its own runs only.
+    """
 
     found: set[str] = set()
     for start in range(0, len(run_ids), BATCH_IDS):
-        found |= repository.run_ids_with_detail(
-            run_ids[start : start + BATCH_IDS], prediction_origin=prediction_origin
-        )
+        batch = run_ids[start : start + BATCH_IDS]
+        if not isinstance(repository, SupabaseRestRepository):
+            found |= repository.run_ids_with_detail(batch, prediction_origin=prediction_origin)
+            continue
+        try:
+            rows = _read_runs(repository, "analysis_run_details", "run_id", batch)
+        except HistoryUnavailable:
+            continue
+        found.update(str(row.get("run_id")) for row in rows)
     return found
 
 
@@ -97,19 +109,24 @@ def _rest_recent_runs(
     )
     found: list[dict] = []
     for start in range(0, len(run_ids), BATCH_IDS):
-        ids = ",".join(
-            _quote_postgrest_filter_value(run_id) for run_id in run_ids[start : start + BATCH_IDS]
-        )
-        rows = _read(
-            repository, "analysis_runs", {"select": _RUN_COLUMNS, "run_id": f"in.({ids})"}
-        )
-        found.extend(dict(row) for row in rows if isinstance(row, Mapping))
+        batch = run_ids[start : start + BATCH_IDS]
+        found.extend(_read_runs(repository, "analysis_runs", _RUN_COLUMNS, batch))
         if len(found) >= limit:
             break
     # A batch comes back in no order. The database writes every created_at in one UTC form, so its
     # text sorts as its time does.
     found.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
     return found[:limit]
+
+
+def _read_runs(
+    repository: SupabaseRestRepository, table: str, columns: str, run_ids: Sequence[str]
+) -> list[dict]:
+    """The rows of these runs, in no order."""
+
+    ids = ",".join(_quote_postgrest_filter_value(run_id) for run_id in run_ids)
+    rows = _read(repository, table, {"select": columns, "run_id": f"in.({ids})"})
+    return [dict(row) for row in rows if isinstance(row, Mapping)]
 
 
 def _read(

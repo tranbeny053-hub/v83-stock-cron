@@ -20,6 +20,7 @@ from crypto_probability_engine.api import save_receipt
 from crypto_probability_engine.api.analysis_service import (
     analyze_request,
     current_persistence_status,
+    finish_waiting_saves,
     record_analysis_event,
     schedule_best_effort_persist,
 )
@@ -118,6 +119,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             try:
+                # First of all: the owner's analyses that still wait need the store open.
+                await finish_waiting_saves(app.state.persistence_repository)
                 if pilot is not None:
                     await pilot.stop()
                 repositories = (persistence_repository, skill_evidence_repository)
@@ -450,10 +453,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 rows.sort(key=lambda row: str(row.get("as_of_utc") or ""), reverse=True)
                 rows = rows[:RUN_LIST_LIMIT]
 
+        # Only ids that the durable list has proven. A row from this process has its detail here.
         durable_only_ids = [
-            str(row.get("run_id"))
+            run_id
             for row in rows
-            if run_store.get(str(row.get("run_id"))) is None
+            if (run_id := str(row.get("run_id"))) not in session_memory_ids
+            and run_store.get(run_id) is None
         ]
         try:
             durable_detail_ids = run_ids_with_detail(
