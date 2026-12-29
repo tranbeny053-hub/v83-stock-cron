@@ -45,6 +45,7 @@ tests/docs/test_tooling_inventory.py keeps the tables complete and checks classe
 | `scripts/evaluate_section_5a.py` | HISTORICAL_CONSUMED | none (production route consumed; offline support remains) | production DB | STATE.md: 'The §5A ONE LOOK, consume run 34919367341 (1d8f933, population f83c31f7…).' (never rerun). |
 | `scripts/live_smoke.py` | ACTIVE_OWNER_TOOL | owner-local | external read-only | scripts/live_smoke.py documents or exercises this opt-in owner CLI. |
 | `scripts/make_access_hash.py` | ACTIVE_OWNER_TOOL | owner-local | local | scripts/make_access_hash.py documents or exercises this opt-in owner CLI. |
+| `scripts/make_font.py` | ACTIVE_OWNER_TOOL | owner-local | local | Draws the page's own pixel font and writes it as text (frontend/assets/ucpe-arcade.woff.b64); no network; tests/api/test_own_font.py proves the kept bytes. |
 | `scripts/manual_smoke.py` | ACTIVE_GATE | verify.sh | local | Invoked by verify.sh as an offline acceptance gate. |
 | `scripts/measure_okx_cadence_readiness.py` | ACTIVE_JOB | derivatives-cadence-readiness-diagnostic.yml | external read-only | Invoked by .github/workflows/derivatives-cadence-readiness-diagnostic.yml. |
 | `scripts/migration_0010_rehearsal/` | REHEARSAL | apply-migration-0010-rehearsal.yml | scratch PG | Scratch fixtures/probes invoked by .github/workflows/apply-migration-0010-rehearsal.yml. |
