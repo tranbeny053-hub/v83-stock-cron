@@ -36,6 +36,8 @@ NOT_ALL = "app không báo mua hay bán. {} khung giờ trong đó" + REASON[REA
 MIXED = "Kết quả chung"
 NO_TRADE = "NO_TRADE: app không báo mua hay bán"
 NOTE = "Khoảng 20 ngày có 1 ngày như vậy. App chưa kiểm chứng."
+# Under an old figure: a reader took a coin that had fallen since for one with its fall behind it.
+OLD_NOTE = "Đã giảm rồi vẫn có thể giảm thêm. App chưa kiểm chứng."
 TAP = "Bấm khung giờ để xem kỹ"
 DATA = "Thanh khoản, chi phí, dữ liệu"
 
@@ -133,7 +135,8 @@ STATES = {
     "tail": ("", "", NO_TRADE),
     "wide": (
         "chưa thấy",
-        "Có thể khó mua bán sát giá ở khung 1 giờ (thanh khoản không đạt).",
+        "Nếu mua hoặc bán, giá thật có thể kém hơn giá đang thấy (thanh khoản không đạt ở khung "
+        "1 giờ).",
         NO_TRADE,
     ),
     "unusable": ("chưa thấy", "Chưa đo được thanh khoản ở khung 1 giờ.", NO_TRADE),
@@ -798,6 +801,28 @@ def test_why_an_analysis_failed_is_said_once_in_its_coins_own_band(payloads: dic
     assert result[9] == [many]
 
 
+def test_the_liquidity_line_names_the_timeframes_only_where_not_all_six_warn(
+    payloads: dict,
+) -> None:
+    result = _board(
+        """
+  await analyse("AA BB CC DD", { AA: { all: "wide" }, BB: { "15m": "wide", "1H": "wide" },
+    CC: { all: "wide", "1M": "failed" } });
+  return ["AA", "BB", "CC", "DD"].map((coin) => [own(coin),
+    band(coin).querySelector(".odd").querySelectorAll(".alarm").length]);
+""",
+        payloads,
+    )
+    price = "Nếu mua hoặc bán, giá thật có thể kém hơn giá đang thấy"
+    five = "15 phút, 1 giờ, 4 giờ, 1 ngày, 1 tuần"
+    assert result == [
+        [f"{price} (thanh khoản không đạt).", 1],
+        [f"{price} (thanh khoản không đạt ở khung 15 phút, 1 giờ).", 1],
+        [f"{price} (thanh khoản không đạt ở khung {five}).", 1],
+        ["", 0],
+    ]
+
+
 def test_no_trade_stands_once_on_the_board_and_not_beside_a_coin(payloads: dict) -> None:
     """The owner's ruling of 2026-12-29, point 1: in the part that stays in sight, with its reason,
     and in every detail; in no cell and in no coin's line. A screen reader hears it at each cell."""
@@ -816,7 +841,8 @@ def test_no_trade_stands_once_on_the_board_and_not_beside_a_coin(payloads: dict)
     )
     assert result[:2] == [
         ["chưa thấy", "", "chưa thấy", "chưa thấy", "thiếu dữ liệu", "lỗi, thử lại"],
-        "Có thể khó mua bán sát giá ở khung 1 ngày (thanh khoản không đạt).",
+        "Nếu mua hoặc bán, giá thật có thể kém hơn giá đang thấy (thanh khoản không đạt ở khung "
+        "1 ngày).",
     ]
     assert result[2:5] == [[], 1, True]
     assert "NO_TRADE" in result[5] and "NO_TRADE" in result[6]
@@ -1430,7 +1456,7 @@ def _ages(payload: dict) -> dict:
         *(f"Hơn {figure}", risk["line"], EXAMPLE, NOTE_OF_ONE_DAY),
         *(risk["caveat_line"], risk["honesty_line"], risk["validation_line"]),
     ]
-    over, title = OVER.format(_moment(age["over_from_utc"])), f"Số cũ, 24 giờ từ {hour}"
+    over, title = OVER.format(_moment(age["over_from_utc"])), f"Số cũ từ {hour}"
     aged = AGED.format(_moment(age["from_utc"]))
     return {
         "fresh": {
@@ -1439,7 +1465,7 @@ def _ages(payload: dict) -> dict:
         },
         # The figure stays, with its label, and says from when it is; nothing says "24 giờ tới".
         "old": {
-            "coin": [f"{title}: hơn {figure}", NOTE],
+            "coin": [f"{title}: có thể mất hơn {figure}", OLD_NOTE],
             **{"pale": True, "aged": aged, "detail": [title, *rest], "quiet": True},
         },
         # The figure is gone, and its example in đồng with it.
@@ -1541,7 +1567,7 @@ def test_the_other_timeframes_name_the_age_of_the_figure_they_lead_to(payloads: 
         dated=dated,
     )
     rest = ["Số % ở hàng trên được tính ở khung 4 giờ.", "Xem khung 4 giờ"]
-    old = f"Số cũ, 24 giờ từ {_hour(dated['board_display']['age']['from_utc'])}"
+    old = f"Số cũ từ {_hour(dated['board_display']['age']['from_utc'])}"
     assert result == [["24 giờ tới", *rest], [old, *rest]]
 
 
@@ -1577,9 +1603,9 @@ def test_coins_of_two_closes_are_named_in_the_line_of_age(payloads: dict) -> Non
     assert result[1] == [f"Số của AA, CC, DD tính từ {_moment(one)}, {end}", ""]
     figure = early["risk_line"]["display"]["figure"]
     assert result[2] == [
-        f"Số cũ, 24 giờ từ {_hour(one)}: hơn {figure}",
+        f"Số cũ từ {_hour(one)}: có thể mất hơn {figure}",
         f"24 giờ tới có thể mất hơn {figure}",
-        f"Số cũ, 24 giờ từ {_hour(one)}: hơn {figure}",
+        f"Số cũ từ {_hour(one)}: có thể mất hơn {figure}",
         "24 giờ tới",
     ]
     assert result[3][0] == (

@@ -3668,8 +3668,13 @@ const BOARD_WORDS = {
   lossTag: "App chưa kiểm chứng.",
   noLoss: "24 giờ tới",
   noLossHere: "Lần phân tích này không có số cho 24 giờ tới.",
-  // From the next close of a 4-hour candle the figure is old: after each stands from when.
-  lossOld: "Số cũ, 24 giờ từ",
+  // From the next close of a 4-hour candle the figure is old: after "từ" stands from when. Three
+  // sentences (this one, lossOldOften, thin) are later than the owner's list and are decided with
+  // the release: readers drew a wrong sum from the ones before them. Here it was "Số cũ, 24 giờ từ
+  // 11:00: hơn 16,0%".
+  lossOld: ["Số cũ từ", "có thể mất "],
+  // In the place of lossOften while the figure is old; before, lossOften stood there too.
+  lossOldOften: "Đã giảm rồi vẫn có thể giảm thêm.",
   from: "24 giờ tính từ",
   aged: ["Các số này", "số của", "tính từ", "nay đã cũ. Đừng dùng cho lúc này."],
   // Once the 24 hours are over, in the figure's place. Between the two stands when.
@@ -3705,7 +3710,8 @@ const BOARD_WORDS = {
   failed: { cell: "lỗi,\nthử lại", count: "chưa phân tích được" },
   other: { cell: "xem\nchi tiết", line: "Xem chi tiết", count: "cần xem chi tiết" },
   running: { cell: "…", line: "Đang phân tích", count: "đang phân tích" },
-  thin: ["Có thể khó mua bán sát giá", "(thanh khoản không đạt)"],
+  // Before: "Có thể khó mua bán sát giá ở cả 6 khung giờ (thanh khoản không đạt)."
+  thin: ["Nếu mua hoặc bán, giá thật có thể kém hơn giá đang thấy", "thanh khoản không đạt"],
   thinUnknown: "Chưa đo được thanh khoản",
   // What the figure and the red of the cells leave out, over the cells and under the board.
   intro:
@@ -4125,13 +4131,14 @@ function drawLoss(coin) {
     return;
   }
   if (figure) {
+    const old = stage === "old";
     const [lead, more] = BOARD_WORDS.loss;
     nodes.loss.replaceChildren(
-      stage === "old" ? `${oldWords(tile)}: ` : lead,
+      old ? `${oldWords(tile)}: ${BOARD_WORDS.lossOld[1]}` : lead,
       make("span", "", more, textBlock("b", figure)),
     );
     nodes.note.replaceChildren(
-      textBlock("span", BOARD_WORDS.lossOften),
+      textBlock("span", old ? BOARD_WORDS.lossOldOften : BOARD_WORDS.lossOften),
       " ",
       textBlock("span", BOARD_WORDS.lossTag),
     );
@@ -4171,7 +4178,7 @@ function vietnamClock(utc) {
 }
 
 function oldWords(tile) {
-  return `${BOARD_WORDS.lossOld} ${vietnamClock(lossFrom(tile))}`;
+  return `${BOARD_WORDS.lossOld[0]} ${vietnamClock(lossFrom(tile))}`;
 }
 
 function overWords(tile) {
@@ -4291,15 +4298,17 @@ function drawLine(coin) {
   if (complete) {
     const system = (answer) => answer?.tile?.system ?? [];
     // One sentence with the timeframes it holds for, or none.
-    const add = (test, words, { after = "", look = "" } = {}) => {
+    const add = (test, words, look = "", sentence = (names) => `${words} ở ${namesOf(names)}.`) => {
       const names = answers.filter(([, answer]) => test(answer)).map(([name]) => name);
-      if (!names.length) return false;
-      const end = after ? ` ${after}` : "";
-      said.push(textBlock("span", `${words} ở ${namesOf(names)}${end}.`, look));
-      return true;
+      if (names.length) said.push(textBlock("span", sentence(names), look));
+      return names.length > 0;
     };
-    const [thin, after] = BOARD_WORDS.thin;
-    add((answer) => answer?.tile?.lamps.liquidity === "warning", thin, { after, look: "alarm" });
+    // The timeframes are named only where it does not hold for all six.
+    const [price, thin] = BOARD_WORDS.thin;
+    add((answer) => answer?.tile?.lamps.liquidity === "warning", thin, "alarm", (names) => {
+      const some = names.length < singleTimeframes.length ? ` ở ${namesOf(names)}` : "";
+      return `${price} (${thin}${some}).`;
+    });
     // Not where the data are missing altogether: that is said, and more than this.
     add(
       (answer) =>
@@ -4323,7 +4332,7 @@ function drawLine(coin) {
     if (ofTheApp && stage && stage !== "over") said.push(textBlock("span", measured));
     // A block that has no words here: the detail has the backend's own.
     const unknown = (answer) => system(answer).some((name) => !SYSTEM_STATES.includes(name));
-    add(unknown, BOARD_WORDS.other.line, { look: "plain" });
+    add(unknown, BOARD_WORDS.other.line, "plain");
   }
   nodes.line.replaceChildren(...said.flatMap((part, at) => (at ? [" ", part] : [part])));
   nodes.fails.replaceChildren(...(complete ? failureLines(coin) : []));
