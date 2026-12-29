@@ -3669,12 +3669,12 @@ const BOARD_WORDS = {
   noLoss: "24 giờ tới",
   noLossHere: "Lần phân tích này không có số cho 24 giờ tới.",
   // From the next close of a 4-hour candle the figure is old: after "từ" stands from when. Three
-  // sentences (this one, lossOldOften, thin) are later than the owner's list and are decided with
+  // sentences (this one, lossOldMore, thin) are later than the owner's list and are decided with
   // the release: readers drew a wrong sum from the ones before them. Here it was "Số cũ, 24 giờ từ
   // 11:00: hơn 16,0%".
   lossOld: ["Số cũ từ", "có thể mất "],
-  // In the place of lossOften while the figure is old; before, lossOften stood there too.
-  lossOldOften: "Đã giảm rồi vẫn có thể giảm thêm.",
+  // Between lossOften and lossTag while the figure is old; before, those two stood alone.
+  lossOldMore: "Nếu giá đã giảm, đừng trừ vào số này.",
   from: "24 giờ tính từ",
   aged: ["Các số này", "số của", "tính từ", "nay đã cũ. Đừng dùng cho lúc này."],
   // Once the 24 hours are over, in the figure's place. Between the two stands when.
@@ -4138,8 +4138,9 @@ function drawLoss(coin) {
       make("span", "", more, textBlock("b", figure)),
     );
     nodes.note.replaceChildren(
-      textBlock("span", old ? BOARD_WORDS.lossOldOften : BOARD_WORDS.lossOften),
+      textBlock("span", BOARD_WORDS.lossOften),
       " ",
+      ...(old ? [textBlock("span", BOARD_WORDS.lossOldMore), " "] : []),
       textBlock("span", BOARD_WORDS.lossTag),
     );
     return;
@@ -4213,6 +4214,9 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) checkLossAge();
 });
 window.addEventListener("pageshow", checkLossAge);
+// A computer that slept with the page in front fires neither of the two, and its timers may have
+// stood still.
+window.addEventListener("focus", checkLossAge);
 
 // The coins for which the test finds an age, whichever it is, grouped by the close it counts from.
 function ageGroups(test) {

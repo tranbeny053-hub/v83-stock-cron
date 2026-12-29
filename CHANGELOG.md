@@ -11,8 +11,9 @@ Added:
 - One board: up to five coins, each in all six timeframes, for one press. A coin stands in one band: how much the next 24 hours
   may take (4H loss line) with "App chưa kiểm chứng.", and six cells that say where it has fallen too hard before. A cell opens
   the detail in place, without a request. Coins stand in the order entered; nothing is ranked, by order, colour or size.
-- NO_TRADE stands in the part that stays in sight, with its reason, counted from the answers, and in every detail.
-- `board_display` (`detail/board_display.py`, response key `board-display.v1`), for the owner's own analyses only: 0 to 5 red
+- NO_TRADE stands in the part that stays in sight, with its reason, counted from the answers, and in the detail of every
+  analysis for which the backend sends it (not in an emergency stop or where data are missing: those say so).
+- `board_display` (`detail/board_display.py`, schema `board-display.v1`), for the owner's own analyses only: 0 to 5 red
   blocks, the sentence about the worst falls as real falls of the price, a fixed example in đồng, and the times when a figure
   gets old and is over. Built after `analysis_hash`, never saved, never scored. A cell is red only where the gate warns.
 - The age of a result: once the next 4-hour close is due the board says in amber that its figures are old; after 24 hours the
@@ -27,8 +28,8 @@ Added:
   sent twice (`persistence/store_question.py`, the owner's word beside S8).
 
 Changed:
-- The save queue holds 36 (one press is 30). A full queue, a failed note, a snapshot that cannot be built or a restart costs only
-  the analysis concerned; a stopping app waits at most 20 s for the saves it has accepted.
+- The save queue holds 36 (one press is 30). A full queue, a failed note or a snapshot that cannot be built costs only the
+  analysis concerned. A stopping app waits at most 20 s for the saves it has accepted; what is not stored by then is lost.
 - History lists the newest 300 of the owner's analyses, however many automatic ones lie between, and a record looks like a live
   detail. Opening the history or the watchlist can no longer stop saving for 60 seconds.
 - Answers are compressed (one analysis 59 KB -> 10 KB), except /healthcheck, the sign-in and the F1 automation route.

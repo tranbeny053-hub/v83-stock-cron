@@ -36,8 +36,11 @@ NOT_ALL = "app không báo mua hay bán. {} khung giờ trong đó" + REASON[REA
 MIXED = "Kết quả chung"
 NO_TRADE = "NO_TRADE: app không báo mua hay bán"
 NOTE = "Khoảng 20 ngày có 1 ngày như vậy. App chưa kiểm chứng."
-# Under an old figure: a reader took a coin that had fallen since for one with its fall behind it.
-OLD_NOTE = "Đã giảm rồi vẫn có thể giảm thêm. App chưa kiểm chứng."
+# Under an old figure: a reader took what the coin had fallen since away from it. The app does not
+# know whether it fell, so it says "nếu".
+OLD_NOTE = (
+    "Khoảng 20 ngày có 1 ngày như vậy. Nếu giá đã giảm, đừng trừ vào số này. App chưa kiểm chứng."
+)
 TAP = "Bấm khung giờ để xem kỹ"
 DATA = "Thanh khoản, chi phí, dữ liệu"
 
@@ -1440,7 +1443,7 @@ _AGES = r"""
   const whole = () => visibleTexts($("#board")).join(" ");
   const back = async (kind, hide = false) => {
     document.hidden = hide;
-    (kind === "pageshow" ? windowListeners : documentListeners)
+    (kind === "visibilitychange" ? documentListeners : windowListeners)
       .filter(([type]) => type === kind).forEach(([, listener]) => listener({ type: kind }));
     await settle();
   };
@@ -1519,13 +1522,14 @@ def test_a_figure_grows_old_and_runs_out_by_one_timer(payloads: dict) -> None:
     assert out["elsewhere"] == looks["over"]["detail"]
 
 
-@pytest.mark.parametrize("how", ["visibilitychange", "pageshow"])
+@pytest.mark.parametrize("how", ["visibilitychange", "pageshow", "focus"])
 @pytest.mark.parametrize("age", ["old", "over"])
 def test_a_page_that_slept_is_looked_at_when_it_is_seen_again(
     payloads: dict, age: str, how: str
 ) -> None:
     """A phone stops a sleeping page's timers: what grew old or ran out meanwhile is shown so when
-    the page is back, on the board and in the open detail, the example in đồng included."""
+    the page is back, on the board and in the open detail, the example in đồng included. A computer
+    that slept with the page in front never hid it: only the window's focus tells."""
 
     dated = _dated(payloads["loss"])
     result = _board(
@@ -1536,7 +1540,7 @@ def test_a_page_that_slept_is_looked_at_when_it_is_seen_again(
   // The time passes, and no timer is run.
   pageNow = moment(`${age}_from_utc`);
   const out = [see()];
-  await back("visibilitychange", true);
+  if (how !== "focus") await back("visibilitychange", true);
   out.push(see());
   await back(how);
   return [...out, see(), whole().includes(EXAMPLE)];
@@ -1668,6 +1672,33 @@ def test_the_line_of_state_says_from_when_the_24_hours_count(payloads: dict) -> 
     night = (datetime.fromisoformat(from_utc) + timedelta(hours=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
     later = _board(scenario, payloads, dated=dated, clock=night)
     assert later[1] == f"24 giờ tính từ {_moment(from_utc)}"
+
+
+def test_the_line_of_age_waits_for_the_end_of_a_run(payloads: dict) -> None:
+    """In the middle of one there is no button to press: the coin's own figure says that it is old,
+    and the line comes with the end."""
+
+    dated = _dated(payloads["loss"])
+    result = _board(
+        _AGES
+        + """
+  pageNow = moment("old_from_utc") - 1000;
+  await press("AA BB");
+  await reply(by({ AA: { "4H": dated } }));
+  const out = [[figureOf("AA")[0], aged()]];
+  // It grows old while the second coin is still being analysed.
+  await advance(2000);
+  await back("focus");
+  out.push([figureOf("AA")[0], aged()]);
+  await finish();
+  return [...out, [figureOf("AA")[0], aged()]];
+""",
+        payloads,
+        dated=dated,
+    )
+    looks = _ages(dated)
+    fresh, old = looks["fresh"]["coin"][0], looks["old"]["coin"][0]
+    assert result == [[fresh, ""], [old, ""], [old, looks["old"]["aged"]]]
 
 
 def test_the_button_beside_the_line_of_age_analyses_the_same_coins_again(payloads: dict) -> None:
