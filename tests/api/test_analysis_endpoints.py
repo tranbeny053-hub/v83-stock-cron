@@ -238,7 +238,7 @@ def test_persistence_executor_has_bounded_nonblocking_admission(monkeypatch) -> 
     assert callable_(*args, **kwargs) == "OK"
     executor.raise_on_submit = True
     analysis_service._submit_persistence_work(repository, work)  # noqa: SLF001
-    assert repository.unavailable_marks == 1
+    assert repository.unavailable_marks == 0, "neither does an executor that takes no job"
     executor.raise_on_submit = False
     analysis_service._submit_persistence_work(repository, work)  # noqa: SLF001
     assert len(executor.jobs) == capacity + 3

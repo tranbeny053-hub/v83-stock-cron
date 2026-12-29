@@ -104,6 +104,8 @@ FIELDS = frozenset(
         # plan §8.1's receipt for the forecast bundles (SAVED, NOT_SAVED, COMMIT_UNKNOWN) and why
         "receipt",
         "receipt_reason",
+        # the table of the first small note of the analysis that was not kept
+        "missing_note",
         # how many strict reads an unknown commit took to decide (R-1a)
         "attempts",
         # the saves that a stopping app waited for, those that did not finish in time, and the

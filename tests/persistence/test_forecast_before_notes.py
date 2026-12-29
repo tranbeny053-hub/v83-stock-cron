@@ -27,6 +27,7 @@ from crypto_probability_engine.api.analysis_service import (
     _best_effort_persist,
     _persist_work_confirmed,
 )
+from crypto_probability_engine.persistence.note_writes import NOTE_TABLES
 from crypto_probability_engine.persistence.repository import (
     OOSArmIdentityConflict,
     SupabaseRestRepository,
@@ -146,6 +147,7 @@ def test_503_on_the_first_provider_note_does_not_cost_the_forecast() -> None:
     assert confirmation.prediction == "OK" and confirmation.feature_snapshot == "INSERTED"
     # The analysis is stored; the save as a whole still reports the missing note, as before.
     assert confirmation.overall == confirmation.background_status == "UNAVAILABLE"
+    assert confirmation.missing_note == "provider_observations"
     assert repository.circuit_state() == "CLOSED" and repository.persistence_status() == "OK"
 
 
@@ -176,6 +178,7 @@ def test_a_news_run_sends_its_forecast_before_its_33_notes(failing: int) -> None
     repository = rest(endpoint)
     confirmation = _persist_work_confirmed(work(news=10), repository)
     assert endpoint.tables() == [FORECAST, *order]
+    assert confirmation.missing_note == table
     assert receipt(confirmation) == (RECEIPT_SAVED, None)
     assert confirmation.overall == "UNAVAILABLE" and repository.circuit_state() == "CLOSED"
 
@@ -208,6 +211,7 @@ def test_every_note_is_sent_once_in_its_old_order() -> None:
     ]
     assert receipt(confirmation) == (RECEIPT_SAVED, None)
     assert confirmation.overall == confirmation.background_status == "OK"
+    assert confirmation.missing_note is None
 
 
 def test_every_forecast_bundle_goes_before_the_notes() -> None:
@@ -304,6 +308,7 @@ def test_a_note_that_raises_never_makes_a_saved_bundle_unknown(method: str) -> N
     repository = OtherWriter(rest(endpoint, raising(method)))
     confirmation = _persist_work_confirmed(work(news=2), repository)
     assert endpoint.tables()[0] == FORECAST
+    assert confirmation.missing_note == NOTE_TABLES[method]
     assert receipt(confirmation) == (RECEIPT_SAVED, None)
     # The unexpected failure keeps its meaning for the save as a whole.
     assert confirmation.overall == confirmation.background_status == "UNAVAILABLE"

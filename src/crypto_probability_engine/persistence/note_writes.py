@@ -33,6 +33,7 @@ _NOTES: dict[str, tuple[str, str | None, str]] = {
     "save_news_cluster": ("news_clusters", "cluster_id", _MERGE),
     "save_news_evidence_link": ("news_evidence_links", "run_id,cluster_id,item_id", _MERGE),
 }
+NOTE_TABLES = {method: table for method, (table, _same_row, _prefer) in _NOTES.items()}
 
 
 def send_notes(

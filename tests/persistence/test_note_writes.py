@@ -11,8 +11,12 @@ from typing import Any
 import httpx
 import pytest
 
-from crypto_probability_engine.api.analysis_service import _persist_work_confirmed
+from crypto_probability_engine.api.analysis_service import (
+    _best_effort_persist,
+    _persist_work_confirmed,
+)
 from crypto_probability_engine.persistence.note_writes import MAX_FAILED_NOTES, send_notes
+from crypto_probability_engine.telemetry.events import EVENTS_SINK
 from tests.persistence.test_forecast_before_notes import (
     FORECAST,
     NOTES,
@@ -149,3 +153,15 @@ def test_a_stop_that_begins_between_two_notes_ends_them(sent_before: int) -> Non
     assert endpoint.tables() == IN_ORDER[:sent_before]
     assert statuses == ["OK"] * sent_before + ["UNAVAILABLE"], "the save must not read OK"
     assert repository.circuit_state() == "CLOSED"
+
+
+@pytest.mark.parametrize("failing", [(), ("news_items",), ("news_clusters", "news_items")])
+def test_the_event_names_the_first_note_that_was_not_kept(failing: tuple[str, ...]) -> None:
+    """Through the real sink, which drops every field that it does not know."""
+
+    EVENTS_SINK.events.clear()
+    endpoint = Endpoint(**{table: [httpx.Response(503)] for table in failing})
+    _best_effort_persist(work(news=2), rest(endpoint))
+    (event,) = [seen for seen in EVENTS_SINK.events if seen["event"] == "persistence_receipt"]
+    assert event["receipt"] == "SAVED"
+    assert event["missing_note"] == ("news_items" if failing else None)

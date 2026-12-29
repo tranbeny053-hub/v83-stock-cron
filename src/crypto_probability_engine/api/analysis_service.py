@@ -82,7 +82,7 @@ from crypto_probability_engine.persistence.derivatives_snapshot import (
     build_derivatives_snapshot,
 )
 from crypto_probability_engine.persistence.feature_snapshot import build_feature_snapshot
-from crypto_probability_engine.persistence.note_writes import send_notes
+from crypto_probability_engine.persistence.note_writes import NOTE_TABLES, send_notes
 from crypto_probability_engine.persistence.prediction_origin import (
     DEFAULT_PREDICTION_ORIGIN,
     PredictionOrigin,
@@ -201,6 +201,8 @@ class _PersistenceConfirmation:
     # (None when it has no bundle), with the reason when it is not SAVED.
     receipt: str | None = None
     receipt_reason: str | None = None
+    # The table of the first small note that was not kept. For the event only.
+    missing_note: str | None = None
 
     def public_result(self) -> dict[str, object]:
         return {
@@ -1040,8 +1042,8 @@ def _submit_persistence_work(repository: PersistenceRepository, work: Persistenc
                 _UNFINISHED_SAVES[submitted] = repository
             submitted.add_done_callback(_forget_save)
     except Exception as exc:
+        # This process could not start the save. Again nothing about the store: see above.
         admission.release()
-        _mark_repository_unavailable(repository)
         _settle_save_receipt(work, _save_receipt.FAILED)
         _emit_persistence_event(
             "persistence_submit_failed", work, repository, error_class=type(exc).__name__
@@ -1260,6 +1262,7 @@ def _emit_persistence_receipt(
             derivatives_snapshot=confirmation.derivatives_snapshot if confirmation else None,
             receipt=confirmation.receipt if confirmation else unconfirmed[0],
             receipt_reason=confirmation.receipt_reason if confirmation else unconfirmed[1],
+            missing_note=confirmation.missing_note if confirmation else None,
             duration_ms=(time.perf_counter() - started) * 1000,
             error_class=error_class,
         )
@@ -1316,7 +1319,8 @@ def persist_analysis_now(
     except OOSArmIdentityConflict:
         raise
     except Exception:
-        _mark_repository_unavailable(repository)
+        # This analysis could not be prepared for its save. What the store does is answered, and
+        # marked where it must be, inside _persist_work_confirmed.
         return unavailable
 
 
@@ -1520,8 +1524,9 @@ def _persist_work_confirmed(
         statuses = []
         if unsettled:
             receipts.append((RECEIPT_COMMIT_UNKNOWN, "UNCONFIRMED_EXCEPTION"))
+    missing_note: str | None = None
     if notes_due:
-        note_statuses, note_raised = _save_notes(work, repository)
+        note_statuses, note_raised, missing_note = _save_notes(work, repository)
         statuses.extend(note_statuses)
         # It fails the save as a whole, never a receipt that the core has already earned.
         unexpected_failure = unexpected_failure or note_raised
@@ -1533,10 +1538,12 @@ def _persist_work_confirmed(
         or derivatives_snapshot_issue
     )
     if persistence_unavailable:
-        if unexpected_failure or (
-            not auxiliary_unavailable
-            and (snapshot_issue or derivatives_snapshot_issue)
-        ):
+        if unexpected_failure:
+            # An exception came out of a store call. A writer answers its store's failures with
+            # UNAVAILABLE and has marked itself then; what still escapes may be an answer that it
+            # could not read, so the store cannot be called well. A snapshot that was not built, or
+            # that conflicts, says nothing about the store: it is told by this analysis's status,
+            # receipt and event, and the analyses that wait are saved.
             _mark_repository_unavailable(repository)
         background_status = "UNAVAILABLE"
     else:
@@ -1587,13 +1594,15 @@ def _persist_work_confirmed(
             detail=detail_confirmation,
             detail_required=work.run_detail_row is not None,
         ),
+        missing_note=missing_note,
     )
 
 
 def _save_notes(
     work: PersistenceWork, repository: PersistenceRepository
-) -> tuple[list[str | None], bool]:
-    """Send the small notes of one analysis, in their order: their statuses, and whether one raised.
+) -> tuple[list[str | None], bool, str | None]:
+    """Send the small notes of one analysis, in their order: their statuses, whether one raised, and
+    the table of the first one that was not kept.
 
     They are sent after the core (the run, the detail and every forecast bundle), so a note that
     fails never costs the forecast (audit finding F2, 2026-12-29). The REST writer sends them beside
@@ -1603,8 +1612,9 @@ def _save_notes(
     """
 
     statuses: list[str | None] = []
+    raised = False
     if _circuit_open(repository):
-        return statuses, False
+        return statuses, raised, None
     notes = [
         ("save_timeframe_result", work.timeframe_result),
         *(("save_provider_observation", row) for row in work.provider_observations),
@@ -1613,16 +1623,22 @@ def _save_notes(
         *(("save_news_evidence_link", row) for row in work.news_evidence_links),
     ]
     if isinstance(repository, SupabaseRestRepository):
-        return [*send_notes(repository, notes, lambda: _stop_cuts_notes(repository))], False
-    try:
-        for method, row in notes:
-            if _stop_cuts_notes(repository):
-                statuses.append("UNAVAILABLE")
-                break
-            statuses.append(_status_text(getattr(repository, method)(row)))
-    except Exception:
-        return statuses, True
-    return statuses, False
+        statuses.extend(send_notes(repository, notes, lambda: _stop_cuts_notes(repository)))
+    else:
+        try:
+            for method, row in notes:
+                if _stop_cuts_notes(repository):
+                    statuses.append("UNAVAILABLE")
+                    break
+                statuses.append(_status_text(getattr(repository, method)(row)))
+        except Exception:
+            raised = True
+    # One status for each note, in order. A note that raised has none, and is the next one.
+    ends = [*statuses, "UNAVAILABLE"] if raised else statuses
+    for (method, _row), status in zip(notes, ends, strict=False):
+        if status == "UNAVAILABLE":
+            return statuses, raised, NOTE_TABLES[method]
+    return statuses, raised, None
 
 
 def _status_text(status: object) -> str | None:

@@ -117,5 +117,6 @@ def test_a_refused_admission_and_a_failed_submission_are_recorded(
     monkeypatch.setattr(analysis_service, "_PERSISTENCE_EXECUTOR", _BrokenExecutor())
     _submit_persistence_work(repository, _work("run-submit-failed"))
     (failed,) = _events("persistence_submit_failed", "run-submit-failed")
-    assert failed["error_class"] == "RuntimeError" and repository.marked is True
+    assert failed["error_class"] == "RuntimeError"
+    assert repository.marked is False, "neither does an executor that takes no job"
     assert analysis_service._PERSISTENCE_ADMISSION.acquire(blocking=False), "the permit came back"

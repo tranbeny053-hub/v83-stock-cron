@@ -205,12 +205,15 @@ def test_one_refused_note_costs_none_of_the_thirty_saves(client, events, table, 
     assert set(store.kept) == set(run_ids)
     assert repository.circuit_state() == "CLOSED"
     assert (store.sent("POST", table), store.sent("POST", other)) == (29, 30), "one note is missing"
-    # What shows it: that one save reads UNAVAILABLE as a whole, beside its own receipt SAVED.
+    # What shows it: that one save reads UNAVAILABLE as a whole, beside its own receipt SAVED, and
+    # its event names the note's table.
     ends = Counter(
-        (event["receipt"], event["overall"], event["background_status"])
+        (event["receipt"], event["overall"], event["background_status"], event["missing_note"])
         for event in events.named("persistence_receipt")
     )
-    assert ends == {("SAVED", "OK", "OK"): 29, ("SAVED", "UNAVAILABLE", "UNAVAILABLE"): 1}
+    assert ends == {
+        ("SAVED", "OK", "OK", None): 29, ("SAVED", "UNAVAILABLE", "UNAVAILABLE", table): 1,
+    }
 
 
 def test_a_dead_store_holds_no_worker(client) -> None:
@@ -228,6 +231,39 @@ def test_a_dead_store_holds_no_worker(client) -> None:
     waited = 30 - len(store.faults["save_forecast_bundle"])
     assert 1 <= waited <= 2, "one timeout for each worker, not one for each analysis"
     assert store.calls == [], "and no note was sent"
+
+
+def test_one_snapshot_that_cannot_be_built_costs_only_its_own_analysis(
+    client, events, monkeypatch
+) -> None:
+    """The third analysis of the press. Its forecast is stored without the snapshot, and it says so
+    as before; the 27 that wait behind it used to be refused by a store called unavailable."""
+
+    build = analysis_service.build_feature_snapshot
+    monkeypatch.setattr(
+        analysis_service, "build_feature_snapshot",
+        lambda row, block: None
+        if (row["symbol"], row["timeframe"]) == ("STRK", "4H") else build(row, block),
+    )
+    store = SlowStore()
+    repository = client.app.state.persistence_repository = rest(store)
+    try:
+        run_ids = one_press(client)
+    finally:
+        store.answers_are_out.set()
+
+    assert settled(client, run_ids) == {SAVED: 29, FAILED: 1}
+    assert set(store.kept) == set(run_ids), "all thirty forecasts are stored"
+    assert repository.circuit_state() == "CLOSED"
+    assert client.get("/v1/watchlist").json()["persistence_status"] == "OK"
+    ends = Counter(
+        (event["receipt"], event["receipt_reason"], event["overall"], event["background_status"])
+        for event in events.named("persistence_receipt")
+    )
+    assert ends == {
+        ("SAVED", None, "OK", "OK"): 29,
+        ("NOT_SAVED", "INCOMPLETE_BUNDLE", "PARTIAL", "UNAVAILABLE"): 1,
+    }
 
 
 # ------------------------------------------------------------------------ a stop after the press
