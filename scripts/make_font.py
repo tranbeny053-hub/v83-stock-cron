@@ -26,6 +26,9 @@ ASSET = Path(__file__).resolve().parents[1] / "frontend" / "assets" / "ucpe-arca
 UNIT = 64  # font units of one row
 EM = 16 * UNIT
 TOP, BOTTOM = 17, 3  # rows above and below the baseline
+# The scripts the font says it is for (OS/2 table): Basic Latin, Latin-1, Latin Extended-A and -B,
+# and Latin Extended Additional, where most Vietnamese capitals with two marks are.
+UNICODE_RANGES = (0, 1, 2, 3, 29)
 
 LETTERS = {
     "A": ".#####. ####### ##...## ##...## ##...## ####### ####### ##...## ##...## ##...##",
@@ -189,9 +192,9 @@ ICONS = {
         "##########.. ##.#####.##. ##.###.#.### ##.###.#.### ##.#####.### ############ "
         "############ ##........## ##.######.## ##........## ##.######.## ############"
     ),
-    0xE00B: (  # refresh
-        "...######.## .########### .###...##### ###...###### ##.......... ##.......... "
-        "..........## ..........## ######...### #####...###. ###########. ##.######..."
+    0xE00B: (  # again: one arrow round a circle (two arrows were taken for a swap of coins)
+        "...######.## .########## ###....##### ##....###### ##.....##### ##.......... "
+        "##.......... ##........## ##........## ###......### .##########. ...######..."
     ),
     0xE00C: (  # door: sign out
         "########.... ########.... ##........#. ##........## ##...####### ##...######## "
@@ -472,7 +475,7 @@ def build():
             ">HhHHHhhhhhhhhhhh10sLLLL4sHHHhhhHHLLhhHHH",
             4, sum(advances) // len(advances), 400, 5, 0,
             512, 512, 0, 128, 512, 512, 0, 384, 64, 320, 0,
-            bytes(10), 1 | 2 | (1 << 5), 1 << 29, 0, 0, b"UCPE", 0x40,
+            bytes(10), sum(1 << bit for bit in UNICODE_RANGES), 0, 0, 0, b"UCPE", 0x40,
             codes[0], min(codes[-1], 0xFFFF), up, -down, 0, up, down,
             1 | (1 << 8), 0, 10 * UNIT, 10 * UNIT, 0, 0x20, 1,
         ),

@@ -31,11 +31,13 @@ LETTERS = [
     *CONSONANTS, *(unicodedata.normalize("NFC", vowel + tone) for vowel in VOWELS for tone in TONES)
 ]
 SIGNS = "0123456789%,()_·"
-# The private-use signs in the drawing of the new look (v3: index.html; theme.css and decor.js there
-# use none).
-DRAWN_SIGNS = (
-    0xE001, 0xE002, 0xE003, 0xE005, 0xE006, 0xE007, 0xE008, 0xE009, 0xE00B, 0xE00C,
-)
+# The twelve pictures of our own: lamps, tabs and buttons.
+DRAWN_SIGNS = range(0xE001, 0xE00D)
+# Unicode's own blocks for the letters -> the bit that a font sets to say that it covers the block.
+LETTER_BLOCKS = {
+    (0x0020, 0x007E): 0, (0x00A0, 0x00FF): 1, (0x0100, 0x017F): 2, (0x0180, 0x024F): 3,
+    (0x1E00, 0x1EFF): 29,
+}
 
 
 def tables_of(woff: bytes) -> dict[str, bytes]:
@@ -132,6 +134,20 @@ def test_every_mark_changes_its_letter_and_small_letters_look_like_capitals(draw
     assert len({drawings[ord(letter)] for letter in LETTERS}) == len(LETTERS)
     for letter in LETTERS:
         assert drawings[ord(letter.lower())] == drawings[ord(letter)], letter
+
+
+def test_the_font_says_for_which_letters_it_is() -> None:
+    """The OS/2 table's four numbers of range bits: exactly the blocks that the letters are in."""
+
+    os2 = tables_of(base64.b64decode(KEPT.read_text("ascii")))["OS/2"]
+    ranges = struct.unpack(">4L", os2[42:58])
+    said = {32 * number + bit for number in range(4) for bit in range(32)
+            if ranges[number] >> bit & 1}
+    letters = {ord(char) for letter in LETTERS for char in letter + letter.lower()}
+    blocks = {bit for (first, last), bit in LETTER_BLOCKS.items()
+              if any(first <= code <= last for code in letters)}
+    assert all(any(first <= code <= last for first, last in LETTER_BLOCKS) for code in letters)
+    assert said == blocks == {0, 1, 2, 3, 29}
 
 
 def private_signs(text: str) -> set[int]:
