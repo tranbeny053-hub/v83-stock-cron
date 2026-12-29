@@ -24,7 +24,7 @@ from scripts import resolve_outcomes
 NOW = datetime(2026, 10, 1, 12, 17, tzinfo=UTC)
 FIRST = datetime(2026, 9, 28, 12, 17, tzinfo=UTC)  # exactly 3 days before NOW
 HORIZON = datetime(2026, 9, 24, 12, 17, tzinfo=UTC)  # exactly 7 days before NOW
-VERSION = "resolver-v2b-tc-v1-rq-v1"
+VERSION = "resolver-v2c-tc-v1-rq-v1"
 HOUR = timedelta(hours=1)
 TICK = timedelta(microseconds=1)
 UNRESOLVED_REASONS = sorted(set(resolve_outcomes.REASON_KEYS) - rq_v1.NO_WRITE_REASONS)

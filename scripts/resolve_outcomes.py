@@ -21,6 +21,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from fractions import Fraction
 from math import isfinite
 from types import MappingProxyType
 from typing import Any
@@ -60,7 +61,7 @@ from crypto_probability_engine.targets.contract_v1 import (
     resolution_venue,
 )
 
-RESOLVER_VERSION = "resolver-v2b-tc-v1-rq-v1"
+RESOLVER_VERSION = "resolver-v2c-tc-v1-rq-v1"
 EXACT_SOURCE_PROVIDERS = MappingProxyType({"BINANCE_PUBLIC": "binance", "OKX_PUBLIC": "okx"})
 # Fixed-duration bars only. 1M uses an approximate 30-day duration, so it has no exact terminal bar.
 EXACT_TIMEFRAMES = frozenset({"15m", "1H", "4H", "1D", "1W"})
@@ -69,6 +70,11 @@ BINANCE_KLINES_PATH = "/api/v3/klines"
 OKX_CANDLES_PATH = "/api/v5/market/candles"  # serves only the latest 1,440 bars
 OKX_HISTORY_CANDLES_PATH = "/api/v5/market/history-candles"
 OKX_RECENT_MAX_BARS_BACK = 1400  # margin below 1,440
+# How long after a forecast's end its last bar counts as closed when Binance has no bar after it
+# (audit finding F4). A bar after it proves the close at once; without one, the exchange may be
+# correcting the bar or answering with old data. An outcome is written once and for ever, and a
+# late one costs nothing: rq-v1 tries again for at least seven days.
+LONE_LAST_BAR_CLOSED_AFTER = timedelta(hours=24)
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 # A provider call can take ~20 s at worst and the workflow job has a hard timeout, so a run stops
@@ -579,7 +585,9 @@ def _evaluate_outcome_row(
         "outcome_close_utc": _iso_utc(horizon_end_utc),
         "outcome_reference_price": float(outcome_candle.close),
         "terminal_return_frac": terminal_return_frac,
-        "realized_label": _realized_label(terminal_return_frac, decision_band_frac),
+        "realized_label": _realized_label(
+            reference_price, float(outcome_candle.close), decision_band_frac
+        ),
         "decision_band_frac": decision_band_frac,
         "max_favorable_frac": (max(float(candle.high) for candle in observed) - reference_price)
         / reference_price,
@@ -616,7 +624,7 @@ def fetch_public_candles(
             },
             provider=provider,
         )
-        return parse_binance_candles(payload, timeframe=timeframe)
+        return parse_binance_candles(_with_a_closed_last_bar(payload, window), timeframe=timeframe)
     if provider == "okx":
         payload = client.get_json(
             base_url=OKX_BASE_URL,
@@ -631,6 +639,27 @@ def fetch_public_candles(
         )
         return parse_okx_candles(payload, timeframe=timeframe)
     raise ProviderError("PROVIDER_DEGRADED", "Unsupported resolver provider.", provider=provider)
+
+
+def _with_a_closed_last_bar(payload: Any, window: CandleWindow) -> Any:
+    """Binance's rows, so that their reader keeps the forecast's last bar where nothing follows it.
+
+    The reader, which the app shares, drops the last row as the bar still forming. For a coin that
+    stopped trading right there, that row is the bar the forecast needs, closed long ago. The reader
+    then gets an empty row after it to drop. Any other last row is dropped as before: it is still
+    forming, or it is no bar that this forecast could use.
+    """
+
+    if (
+        window.now_utc < window.terminal_close_utc + LONE_LAST_BAR_CLOSED_AFTER
+        or not isinstance(payload, list)
+        or not payload
+    ):
+        return payload
+    last = payload[-1]
+    if not isinstance(last, list) or not last or last[0] != _millis(window.terminal_open_utc):
+        return payload
+    return [*payload, None]
 
 
 def _millis(dt: datetime) -> int:
@@ -656,12 +685,29 @@ def _decision_band(prediction: dict) -> float:
     return band
 
 
-def _realized_label(terminal_return_frac: float, decision_band_frac: float) -> str:
-    if terminal_return_frac > decision_band_frac:
+def _realized_label(
+    reference_price: float, terminal_close: float, decision_band_frac: float
+) -> str:
+    """tc-v1's label in exact arithmetic: UP above the band, DOWN below it, otherwise TIMEOUT. The
+    edge itself is TIMEOUT; dividing floats put some prices on it outside (audit finding F7)."""
+
+    if not isfinite(decision_band_frac):
+        return "TIMEOUT"
+    reference = _exact(reference_price)
+    move, edge = _exact(terminal_close) - reference, _exact(decision_band_frac) * reference
+    if move > edge:
         return "UP"
-    if terminal_return_frac < -decision_band_frac:
+    if move < -edge:
         return "DOWN"
     return "TIMEOUT"
+
+
+def _exact(value: float) -> Fraction:
+    """The shortest decimal that gives this float. It is the very text that the float was read from
+    up to 15 significant digits: a price with 8 decimals up to ten million. The app stores its
+    reference and band as such decimals too, so all three are what stands in the records."""
+
+    return Fraction(repr(value))
 
 
 def _parse_utc(value: Any) -> datetime:

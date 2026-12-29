@@ -397,7 +397,7 @@ def test_outcome_row_contains_resolver_version_and_no_prediction_update_fields()
     )
 
     assert row is not None
-    assert row["resolver_version"] == "resolver-v2b-tc-v1-rq-v1"
+    assert row["resolver_version"] == "resolver-v2c-tc-v1-rq-v1"
     assert row["resolver_version"] == resolve_outcomes.RESOLVER_VERSION
     assert RESOLVER_VERSION == "resolver-v1-wave4b2"
     assert "calibration_status" not in row
