@@ -1800,6 +1800,11 @@ function saveReceiptText(receipt, runId, payload = {}, language = "en") {
   return (vietnamese ? CARD_RECEIPT_TEXT : SAVE_RECEIPT_TEXT)[receipt.state];
 }
 
+// The only place that asks for a receipt: for a card, for the detail and for the overview.
+function requestSaveReceipt(payload) {
+  return sessionApi(`/v1/analyze/receipt/${encodeURIComponent(payload.run_id)}`);
+}
+
 // The value cell of the Storage row among the decision-view rows rendered under a node, or null.
 function storageValueCell(container) {
   return container.querySelector("[data-save-receipt]");
@@ -1864,7 +1869,7 @@ function watchSaveReceipt(surface, place, payload, container, compared = []) {
     watch.timer = null;
     let receipt = null;
     try {
-      receipt = await sessionApi(`/v1/analyze/receipt/${encodeURIComponent(payload.run_id)}`);
+      receipt = await requestSaveReceipt(payload);
     } catch {
       // The request failed or the run is unknown (404): there is no receipt to show.
       receipt = null;
@@ -2488,6 +2493,14 @@ function renderTimeframePlaceholders(target) {
   hideDetail();
 }
 
+// One coin in one timeframe: the only place that asks for a single analysis.
+function requestAnalysis(symbol, analysisMode, timeframe) {
+  return sessionApi("/v1/analyze", {
+    method: "POST",
+    body: JSON.stringify({ symbol, analysis_mode: analysisMode, timeframe }),
+  });
+}
+
 async function runTimeframeSet({ symbol, analysisMode, target, loadingSelector, payloadStore }) {
   payloadStore.clear();
   renderTimeframePlaceholders(target);
@@ -2496,14 +2509,7 @@ async function runTimeframeSet({ symbol, analysisMode, target, loadingSelector, 
   try {
     const requests = singleTimeframes.map(async (timeframe) => {
       try {
-        const payload = await sessionApi("/v1/analyze", {
-          method: "POST",
-          body: JSON.stringify({
-            symbol,
-            analysis_mode: analysisMode,
-            timeframe,
-          }),
-        });
+        const payload = await requestAnalysis(symbol, analysisMode, timeframe);
         payloadStore.set(timeframe, payload);
         payloadStore.set(payload.run_id, payload);
         if (target === singleResult) tabsToRepeat.add("single");
@@ -3856,6 +3862,7 @@ document.querySelector("#loginForm").addEventListener("submit", async (event) =>
 
 function clearOperatorData() {
   cancelAllSaveReceipts();
+  clearOverview();
   hideDetail();
   singleResult.replaceChildren();
   renderTimeframePlaceholders(singleResult);
@@ -3942,6 +3949,36 @@ function coinsFromRadarText(text) {
   return [...new Set(found)];
 }
 
+// The words of the heading under which a Radar message lists stocks and gold, apart from its coins.
+const radarApartHeading = "cổ phiếu và vàng";
+
+// The names of a Radar message: `coins`, and `others` (stocks and gold). What stands after the
+// words of that heading is `others`, line by line, as long as each line names a pair and does not
+// begin with a sign (📡, 📊, 🔸, ⚠). A line that does, or that names none, is the next heading or a
+// note: from there on a name is a coin again, as in any message without that section. So a shape
+// not known here gives coins. A name in both places is a coin.
+function radarNames(text) {
+  const coins = [];
+  const others = [];
+  let apart = false;
+  for (const written of String(text ?? "").split(/\r\n|\r|\n/)) {
+    const line = written.normalize("NFC");
+    if (!line.trim()) continue;
+    const at = line.toLowerCase().indexOf(radarApartHeading);
+    if (at >= 0) {
+      apart = true;
+      coins.push(...coinsFromRadarText(line.slice(0, at)));
+      others.push(...coinsFromRadarText(line.slice(at)));
+      continue;
+    }
+    const names = coinsFromRadarText(line);
+    if (!names.length || /^\s*\p{So}/u.test(line)) apart = false;
+    (apart ? others : coins).push(...names);
+  }
+  const found = new Set(coins);
+  return { coins: [...found], others: [...new Set(others)].filter((name) => !found.has(name)) };
+}
+
 // Coins given as bare names, in the page's address or in the add field: separated by commas, spaces
 // or +. BTC/USDT, BTC-USDT and BTCUSDT are the coin BTC; USDT alone stays what it is. Anything that
 // is not a coin name is left out.
@@ -3986,12 +4023,59 @@ window.addEventListener("hashchange", () =>
   takeCoinsFromAddress(window.location.search, window.location.hash),
 );
 
-function radarStatusText(text, coins) {
+function radarStatusText(text, coins, others = []) {
   if (!String(text ?? "").trim()) return "";
-  if (!coins.length) return "Không thấy coin nào trong tin này. App tìm chữ dạng STRK/USDT.";
-  return coins.length > maxBatchCoins
-    ? `Tin có ${coins.length} coin. App chỉ lấy ${maxBatchCoins} coin đầu.`
-    : `App tìm thấy ${coins.length} coin (nhiều nhất ${maxBatchCoins}).`;
+  if (!coins.length) {
+    return others.length
+      ? `Tin này không có coin, chỉ có ${others.length} mã cổ phiếu hoặc vàng. ` +
+          "App không tự chọn mã nào."
+      : "Không thấy coin nào trong tin này. App tìm chữ dạng STRK/USDT.";
+  }
+  const found =
+    coins.length > maxBatchCoins
+      ? `Tin có ${coins.length} coin. App chỉ lấy ${maxBatchCoins} coin đầu.`
+      : `App tìm thấy ${coins.length} coin (nhiều nhất ${maxBatchCoins}).`;
+  return others.length
+    ? `${found} Tin còn có ${others.length} mã cổ phiếu hoặc vàng, app chưa chọn.`
+    : found;
+}
+
+// The stocks and gold of the message in the box, offered under the list and never chosen by
+// themselves: a press adds one while there is room. One that is in the list is not offered.
+let radarOthers = [];
+let radarOthersBlock = null;
+
+function showRadarOthers() {
+  radarOthersBlock?.remove();
+  radarOthersBlock = null;
+  const offered = radarOthers.filter((name) => !batchCoins.includes(name));
+  if (!offered.length) return;
+  const names = document.createElement("div");
+  names.className = "coin-chips";
+  names.append(...offered.map(radarOtherButton));
+  radarOthersBlock = document.createElement("div");
+  radarOthersBlock.append(
+    textBlock("p", "Cổ phiếu và vàng trong tin, chưa chọn:", "muted"),
+    names,
+  );
+  document.querySelector("#coinChips").after(radarOthersBlock);
+}
+
+function radarOtherButton(name, at) {
+  const button = textBlock("button", name, "ghost");
+  button.type = "button";
+  button.disabled = batchCoins.length >= maxBatchCoins;
+  button.setAttribute("data-keep-text", "");
+  button.setAttribute("aria-label", `Thêm ${name}`);
+  button.addEventListener("click", () => {
+    if (batchCoins.length >= maxBatchCoins) return;
+    setBatchCoins([...batchCoins, name]);
+    // The button that was pressed is gone: a keyboard goes on from the next one, or the list.
+    const left = radarOthersBlock?.querySelectorAll("button") ?? [];
+    const next = left[Math.min(at, left.length - 1)];
+    (next && !next.disabled ? next : document.querySelector("#coinChips")).focus();
+  });
+  return button;
 }
 
 function coinChip(coin) {
@@ -4017,6 +4101,7 @@ function setBatchCoins(coins, note = "") {
   document.querySelector("#batchSubmit").textContent = batchCoins.length
     ? `Phân tích ${batchCoins.length} coin`
     : "Phân tích";
+  showRadarOthers();
   updateSubmitButtons();
 }
 
@@ -4046,9 +4131,13 @@ function bringCoinsUp() {
 
 document.querySelector("#radarText").addEventListener("input", (event) => {
   const text = event.currentTarget.value;
-  const coins = coinsFromRadarText(text);
-  document.querySelector("#radarStatus").textContent = radarStatusText(text, coins);
-  if (!coins.length) return;
+  const { coins, others } = radarNames(text);
+  radarOthers = others;
+  document.querySelector("#radarStatus").textContent = radarStatusText(text, coins, others);
+  if (!coins.length) {
+    showRadarOthers();
+    return;
+  }
   setBatchCoins(coins);
   if (isPaste(event)) bringCoinsUp();
 });
@@ -4152,6 +4241,344 @@ document.querySelector("#batchForm").addEventListener("submit", async (event) =>
   if (analysisActive) return;
   await runBatchAnalysis(batchRequestFromForm(new FormData(event.currentTarget)));
 });
+
+// ---- The overview: up to five coins, each in its six timeframes. Its data only. What draws it is
+// not built yet: nothing on the page starts it, and nothing here writes to the page.
+
+// The backend's answers of the last overview, as they came: coin -> timeframe -> payload. A detail
+// can go from one timeframe to another without asking for anything again.
+const overviewPayloads = new Map();
+
+function overviewPayload(coin, timeframe) {
+  return overviewPayloads.get(coin)?.get(timeframe) ?? null;
+}
+
+const OVERVIEW_ASK_AGAIN_MS = 1000;
+const OVERVIEW_GIVE_UP_MS = 90000;
+// The backend's queue holds thirty-six saves: one overview of thirty, and one more coin.
+const maxOverviewSavesPending = 6;
+
+// The saves of the session's overviews. The backend works through them first in, first out, for up
+// to half a minute after its answers: longer than a card asks for its receipt. So ONE walk asks for
+// all of them, one at a time, in the order in which the answers came. A save that is settled is
+// never asked for again; one that is PENDING is asked for again after a second. The walk ends when
+// all are settled. What is still open ninety seconds after the last answer of its run is UNKNOWN,
+// and so is, at once, a save whose receipt cannot be had.
+function createOverviewSaves() {
+  let saves = [];
+  let analysing = 0;
+  let walk = null;
+  let waiters = [];
+  let stopped = false;
+  const isOpen = (save) => save.state === "PENDING";
+  const wake = () => {
+    const woken = waiters;
+    waiters = [];
+    for (const done of woken) done();
+  };
+
+  // Not done yet, as far as is known: open saves, and analyses whose save is still to come.
+  const pending = () => analysing + saves.filter(isOpen).length;
+
+  function counts(run, coin) {
+    const mine = saves.filter((save) => save.run === run && save.coin === coin);
+    const of = (state) => mine.filter((save) => save.state === state).length;
+    return {
+      saved: of("SAVED"),
+      pending: of("PENDING"),
+      failed: of("FAILED"),
+      unknown: of("UNKNOWN"),
+      not_retained: of("NOT_RETAINED"),
+    };
+  }
+
+  // Tells the counts of every coin these saves belong to, once each.
+  function tellCounts(changed) {
+    const coins = new Map(changed.map((save) => [save.coin, save]));
+    for (const { run, coin } of coins.values()) {
+      run.tell(coin, null, { saves: counts(run, coin) });
+    }
+    wake();
+  }
+
+  function settle(changed, state) {
+    for (const save of changed) save.state = state;
+    tellCounts(changed);
+  }
+
+  async function ask(save) {
+    try {
+      const receipt = await requestSaveReceipt(save);
+      return saveReceiptText(receipt, save.run_id) === null ? "UNKNOWN" : receipt.state;
+    } catch {
+      return "UNKNOWN";
+    }
+  }
+
+  async function startWalk() {
+    if (walk || stopped) return;
+    const mine = { over: false, timer: null };
+    walk = mine;
+    for (let save = saves.find(isOpen); save; save = saves.find(isOpen)) {
+      const state = await ask(save);
+      if (mine.over) return;
+      if (state === "PENDING") {
+        await new Promise((done) => {
+          mine.timer = setTimeout(done, OVERVIEW_ASK_AGAIN_MS);
+        });
+      } else {
+        settle([save], state);
+      }
+    }
+    walk = null;
+  }
+
+  function endWalk() {
+    if (!walk) return;
+    walk.over = true;
+    clearTimeout(walk.timer);
+    walk = null;
+  }
+
+  // The last answer of a run has come: what is open ninety seconds from now is given up, even
+  // behind a receipt request that never answers.
+  function limit(run) {
+    if (stopped || !run.over || run.analysing || run.limited) return;
+    run.limited = true;
+    setTimeout(() => {
+      const open = saves.filter((save) => save.run === run && isOpen(save));
+      if (stopped || !open.length) return;
+      endWalk();
+      settle(open, "UNKNOWN");
+      void startWalk();
+    }, OVERVIEW_GIVE_UP_MS);
+  }
+
+  return {
+    pending,
+    // A run and how it is told; what an earlier one has settled is forgotten.
+    open(tell) {
+      saves = saves.filter(isOpen);
+      return { tell, analysing: 0, over: false, limited: false };
+    },
+    asked(run) {
+      analysing += 1;
+      run.analysing += 1;
+    },
+    // `payload` is null for an analysis that was not made: it has no save.
+    answered(run, coin, payload) {
+      analysing -= 1;
+      run.analysing -= 1;
+      if (payload) {
+        const state = payload.run_id ? "PENDING" : "UNKNOWN";
+        const save = { run, coin, run_id: payload.run_id, state };
+        saves.push(save);
+        tellCounts([save]);
+        void startWalk();
+      } else {
+        wake();
+      }
+      limit(run);
+    },
+    close(run) {
+      run.over = true;
+      limit(run);
+    },
+    // Waits until no more than `most` are pending, and tells how many are as the number changes.
+    async room(most, tell, left) {
+      let told = null;
+      while (!left() && pending() > most) {
+        if (pending() !== told) {
+          told = pending();
+          tell(null, null, { waiting: told });
+        }
+        await new Promise((done) => waiters.push(done));
+      }
+    },
+    wake,
+    // The session has ended: nothing more is asked for, and no one is told.
+    stop() {
+      stopped = true;
+      endWalk();
+      wake();
+    },
+  };
+}
+
+let overviewSaves = createOverviewSaves();
+// The run that may still ask and tell. Every other number is a run that was left.
+let overviewRun = 0;
+let overviewActive = false;
+
+// The overview is left: closed, or a new one takes its place. No further analysis is asked for, and
+// what is still on its way is told to no one. Another analysis may start. The walk over the saves
+// goes on: the backend goes on saving, and the next overview needs the number.
+function leaveOverview() {
+  overviewRun += 1;
+  overviewSaves.wake();
+  if (!overviewActive) return;
+  overviewActive = false;
+  setAnalysisActive(false);
+}
+
+// The session has ended: its overview is left, its answers are forgotten and the walk stops.
+function clearOverview() {
+  leaveOverview();
+  overviewSaves.stop();
+  overviewSaves = createOverviewSaves();
+  overviewPayloads.clear();
+}
+
+// Analyses coin after coin, in the order given, the six timeframes of a coin at once. What it
+// tells, as it comes:
+// - onTile(coin, timeframe, { tile }), or { failed: { message, code } };
+// - onTile(coin, null, { refused }): no exchange knows the coin, which is one state of the coin;
+// - onTile(coin, null, { saves }): how many of the coin's analyses are saved, pending, failed,
+//   unknown, not_retained, whenever that changes (after the run has ended, too);
+// - onTile(null, null, { waiting }): it has not started yet, because so many saves of the overview
+//   before are not done. Thirty more would not fit beside them in the backend's queue.
+// Resolves to DONE, to LEFT, or at once to BUSY: another analysis is running.
+async function runOverview(coins, analysisMode, onTile) {
+  if (analysisActive) return "BUSY";
+  leaveOverview();
+  const number = overviewRun;
+  const left = () => number !== overviewRun;
+  const tell = (...result) => {
+    if (left()) return;
+    try {
+      onTile(...result);
+    } catch (error) {
+      // A tile that cannot be drawn stops no other one.
+      console.error(error);
+    }
+  };
+  overviewActive = true;
+  setAnalysisActive(true);
+  const saves = overviewSaves;
+  await saves.room(maxOverviewSavesPending, tell, left);
+  if (left()) return "LEFT";
+  overviewPayloads.clear();
+  const run = saves.open(tell);
+  try {
+    for (const coin of [...new Set(coins)].slice(0, maxBatchCoins)) {
+      await analyseOverviewCoin(coin, analysisMode, { saves, run, tell, left });
+      if (left()) return "LEFT";
+    }
+    return "DONE";
+  } finally {
+    saves.close(run);
+    if (!left()) {
+      overviewActive = false;
+      setAnalysisActive(false);
+    }
+  }
+}
+
+async function analyseOverviewCoin(coin, analysisMode, { saves, run, tell, left }) {
+  const payloads = new Map();
+  overviewPayloads.set(coin, payloads);
+  const refused = [];
+  const requests = singleTimeframes.map(async (timeframe) => {
+    let payload = null;
+    let error = null;
+    saves.asked(run);
+    try {
+      payload = await requestAnalysis(coin, analysisMode, timeframe);
+    } catch (caught) {
+      error = caught;
+    }
+    if (!payload || typeof payload !== "object") {
+      const code = error?.payload?.detail?.error?.code ?? null;
+      const failed = { message: error?.message || "Analysis failed.", code };
+      if (code === "INVALID_SYMBOL") refused.push([timeframe, failed]);
+      else tell(coin, timeframe, { failed });
+      saves.answered(run, coin, null);
+      return;
+    }
+    if (!left()) payloads.set(timeframe, payload);
+    tell(coin, timeframe, { tile: tileOf(payload) });
+    // Its save is under way whether or not anyone still looks at this overview.
+    saves.answered(run, coin, payload);
+  });
+  await Promise.allSettled(requests);
+  if (refused.length === singleTimeframes.length) {
+    tell(coin, null, { refused: refused[0][1] });
+  } else {
+    for (const [timeframe, failed] of refused) tell(coin, timeframe, { failed });
+  }
+}
+
+const TILE_STATES = [
+  "INVALID_OR_UNAVAILABLE_DATA",
+  "NO_ACCEPTED_CLAIM",
+  "ACCEPTED_FORECAST_CLAIM",
+  "DIRECTIONAL_PERMISSION",
+];
+const TILE_INPUT_BLOCKS = ["EPISTEMIC_VOID", "PROVIDER_DEGRADED"];
+const TILE_LAMPS = {
+  liquidity: ["LIQUIDITY_NOT_VIABLE", "liquidity_state"],
+  tail: ["TAIL_RISK_BREACH", "tail_risk_state"],
+  cost: ["EXECUTION_COST_TOO_HIGH", "execution_realism"],
+};
+
+// What one tile of the overview shows: only what the backend sent, nothing worked out. Whatever is
+// missing or not known here is null, and its lamps read "unmeasured": a neutral tile.
+//
+// A lamp is "warning" (that risk gate reports a measured finding), "unmeasured" (it could not be
+// measured, or what was sent does not say), or "none". "none" means that this gate gives no
+// warning. It never means that a coin is safe, and is never to be shown as if it did. Where the
+// inputs were not enough, or their source was failing, the absence of a warning says nothing: no
+// lamp reads "none" there.
+function tileOf(payload) {
+  const sent = payload && typeof payload === "object" ? payload : {};
+  const view = decisionViewOf(sent);
+  const state = TILE_STATES.includes(view?.state) ? view.state : null;
+  const gates = gateViewOf(sent)?.blocks;
+  const blocks = Array.isArray(gates) ? gates.filter((block) => backendText(block?.block)) : null;
+  const risks = Object.values(TILE_LAMPS).map(([name]) => name);
+  const system = (blocks ?? [])
+    .map((block) => block.block)
+    .filter((name) => name !== "SKILL_NOT_DEMONSTRATED" && !risks.includes(name));
+  const judged = state && blocks && !system.some((name) => TILE_INPUT_BLOCKS.includes(name));
+  const lamp = ([name, field]) => {
+    const mine = blocks?.filter((block) => block.block === name) ?? [];
+    if (mine.some((block) => block.kind === "RISK")) return "warning";
+    const measured = judged && !mine.length && sent[field]?.status === "OK";
+    return measured ? "none" : "unmeasured";
+  };
+  const { data, no_trade: trade } = sent.first_screen ?? {};
+  return {
+    run_id: sent.run_id ?? null,
+    state,
+    data:
+      backendText(data?.word) && backendText(data?.text)
+        ? {
+            word: data.word,
+            tone: ["ok", "warn", "bad"].includes(data.tone) ? data.tone : null,
+            text: data.text,
+          }
+        : null,
+    no_trade: backendText(trade?.headline) ? trade.headline : null,
+    reference_close_utc: view?.time?.reference_close_utc ?? null,
+    risk_line: tileRiskLine(sent.risk_line),
+    lamps: Object.fromEntries(
+      Object.entries(TILE_LAMPS).map(([name, source]) => [name, lamp(source)]),
+    ),
+    system,
+  };
+}
+
+// The 24-hour loss line (4H only): the figure, never without the sentence that it is not
+// validated; or, where the backend gives no figure, its own sentence.
+function tileRiskLine(risk) {
+  const display = risk?.display;
+  if (risk?.status === "AVAILABLE") {
+    return backendText(display?.figure) && backendText(display?.validation_line)
+      ? { figure: display.figure, validation_line: display.validation_line }
+      : null;
+  }
+  return backendText(display?.line) ? { line: display.line } : null;
+}
 
 function readLocalWatchlist() {
   try {

@@ -7,6 +7,7 @@ app.js runs on the real index.html (page_stand_in.py).
 from __future__ import annotations
 
 import re
+import unicodedata
 
 import pytest
 from page_stand_in import INDEX, run_page
@@ -16,6 +17,15 @@ RADAR = """RADAR 29/12, 07:05 (giờ Việt Nam)
 2. home/usdt (…)
 3. AVAX-USDT: đang được chú ý
 Nguồn: danh sách tự động. Không phải lời khuyên."""
+# A message with its stocks and gold listed apart, as Radar writes it (shortened).
+APART = """📡 RADAR: coin đáng chú ý, chỉ để theo dõi (chưa có UCPE)
+1. HOME/USDT (từng có trong danh sách, nay có thay đổi)
+📊 Cổ phiếu và vàng trên Binance (bảng riêng)
+1. SNDKB/USDT: giá 24h +0.4%
+2. MSTRB/USDT: giá 24h -2.1%
+3. CRCLB/USDT: giá 24h -2.8%
+Vàng, PAXG/USDT: giá 24h -0.4%"""
+STOCKS = ["SNDKB", "MSTRB", "CRCLB", "PAXG"]
 SEVEN = " ".join(f"{name}/USDT" for name in ("A1", "B2", "C3", "D4", "E5", "F6", "G7"))
 MARKUP = "<img src=x onerror=alert(1)>"
 
@@ -58,6 +68,162 @@ def test_the_coins_of_a_message_are_read_and_nothing_else() -> None:
     )
     assert dict(zip(cases, found, strict=False)) == cases
     assert found[-1] == []
+
+
+def test_the_stocks_and_gold_of_a_message_are_told_from_its_coins() -> None:
+    nfd = unicodedata.normalize("NFD", APART)
+    assert nfd != APART
+    heading = "📊 Cổ phiếu và vàng trên Binance"
+    cases = {
+        "the message": (APART, ["HOME"], STOCKS),
+        "its letters written in parts": (nfd, ["HOME"], STOCKS),
+        "in capitals": (APART.upper(), ["HOME"], STOCKS),
+        "lines of Windows, blank ones between": (
+            APART.replace("\n", "\r\n\r\n"),
+            ["HOME"],
+            STOCKS,
+        ),
+        # The section ends at the next heading: a line with a pictograph of its own.
+        "a heading after it": (f"{APART}\n🔥 Coin tăng mạnh\n1. STRK/USDT",
+                               ["HOME", "STRK"], STOCKS),
+        "a heading that names a pair": (f"{heading}\n1. A1/USDT\n🔥 STRK/USDT\n2. B2/USDT",
+                                        ["STRK", "B2"], ["A1"]),
+        # 🔸 and ⚠ are signs of that kind too: a stock whose line begins with one is a coin.
+        "a line with a sign of its own": (f"{heading}\n1. A1/USDT\n🔸 B2/USDT\n⚠ C3/USDT",
+                                          ["B2", "C3"], ["A1"]),
+        # Or at any line that names no pair: a shape not known here gives coins, as before.
+        "a heading without a sign": (f"{heading}\n1. A1/USDT\nCOIN MỚI\n1. STRK/USDT",
+                                     ["STRK"], ["A1"]),
+        "a note at the end": (f"{APART}\nKhông phải lời khuyên.\nXem thêm SOL/USDT",
+                              ["HOME", "SOL"], STOCKS),
+        "the section twice": (f"{heading}\nA1/USDT\n🔥 Coin\nB2/USDT\n{heading}\nC3/USDT",
+                              ["B2"], ["A1", "C3"]),
+        "a name in both is a coin": (f"1. PAXG/USDT\n{heading}\nPAXG/USDT\nA1/USDT\nA1/USDT",
+                                     ["PAXG"], ["A1"]),
+        "a coin after the section, too": (f"{heading}\nPAXG/USDT\n🔥 Coin\nPAXG/USDT",
+                                          ["PAXG"], []),
+        # Line breaks lost on the way: what stands before the heading's words is a coin.
+        "all in one line": (" ".join(APART.split("\n")), ["HOME"], STOCKS),
+        "only stocks and gold": (f"{heading}\n1. SNDKB/USDT\nVàng, PAXG/USDT", [],
+                                 ["SNDKB", "PAXG"]),
+        "no such section": (RADAR, ["STRK", "HOME", "AVAX"], []),
+        "a word of it alone": ("Cổ phiếu tăng\n1. STRK/USDT\nVàng, PAXG/USDT",
+                               ["STRK", "PAXG"], []),
+        "empty": ("", [], []),
+    }
+    found = run_page(
+        "return texts.map(radarNames);", texts=[text for text, _, _ in cases.values()]
+    )
+    for (name, (_, coins, others)), got in zip(cases.items(), found, strict=True):
+        assert got == {"coins": coins, "others": others}, name
+
+
+def test_a_message_without_that_section_gives_what_it_always_gave() -> None:
+    texts = [RADAR, SEVEN, MARKUP + '"STRK/USDT"', "-STRK/USDT\n--HOME/USDT\n• AVAX/USDT", "x"]
+    found = run_page(
+        "return texts.map((one) => [radarNames(one).coins, coinsFromRadarText(one)]);", texts=texts
+    )
+    assert all(now == before for now, before in found)
+
+
+_OFFERS = """
+  const block = () => {
+    const after = $("#coinChips").parent.childNodes.filter((one) => one instanceof FakeElement);
+    const next = after[after.indexOf($("#coinChips")) + 1];
+    return next === $("#coinForm") ? null : next;
+  };
+  const offers = () => block()?.querySelectorAll("button") ?? [];
+  const see = () => ({
+    chips: chips(),
+    said: block()?.querySelector("p").textContent ?? null,
+    offered: offers().map((one) => one.textContent),
+    shut: offers().some((one) => one.disabled),
+    status: shownText("#radarStatus"),
+    sent: analyses().length,
+  });
+"""
+OFFER = "Cổ phiếu và vàng trong tin, chưa chọn:"
+
+
+def test_stocks_and_gold_are_offered_under_the_list_and_never_chosen_by_themselves() -> None:
+    result = run_page(
+        _OFFERS
+        + """
+  const out = {};
+  await paste(message);
+  out.pasted = see();
+  out.labels = offers().map((one) => [one.type, one.className, one.getAttribute("aria-label"),
+    one.getAttribute("data-keep-text")]);
+  await fire(offers()[1], "click");
+  out.pressed = see();
+  out.focused = focused?.textContent;
+  // Taken out of the list again, it is offered again.
+  await fire($("#coinChips").querySelectorAll(".coin-remove")[1], "click");
+  out.removed = see();
+  await type("#radarText", "không có mã nào");
+  out.gone = see();
+  await paste(onlyOthers);
+  out.onlyOthers = see();
+  await type("#radarText", "");
+  out.empty = see();
+  return out;
+""",
+        message=APART,
+        onlyOthers=APART.split("\n", 2)[2],
+    )
+    pasted = {
+        "chips": ["HOME"],
+        "said": OFFER,
+        "offered": STOCKS,
+        "shut": False,
+        "status": "App tìm thấy 1 coin (nhiều nhất 5). Tin còn có 4 mã cổ phiếu hoặc vàng, app "
+        "chưa chọn.",
+        "sent": 0,
+    }
+    assert result["pasted"] == pasted
+    assert result["labels"] == [["button", "ghost", f"Thêm {name}", ""] for name in STOCKS]
+    others = ["SNDKB", "CRCLB", "PAXG"]
+    assert result["pressed"] == {**pasted, "chips": ["HOME", "MSTRB"], "offered": others}
+    assert result["focused"] == "CRCLB", "a keyboard goes on from the next one"
+    assert result["removed"] == pasted
+    nothing = {"said": None, "offered": []}
+    assert result["gone"] == {
+        **pasted,
+        **nothing,
+        "status": "Không thấy coin nào trong tin này. App tìm chữ dạng STRK/USDT.",
+    }
+    # A message of stocks and gold alone puts nothing into the list, and says so.
+    assert result["onlyOthers"] == {
+        **pasted,
+        "status": "Tin này không có coin, chỉ có 4 mã cổ phiếu hoặc vàng. App không tự chọn mã "
+        "nào.",
+    }
+    assert result["empty"] == {**pasted, **nothing, "status": ""}
+
+
+def test_no_stock_takes_a_sixth_place() -> None:
+    result = run_page(
+        _OFFERS
+        + """
+  await paste(message);
+  const out = [see()];
+  await fire($("#coinChips").querySelectorAll(".coin-remove")[0], "click");
+  await fire(offers()[0], "click");
+  out.push(see(), focused === $("#coinChips"));
+  await fire(offers()[0], "click");
+  out.push(see());
+  return out;
+""",
+        message=f"{SEVEN}\n📊 Cổ phiếu và vàng\nX1/USDT\nX2/USDT",
+    )
+    first, second, on_the_list, third = result
+    assert first["chips"] == ["A1", "B2", "C3", "D4", "E5"] and first["shut"] is True
+    assert first["status"] == (
+        "Tin có 7 coin. App chỉ lấy 5 coin đầu. Tin còn có 2 mã cổ phiếu hoặc vàng, app chưa chọn."
+    )
+    assert second["chips"] == ["B2", "C3", "D4", "E5", "X1"]
+    assert (second["offered"], second["shut"], on_the_list) == (["X2"], True, True)
+    assert third == second, "a press without room adds nothing"
 
 
 def test_the_coins_of_an_address_are_whole_names_and_at_most_five() -> None:

@@ -116,6 +116,10 @@ FakeElement.prototype.closest = function (selector) {
 FakeElement.prototype.addEventListener = function (type, listener) {
   ((this.listeners ??= {})[type] ??= []).push(listener);
 };
+FakeElement.prototype.after = function (node) {
+  const at = this.parent.children.indexOf(this);
+  this.parent.insertBefore(node, this.parent.children[at + 1] ?? null);
+};
 let focused = null;
 FakeElement.prototype.focus = function () { focused = this; };
 FakeElement.prototype.blur = function () { if (focused === this) focused = null; };
