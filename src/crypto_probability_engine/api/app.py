@@ -536,15 +536,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         )
 
-    # An iPhone takes its home-screen picture only as a PNG, and Hugging Face refuses a push that
-    # holds a binary file: the picture is kept as text and decoded here.
+    # An iPhone takes its home-screen picture only as a PNG, and the page's own letters are a font
+    # (scripts/make_font.py). Hugging Face refuses a push that holds a binary file: both are kept
+    # as text and decoded here.
     @app.get("/assets/icon-180.png", include_in_schema=False)
     def home_screen_icon() -> Response:
-        return Response(
-            base64.b64decode((FRONTEND_DIR / "assets" / "icon-180.png.b64").read_text("ascii")),
-            media_type="image/png",
-            headers={"Cache-Control": "public, max-age=86400"},
-        )
+        return _asset_kept_as_text("icon-180.png", "image/png")
+
+    @app.get("/assets/ucpe-arcade.woff", include_in_schema=False)
+    def own_font() -> Response:
+        return _asset_kept_as_text("ucpe-arcade.woff", "font/woff")
 
     if FRONTEND_DIR.exists():
         app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
@@ -553,6 +554,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 app = create_app()
+
+
+def _asset_kept_as_text(name: str, media_type: str) -> Response:
+    text = (FRONTEND_DIR / "assets" / f"{name}.b64").read_text("ascii")
+    return Response(
+        base64.b64decode(text),
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 def _normalize_watchlist_symbol(
