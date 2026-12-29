@@ -44,9 +44,9 @@ def test_build_info_is_public_strict_and_no_store() -> None:
     assert response.headers["pragma"] == "no-cache"
     payload = response.json()
     assert set(payload) == EXPECTED_FIELDS
-    assert payload["release_id"] == "UCPE-PROD-TIENGVIET-20261229-A"
-    assert payload["fingerprint"] == "UCPE LIVE BUILD · PROD-TIENGVIET-20261229-A"
-    assert payload["source_milestone"] == "prod-tiengviet"
+    assert payload["release_id"] == "UCPE-PROD-TONGQUAN-20270103-A"
+    assert payload["fingerprint"] == "UCPE LIVE BUILD · PROD-TONGQUAN-20270103-A"
+    assert payload["source_milestone"] == "prod-tongquan"
     assert payload == build_info_payload()
     BuildInfoResponse.model_validate(payload)
     JSON_VALIDATOR.validate(payload)
