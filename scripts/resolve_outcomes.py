@@ -73,8 +73,10 @@ OKX_RECENT_MAX_BARS_BACK = 1400  # margin below 1,440
 # How long after a forecast's end its last bar counts as closed when Binance has no bar after it
 # (audit finding F4). A bar after it proves the close at once; without one, the exchange may be
 # correcting the bar or answering with old data. An outcome is written once and for ever, and a
-# late one costs nothing: rq-v1 tries again for at least seven days.
-LONE_LAST_BAR_CLOSED_AFTER = timedelta(hours=24)
+# late one costs nothing: rq-v1 tries again for at least seven days. Three days, not one: while
+# Binance's data stand still for every coin, rq-v1's outage guard keeps all their rows due every
+# hour, so the first run after this margin would score them all at once from half a bar.
+LONE_LAST_BAR_CLOSED_AFTER = timedelta(hours=72)
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 # A provider call can take ~20 s at worst and the workflow job has a hard timeout, so a run stops

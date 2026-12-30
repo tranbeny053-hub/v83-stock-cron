@@ -24,7 +24,7 @@ from tests.resolver._route_c_rows import Ledger, iso, v0_row
 
 REFERENCE = datetime(2026, 12, 7, tzinfo=UTC)  # a Monday, so every timeframe's bars start here
 SETTINGS = Settings()
-MARGIN = timedelta(hours=24)
+MARGIN = timedelta(hours=72)
 
 
 def forecast(timeframe: str = "4H", *, venue: str = "BINANCE_PUBLIC", **changes) -> dict:
@@ -86,7 +86,7 @@ def scored(row: dict, *, now: datetime) -> dict | None:
 
 @pytest.mark.parametrize("timeframe", ["15m", "1H", "4H", "1D", "1W"])
 def test_a_coin_that_stopped_where_the_forecast_ends_is_scored(exchange, timeframe) -> None:
-    """The chair's case: six rows and none after them, a day later and eight days later."""
+    """The chair's case: six rows and none after them, three and eight days later."""
 
     row = forecast(timeframe)
     exchange.payload = binance_rows(row, 7)  # the coin traded on: the usual answer
@@ -165,7 +165,7 @@ def hourly(row: dict, store, ledger, *, days: int):
         )
 
 
-def test_the_job_scores_it_on_the_second_day_and_is_green_all_the_time(exchange) -> None:
+def test_the_job_scores_it_on_the_fourth_day_and_is_green_all_the_time(exchange) -> None:
     row = forecast()
     exchange.payload = binance_rows(row, 6)
     outcomes: dict = {}
@@ -178,11 +178,34 @@ def test_the_job_scores_it_on_the_second_day_and_is_green_all_the_time(exchange)
         if stats["resolved"]:
             scored_at.append(now)
             assert stats["status_resolved"] == 1
-    assert scored_at == [end_of(row) + timedelta(hours=31, minutes=17)] and tried == 6
+    assert scored_at == [end_of(row) + timedelta(hours=79, minutes=17)] and tried == 8
     assert len(ledger.saved) == 1 and outcomes["one"]["realized_label"] == "UP"
     status = store.statuses["one"]
-    assert (status["resolution_status"], status["attempt_count"]) == ("RESOLVED", 6)
+    assert (status["resolution_status"], status["attempt_count"]) == ("RESOLVED", 8)
     assert status["last_reason"] == "skip_terminal_bar_missing"
+
+
+@pytest.mark.parametrize("hours", [26, 50, 70])
+def test_data_that_stand_still_for_days_write_no_outcome(exchange, hours) -> None:
+    """Six forecasts end while Binance's data stand still in the middle of their last bar. rq-v1's
+    outage guard then keeps all six due every hour, so only the margin keeps half a bar from being
+    written for ever."""
+
+    rows = [{**forecast(), "prediction_id": f"p{number}"} for number in range(6)]
+    half, whole = binance_rows(rows[0], 6), binance_rows(rows[0], 7)
+    half[-1][4] = "99.5"  # where the price stood when the data stopped; the bar closed at 101
+    outcomes: dict = {}
+    store, ledger = InMemoryStatusStore(rows, outcomes=outcomes), Ledger(outcomes)
+    for hour in range(hours + 1):
+        exchange.payload = half if hour < hours else whole
+        assert outcomes == {}
+        stats = resolve_outcomes.resolve_due_predictions(
+            ledger, settings=SETTINGS, now_utc=end_of(rows[0]) + timedelta(hours=hour, minutes=17),
+            limit=50, status_store=store,
+        )
+        assert (stats["due"], stats["failed"]) == (6, 0)
+    assert {row["outcome_reference_price"] for row in outcomes.values()} == {101.0}
+    assert len(outcomes) == 6 and {row["realized_label"] for row in outcomes.values()} == {"UP"}
 
 
 def test_a_stored_outcome_and_a_forecast_set_aside_are_never_scored_again(exchange) -> None:
