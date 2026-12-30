@@ -42,9 +42,7 @@ OLD_NOTE = (
     "Khoảng 20 ngày có 1 ngày như vậy. Nếu giá đã giảm, đừng trừ vào số này. App chưa kiểm chứng."
 )
 # On a line of its own under every figure, and what the legend says of it (council, round 13).
-RADAR_LINE = (
-    "Nếu là coin Radar vừa nêu, ngày như vậy có thể đến thường xuyên hơn (đếm trên giá cũ)."
-)
+RADAR_LINE = "Nếu Radar vừa nêu coin này, ngày như vậy có thể đến thường xuyên hơn."
 RADAR_LEGEND = (
     "Dòng về Radar đứng cạnh mọi coin, vì app không biết chắc Radar có vừa nêu coin đó không. Kết "
     "quả đếm lấy từ giá cũ của những coin được chọn gần giống cách Radar chọn, không phải từ tin "
@@ -143,15 +141,15 @@ def _board(scenario: str, payloads: dict, **options: Any) -> Any:
 
 STATES = {
     # What a cell says under its timeframe, what the coin's own line says, and the label's result.
-    "plain": ("chưa thấy", "", NO_TRADE),
+    "plain": ("chưa tới mức đỏ", "", NO_TRADE),
     "tail": ("", "", NO_TRADE),
     "wide": (
-        "chưa thấy",
+        "chưa tới mức đỏ",
         "Nếu mua hoặc bán, giá thật có thể kém hơn giá đang thấy (thanh khoản không đạt ở khung "
         "1 giờ).",
         NO_TRADE,
     ),
-    "unusable": ("chưa thấy", "Chưa đo được thanh khoản ở khung 1 giờ.", NO_TRADE),
+    "unusable": ("chưa tới mức đỏ", "Chưa đo được thanh khoản ở khung 1 giờ.", NO_TRADE),
     "kill": (
         "chưa có kết quả",
         "Không phải tin về coin: app đang dừng khẩn cấp ở khung 1 giờ.",
@@ -265,7 +263,7 @@ def test_what_the_page_does_not_know_is_led_to_the_detail_and_never_judged(paylo
     cells, line, strip, unknown, two = result
     assert cells == [
         *("xem chi tiết", "xem chi tiết", "sàn trục trặc", "chưa đo được", "chưa có kết quả"),
-        "chưa thấy",
+        "chưa tới mức đỏ",
     ]
     assert unknown.startswith("AA, 15 phút: A new headline; chưa đo được biến động")
     assert "sàn trục trặc; thiếu dữ liệu; chưa đo được biến động" in two, "both, in their order"
@@ -561,7 +559,7 @@ def test_without_a_first_screen_the_backends_no_trade_stays_in_sight(payloads: d
         plan=plan,
     )
     word = f"{GATE_LABEL}: NO_TRADE; "
-    assert result["cells"][0] == "chưa thấy" and result["cells"][1] == ""
+    assert result["cells"][0] == "chưa tới mức đỏ" and result["cells"][1] == ""
     assert result["cells"][2:] == [
         *("xem chi tiết", "chưa có kết quả", "xem chi tiết", "xem chi tiết"),
     ], "only what the backend's own action says"
@@ -852,7 +850,7 @@ def test_no_trade_stands_once_on_the_board_and_not_beside_a_coin(payloads: dict)
         payloads,
     )
     assert result[:2] == [
-        ["chưa thấy", "", "chưa thấy", "chưa thấy", "thiếu dữ liệu", "lỗi, thử lại"],
+        ["chưa tới mức đỏ", "", *["chưa tới mức đỏ"] * 2, "thiếu dữ liệu", "lỗi, thử lại"],
         "Nếu mua hoặc bán, giá thật có thể kém hơn giá đang thấy (thanh khoản không đạt ở khung "
         "1 ngày).",
     ]
@@ -939,7 +937,7 @@ def test_without_the_backends_word_on_the_falls_a_cell_never_says_that_there_wer
     plain = payloads["plain"]
     assert plain["board_display"]["falls"]["blocks"] == 0
     cases = {
-        "chưa thấy": plain,
+        "chưa tới mức đỏ": plain,
         "xem chi tiết": _changed(plain, lambda p: p.pop("board_display")),
         " xem chi tiết": _changed(plain, lambda p: p["board_display"].update(falls=None)),
         "thiếu dữ liệu": "short",
@@ -992,8 +990,8 @@ def test_the_legend_explains_a_bolt_while_there_is_one(payloads: dict) -> None:
     with_one = [words["intro"], [words["legendBlocks"], beside, *ends], 1, 1]
     assert shown == [without, without, with_one, with_one, without]
     assert words["intro"] == (
-        "Một ngày có thể mất hơn số % này, nhiều ngày có thể mất hơn nữa. Vạch đỏ là độ mạnh, "
-        "không phải số lần."
+        "Một ngày có thể mất hơn số % này, nhiều ngày có thể mất hơn nữa. Đây không phải điểm "
+        "cắt lỗ. Vạch đỏ là độ mạnh, không phải số lần."
     )
     # The full label, in both languages, once under the board.
     assert " ".join(shown[0][1]).count("Not validated by UCPE (UCPE chưa kiểm chứng).") == 1
@@ -2120,7 +2118,7 @@ def test_a_failed_cell_is_asked_for_again_alone(payloads: dict) -> None:
         f"NO_TRADE: {REASON} 1 khung giờ chưa phân tích được. 1 khung giờ đang phân tích."
     )
     assert result[7] == 1, "and no second one beside it"
-    assert result[8] == [["chưa thấy", None], again]
+    assert result[8] == [["chưa tới mức đỏ", None], again]
     assert result[9] == f"NO_TRADE: {REASON} 1 khung giờ chưa phân tích được."
     assert result[10:12] == ["", True], "its save is one more, and the focus stays"
     assert result[12] == again

@@ -1,5 +1,5 @@
 1 giờ
-chưa
-  | thấy
+chưa tới
+  | mức đỏ
 BTC, 1 giờ: NO_TRADE: app không báo mua hay bán; không có cảnh báo biến động cực mạnh, nhưng không có nghĩa là an toàn; chưa đo được thanh khoản; chưa tính được chi phí mua bán
 Chưa đo được thanh khoản ở khung 1 giờ.

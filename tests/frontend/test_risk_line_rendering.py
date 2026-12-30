@@ -19,9 +19,7 @@ DISPLAY = {
     "validation_line": "marker validation",
 }
 # The page's own, under the backend's sentence, wherever that one belongs to a figure.
-RADAR_LINE = (
-    "Nếu là coin Radar vừa nêu, ngày như vậy có thể đến thường xuyên hơn (đếm trên giá cũ)."
-)
+RADAR_LINE = "Nếu Radar vừa nêu coin này, ngày như vậy có thể đến thường xuyên hơn."
 NONE = [["H4", "24 giờ tới", ""], ["P", "Lần phân tích này không có số cho 24 giờ tới.", ""]]
 
 _SCRIPT = """

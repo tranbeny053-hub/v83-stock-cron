@@ -3668,10 +3668,9 @@ const BOARD_WORDS = {
   lossTag: "App chưa kiểm chứng.",
   // Beside every coin with a figure, and under the backend's sentence in the 4-hour detail:
   // beside some coins only, it made the others look safe. legendRadar explains it under the
-  // board. Both are the words of the council's round 13, chosen after nine readers and decided by
-  // the owner with the release.
-  lossRadar:
-    "Nếu là coin Radar vừa nêu, ngày như vậy có thể đến thường xuyên hơn (đếm trên giá cũ).",
+  // board. Both are the words of the council's round 13; this one was chosen by the council
+  // (ADDENDUM_13B) after nine readers. The owner decides them with the release.
+  lossRadar: "Nếu Radar vừa nêu coin này, ngày như vậy có thể đến thường xuyên hơn.",
   noLoss: "24 giờ tới",
   noLossHere: "Lần phân tích này không có số cho 24 giờ tới.",
   // From the next close of a 4-hour candle the figure is old: after "từ" stands from when. Three
@@ -3686,7 +3685,9 @@ const BOARD_WORDS = {
   // Once the 24 hours are over, in the figure's place. Between the two stands when.
   lossOver: ["Số này đã hết hạn lúc", "Phân tích lại để xem số mới."],
   past: "Cú giảm quá mạnh trước đây, chỉ trong:",
-  noWarning: "chưa\nthấy",
+  // Before: "chưa thấy". Nine of nine readers took it for "has never fallen hard"; the measure only
+  // says that the gate's level was not passed.
+  noWarning: "chưa tới\nmức đỏ",
   unmeasured: "chưa\nđo được",
   tap: "Bấm khung giờ để xem kỹ",
   // An analysis without a NO_TRADE: in its cell, on two lines; in the coin's own line; after a
@@ -3721,8 +3722,8 @@ const BOARD_WORDS = {
   thinUnknown: "Chưa đo được thanh khoản",
   // What the figure and the red of the cells leave out, over the cells and under the board.
   intro:
-    "Một ngày có thể mất hơn số % này, nhiều ngày có thể mất hơn nữa. Vạch đỏ là độ mạnh, không " +
-    "phải số lần.",
+    "Một ngày có thể mất hơn số % này, nhiều ngày có thể mất hơn nữa. Đây không phải điểm cắt " +
+    "lỗ. Vạch đỏ là độ mạnh, không phải số lần.",
   legendBlocks:
     "Vạch đỏ chỉ hiện khi mức giảm đo được vượt ngưỡng của app, tối đa 5 vạch; nhiều vạch là " +
     "vượt xa hơn. Mỗi khung giờ có ngưỡng riêng: 3 vạch ở 1 giờ có thể là cú giảm nhỏ hơn 1 " +
@@ -4035,8 +4036,8 @@ function drawCell(coin, timeframe) {
 }
 
 // What stands in a cell under its timeframe, always a sign or a word and never nothing: the red
-// blocks of the backend where it warns of an extreme fall, "chưa thấy" where it does not, words for
-// what is missing.
+// blocks of the backend where it warns of an extreme fall, "chưa tới mức đỏ" where it does not,
+// words for what is missing.
 function cellInside(state, tile) {
   const words = BOARD_WORDS[state]?.cell;
   if (state === "running") return [textBlock("span", words, "none")];
