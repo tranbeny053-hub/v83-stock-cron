@@ -2,7 +2,7 @@
 
 All notable changes to this project are recorded here.
 
-## 2027-01-03 - One board for all coins, the whole app in Vietnamese, and the release UCPE-PROD-TONGQUAN-20270103-A
+## 2026-12-30 - One board for all coins, the whole app in Vietnamese, and the release UCPE-PROD-TONGQUAN-20261230-A
 
 Owner rulings of 2026-12-29: build on now, not only maintenance; the drawing and its words (11 points); the age of a result and
 the last sentences (6 points). Production serves 2eea158a (UCPE-PROD-FIRSTSCREEN-20261228-A) until the owner's one deploy.
@@ -44,6 +44,7 @@ Fixed (found by the hunts of 2026-12-29):
 - A remembered market answer ends when its open candle closes, so two analyses around a close no longer disagree.
 - The first screen says "đã đối chiếu OKX" only when the newest candle was compared; otherwise it says which one was.
 - A news headline is tagged with a coin only by its whole ticker, and a news link is stored only for a stored article.
+- "Vì sao?" no longer makes a scrolled page jump to the top.
 
 Unchanged: score, gates, action rules, H2, NO_TRADE, the loss line's formula and conditions, the scoring rules, the database,
 `persistence/repository.py` and `config/settings.py` (pinned). For the next release, by the owner's ruling: two rare scoring cases

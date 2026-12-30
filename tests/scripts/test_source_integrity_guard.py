@@ -22,7 +22,7 @@ DRIFT_SHA = "d" * 40
 # again once the deploy lands and ops/hf_runtime_baseline.json is re-pinned.
 # Now standing in it: app.js, index.html, styles.css, response.schema.json, analysis_service.py,
 # app.py, build_info.py, merged but not yet
-# deployed. UCPE-PROD-TONGQUAN-20270103-A names the next deploy; all of them clear
+# deployed. UCPE-PROD-TONGQUAN-20261230-A names the next deploy; all of them clear
 # when it lands and the baseline is re-pinned.
 CURRENT_DELTA_PATHS: list[str] = [
     "frontend/app.js",

@@ -66,10 +66,10 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
     # Keep both browser-facing asset tokens aligned for each frontend release.
-    assert 'href="/styles.css?v=ov-20261229-c"' in html
-    assert 'src="/app.js?v=ov-20261229-c"' in html
+    assert 'href="/styles.css?v=ov-20261230-a"' in html
+    assert 'src="/app.js?v=ov-20261230-a"' in html
     # And the font the stylesheet asks for: its token is the page's.
-    assert "/assets/ucpe-arcade.woff?v=ov-20261229-c" in read_frontend("styles.css")
+    assert "/assets/ucpe-arcade.woff?v=ov-20261230-a" in read_frontend("styles.css")
     assert 'const UCPE_FRONTEND_BUILD = "ops-ka1-build-fingerprint";' in js
     # The token moves with the view's version (review finding 3). A browser that kept the script
     # served under the token before would draw a decision_view.v1 screen over a v2 payload: the
@@ -93,7 +93,7 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
         assert before not in html
     assert "gate-alert-neutral" in js and ".gate-alert-neutral" in read_frontend("styles.css")
     tokens = set(re.findall(r"\?v=([\w.-]+)", html))
-    assert tokens == {"ov-20261229-c"}, "one token, on the script and the stylesheet alike"
+    assert tokens == {"ov-20261230-a"}, "one token, on the script and the stylesheet alike"
 
 
 def test_recent_analysis_uses_operator_list_and_existing_detail_path() -> None:
@@ -791,10 +791,12 @@ def test_the_copyright_line_is_visible_and_in_normal_flow() -> None:
     assert mine and not any("position" in declared for declared in mine)
 
 
-def _css_rules() -> list[tuple[str, dict[str, str]]]:
+def _css_rules(*, media: bool = True) -> list[tuple[str, dict[str, str]]]:
     """Every rule of the stylesheet (inside a media query too): one selector, its declarations."""
 
     plain = re.sub(r"/\*.*?\*/", "", read_frontend("styles.css"), flags=re.DOTALL)
+    if not media:
+        plain = re.sub(r"@media[^{}]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", plain)
     rules = []
     for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", plain):
         parts = (part.split(":", 1) for part in body.split(";") if ":" in part)
@@ -860,6 +862,32 @@ def test_a_red_block_can_be_seen_and_red_is_a_warning_alone() -> None:
         *(".blocks i", ".key i", ".bolt", ".cell.thin::before", ".mark.on", ".gate-alert-risk"),
         ".logo",  # The shade of the app's own name.
     }
+
+
+def test_the_sheet_lies_over_the_page_and_never_in_it() -> None:
+    """The sheet has the frame's class too, whose own `position` beats the browser's `fixed` for an
+    open dialog. In the page's flow, opening it threw a scrolled page up to the top."""
+
+    (opening,) = re.findall(r'<dialog[^>]*\bid="whyBox"[^>]*>', read_frontend("index.html"))
+    names = re.search(r'class="([^"]+)"', opening)[1].split()
+    own = "|".join(["dialog", "#whyBox", r"\[open\]", ":modal", *(rf"\.{name}" for name in names)])
+
+    def mine(rules: list[tuple[str, dict[str, str]]]) -> list[tuple[str, dict[str, str]]]:
+        return [rule for rule in rules if re.fullmatch(f"(?:{own})+", rule[0])]
+
+    def weight(selector: str) -> tuple[int, int]:
+        return selector.count("#"), len(re.findall(r"[.\[:]", selector))
+
+    rules = mine(_css_rules(media=False))
+    assert {".frame", ".sheet"} <= {selector for selector, _ in rules}
+    for name, wanted in (("position", "fixed"), ("inset", "0"), ("height", "fit-content")):
+        # As a browser does it: of all rules with this declaration the heaviest, and then the last.
+        given = [(weight(selector), at) for at, (selector, one) in enumerate(rules) if name in one]
+        assert given, f"no rule gives the sheet its {name}"
+        assert rules[max(given)[1]][1][name] == wanted, name
+        # The same on every screen: a media query that said something else would come after them.
+        everywhere = [rule for rule in mine(_css_rules()) if name in rule[1]]
+        assert len(everywhere) == len(given), f"{name} in a media query"
 
 
 def test_no_secret_markers_in_frontend() -> None:

@@ -9,7 +9,7 @@
    behind the board, rests while one reads, and never answers a result. */
 @font-face {
   font-family: "UCPE Arcade";
-  src: url("/assets/ucpe-arcade.woff?v=ov-20261229-c") format("woff");
+  src: url("/assets/ucpe-arcade.woff?v=ov-20261230-a") format("woff");
   font-display: block;
 }
 
@@ -376,7 +376,7 @@ details[open] summary::before { content: "▼"; }
 .switch:focus-visible { outline-offset: -4px; }
 
 /* A sheet over the page: the reason behind the verdict. */
-.sheet { width: min(460px, calc(100% - 24px)); margin: auto; border: 0; background: none; color: var(--text); }
+.sheet { position: fixed; inset: 0; width: min(460px, calc(100% - 24px)); height: fit-content; margin: auto; border: 0; background: none; color: var(--text); }
 .sheet::backdrop { background: rgba(8, 4, 12, 0.78); }
 .sheet > * { margin-inline: 15px; }
 .sheet h2 { padding-top: 16px; font-size: 20px; }
@@ -564,7 +564,7 @@ select { height: 44px; padding: 0 10px; border: 0; border-radius: 0; background:
 
 /* The sheet, where a browser has no <dialog>. */
 .sheet:not([open]) { display: none; }
-.sheet.laid { position: fixed; inset: 0; z-index: 50; height: fit-content; }
+.sheet.laid { z-index: 50; }
 
 @media (max-width: 479px) {
   .rows .acts { grid-row: auto; grid-column: 1 / -1; flex-wrap: wrap; padding: 6px 0; }
