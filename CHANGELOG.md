@@ -22,6 +22,7 @@ Added:
   meaning; one table in `frontend/app.js` (VI-TABLE) shows them in Vietnamese. The tab "Kỹ thuật" stays English.
 - "Dán tin RADAR vào đây": a pasted Radar message fills in its coins; its stocks and gold are offered and never chosen.
   `#coins=STRK,HOME` in the address fills the list too. Neither starts an analysis.
+- Beside every loss figure: for a coin Radar has just named such days may come more often (counted on old prices).
 - A new look, drawn for the phone first: an arcade machine in a neon city, with a pixel font of our own (`scripts/make_font.py`,
   kept as text), a name and a picture for the home screen. Decoration never answers a result and rests with reduced motion.
 - After a failed save the store is asked once whether it still works; if it answers, the saves that wait are sent. Nothing is

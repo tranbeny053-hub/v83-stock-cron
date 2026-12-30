@@ -9,7 +9,7 @@
    behind the board, rests while one reads, and never answers a result. */
 @font-face {
   font-family: "UCPE Arcade";
-  src: url("/assets/ucpe-arcade.woff?v=ov-20261230-a") format("woff");
+  src: url("/assets/ucpe-arcade.woff?v=ov-20261231-a") format("woff");
   font-display: block;
 }
 
@@ -287,6 +287,7 @@ input, textarea { width: 100%; border: 0; border-radius: 0; background: none; ou
 .loss b { font-size: 22px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .note { grid-area: note; padding-inline: 3px; color: var(--muted); font-size: 12px; line-height: 1.35; text-align: right; }
 .note span { display: inline-block; }
+.note .radar { display: block; text-wrap: balance; }
 .past { grid-area: past; margin: 7px 3px 4px; font-size: 13px; line-height: 1.3; }
 .cells { grid-area: cells; }
 /* A cell is a key: raised, with its own timeframe on it, so that nobody counts columns. */

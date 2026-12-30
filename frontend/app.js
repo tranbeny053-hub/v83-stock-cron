@@ -3666,6 +3666,12 @@ const BOARD_WORDS = {
   loss: ["24 giờ tới có thể mất ", "hơn "],
   lossOften: "Khoảng 20 ngày có 1 ngày như vậy.",
   lossTag: "App chưa kiểm chứng.",
+  // Beside every coin with a figure, and under the backend's sentence in the 4-hour detail:
+  // beside some coins only, it made the others look safe. legendRadar explains it under the
+  // board. Both are the words of the council's round 13, chosen after nine readers and decided by
+  // the owner with the release.
+  lossRadar:
+    "Nếu là coin Radar vừa nêu, ngày như vậy có thể đến thường xuyên hơn (đếm trên giá cũ).",
   noLoss: "24 giờ tới",
   noLossHere: "Lần phân tích này không có số cho 24 giờ tới.",
   // From the next close of a 4-hour candle the figure is old: after "từ" stands from when. Three
@@ -3732,6 +3738,10 @@ const BOARD_WORDS = {
     "ngày giảm mạnh có thể đến liền nhau, nên giữ lâu có thể mất nhiều hơn hẳn số này. " +
     // Whole on one line: the smoke check of a release looks for it in this file.
     "Not validated by UCPE (UCPE chưa kiểm chứng).",
+  legendRadar:
+    "Dòng về Radar đứng cạnh mọi coin, vì app không biết chắc Radar có vừa nêu coin đó không. " +
+    "Kết quả đếm lấy từ giá cũ của những coin được chọn gần giống cách Radar chọn, không phải " +
+    "từ tin nhắn Radar thật; không ai biết sắp tới ngày như vậy đến thường xuyên cỡ nào.",
   legendOrder:
     "Số nhỏ, ít vạch vẫn chưa chắc an toàn. Mỗi số tính riêng cho một coin. Nhiều coin có thể " +
     "cùng giảm mạnh trong một ngày; bảng này không tính mức lỗ của tất cả cộng lại. Xếp theo " +
@@ -4112,9 +4122,11 @@ function cellLabel(coin, timeframe, answer, state) {
 }
 
 // The backend's loss figure in one sentence beside the coin; under it how often such a day comes,
-// and the label the figure never stands without. Where the backend has no figure, its own sentence,
-// and no label. It comes with the 4-hour analysis. An old figure says from when it is, and never
-// "24 giờ tới"; one that is over is shown no more.
+// the label the figure never stands without, and, on a line of its own, what may hold for a coin
+// that Radar has just named. Where the backend has no figure, its own sentence, and none of these.
+// It comes with the 4-hour analysis. An old figure says from when it is, and never "24 giờ tới";
+// one that is over is shown no more. The sentences under the figure stand there from the start,
+// while it is still "…": they add nothing to a band's height when its answer comes.
 function drawLoss(coin) {
   const { cells, nodes } = board.bands.get(coin);
   const answer = cells.get("4H");
@@ -4142,6 +4154,8 @@ function drawLoss(coin) {
       " ",
       ...(old ? [textBlock("span", BOARD_WORDS.lossOldMore), " "] : []),
       textBlock("span", BOARD_WORDS.lossTag),
+      " ",
+      textBlock("span", BOARD_WORDS.lossRadar, "radar"),
     );
     return;
   }
@@ -4662,6 +4676,7 @@ function drawLegend() {
     make("p", "", key, BOARD_WORDS.legendBlocks),
     ...(bolts ? [make("p", "", bolt(), BOARD_WORDS.legendBolt)] : []),
     textBlock("p", BOARD_WORDS.legendLoss),
+    textBlock("p", BOARD_WORDS.legendRadar),
     textBlock("p", BOARD_WORDS.legendOrder),
   );
 }
@@ -4927,6 +4942,7 @@ function lossPart(coin, timeframe, payload) {
     title ?? backendText(display.title) ?? elsewhere,
     ...(known.figure ? [textBlock("b", `Hơn ${known.figure}`, "figure")] : []),
     textBlock("p", display.line),
+    known.figure ? textBlock("p", BOARD_WORDS.lossRadar) : null,
     exampleLine ? textBlock("p", exampleLine, "example") : null,
     noteLine ? textBlock("p", noteLine) : null,
     ...quiet.map((line) => textBlock("p", line, "aside")),

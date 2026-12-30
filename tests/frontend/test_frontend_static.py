@@ -66,10 +66,10 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
     # Keep both browser-facing asset tokens aligned for each frontend release.
-    assert 'href="/styles.css?v=ov-20261230-a"' in html
-    assert 'src="/app.js?v=ov-20261230-a"' in html
+    assert 'href="/styles.css?v=ov-20261231-a"' in html
+    assert 'src="/app.js?v=ov-20261231-a"' in html
     # And the font the stylesheet asks for: its token is the page's.
-    assert "/assets/ucpe-arcade.woff?v=ov-20261230-a" in read_frontend("styles.css")
+    assert "/assets/ucpe-arcade.woff?v=ov-20261231-a" in read_frontend("styles.css")
     assert 'const UCPE_FRONTEND_BUILD = "ops-ka1-build-fingerprint";' in js
     # The token moves with the view's version (review finding 3). A browser that kept the script
     # served under the token before would draw a decision_view.v1 screen over a v2 payload: the
@@ -93,7 +93,7 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
         assert before not in html
     assert "gate-alert-neutral" in js and ".gate-alert-neutral" in read_frontend("styles.css")
     tokens = set(re.findall(r"\?v=([\w.-]+)", html))
-    assert tokens == {"ov-20261230-a"}, "one token, on the script and the stylesheet alike"
+    assert tokens == {"ov-20261231-a"}, "one token, on the script and the stylesheet alike"
 
 
 def test_recent_analysis_uses_operator_list_and_existing_detail_path() -> None:

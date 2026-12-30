@@ -41,6 +41,15 @@ NOTE = "Khoảng 20 ngày có 1 ngày như vậy. App chưa kiểm chứng."
 OLD_NOTE = (
     "Khoảng 20 ngày có 1 ngày như vậy. Nếu giá đã giảm, đừng trừ vào số này. App chưa kiểm chứng."
 )
+# On a line of its own under every figure, and what the legend says of it (council, round 13).
+RADAR_LINE = (
+    "Nếu là coin Radar vừa nêu, ngày như vậy có thể đến thường xuyên hơn (đếm trên giá cũ)."
+)
+RADAR_LEGEND = (
+    "Dòng về Radar đứng cạnh mọi coin, vì app không biết chắc Radar có vừa nêu coin đó không. Kết "
+    "quả đếm lấy từ giá cũ của những coin được chọn gần giống cách Radar chọn, không phải từ tin "
+    "nhắn Radar thật; không ai biết sắp tới ngày như vậy đến thường xuyên cỡ nào."
+)
 TAP = "Bấm khung giờ để xem kỹ"
 DATA = "Thanh khoản, chi phí, dữ liệu"
 
@@ -327,8 +336,8 @@ def test_no_figure_stands_without_its_label_and_a_missing_one_is_said(payloads: 
     # A sentence in the label's place is laid out to be read as one.
     assert result.pop() == [False, True, True, True, True]
     assert result == [
-        [f"{lead} …", NOTE],
-        [f"{lead} {display['figure']}", NOTE],
+        [f"{lead} …", f"{NOTE} {RADAR_LINE}"],
+        [f"{lead} {display['figure']}", f"{NOTE} {RADAR_LINE}"],
         # The backend's own sentence, and then no label: there is no figure it could belong to.
         [none, payloads["pegged"]["risk_line"]["display"]["line"]],
         [none, "Lần phân tích này không có số cho 24 giờ tới."],
@@ -977,7 +986,7 @@ def test_the_legend_explains_a_bolt_while_there_is_one(payloads: dict) -> None:
         plans=plans,
     )
     shown, words = result
-    ends = [words["legendLoss"], words["legendOrder"]]
+    ends = [words["legendLoss"], RADAR_LEGEND, words["legendOrder"]]
     without = [words["intro"], [words["legendBlocks"], *ends], 1, 0]
     beside = f"\ue002{words['legendBolt']}"
     with_one = [words["intro"], [words["legendBlocks"], beside, *ends], 1, 1]
@@ -1027,7 +1036,7 @@ def test_the_sentence_about_the_falls_stands_under_the_reasons_and_the_example_a
         *(trade["headline"], *trade["reason_lines"], FALLS, trade["framing"]),
     ]
     assert found[risk["title"]] == [
-        *(f"Hơn {risk['figure']}", risk["line"], EXAMPLE),
+        *(f"Hơn {risk['figure']}", risk["line"], RADAR_LINE, EXAMPLE),
         *(risk["caveat_line"], risk["honesty_line"], risk["validation_line"]),
     ]
     # Without a NO_TRADE: under the gates, over the summary and its framing.
@@ -1208,8 +1217,8 @@ def test_the_open_parts_are_the_backends_own_sentences_in_its_order(payloads: di
         trade["framing"],
     ]
     assert found["parts"][risk["title"]] == [
-        *(f"Hơn {risk['figure']}", risk["line"], payload["board_display"]["example"]["line"]),
-        payload["board_display"]["loss_note"],
+        *(f"Hơn {risk['figure']}", risk["line"], RADAR_LINE),
+        *(payload["board_display"]["example"]["line"], payload["board_display"]["loss_note"]),
         *(risk["caveat_line"], risk["honesty_line"], risk["validation_line"]),
     ]
     data = found["parts"][DATA]
@@ -1340,6 +1349,7 @@ def test_nothing_is_said_twice_in_what_is_open(payloads: dict) -> None:
     # Once in each coin's band: over its own cells, and under its own figure.
     assert result.pop("board") == [
         "Khoảng 20 ngày có 1 ngày như vậy.",
+        RADAR_LINE,
         "Cú giảm quá mạnh trước đây, chỉ trong:",
     ]
     assert result == {
@@ -1456,19 +1466,19 @@ def _ages(payload: dict) -> dict:
     age, risk = payload["board_display"]["age"], payload["risk_line"]["display"]
     figure, hour = risk["figure"], _hour(age["from_utc"])
     rest = [
-        *(f"Hơn {figure}", risk["line"], EXAMPLE, NOTE_OF_ONE_DAY),
+        *(f"Hơn {figure}", risk["line"], RADAR_LINE, EXAMPLE, NOTE_OF_ONE_DAY),
         *(risk["caveat_line"], risk["honesty_line"], risk["validation_line"]),
     ]
     over, title = OVER.format(_moment(age["over_from_utc"])), f"Số cũ từ {hour}"
     aged = AGED.format(_moment(age["from_utc"]))
     return {
         "fresh": {
-            "coin": [f"24 giờ tới có thể mất hơn {figure}", NOTE],
+            "coin": [f"24 giờ tới có thể mất hơn {figure}", f"{NOTE} {RADAR_LINE}"],
             **{"pale": False, "aged": "", "detail": [risk["title"], *rest], "quiet": False},
         },
         # The figure stays, with its label, and says from when it is; nothing says "24 giờ tới".
         "old": {
-            "coin": [f"{title}: có thể mất hơn {figure}", OLD_NOTE],
+            "coin": [f"{title}: có thể mất hơn {figure}", f"{OLD_NOTE} {RADAR_LINE}"],
             **{"pale": True, "aged": aged, "detail": [title, *rest], "quiet": True},
         },
         # The figure is gone, and its example in đồng with it.
@@ -1764,6 +1774,139 @@ def test_a_figure_without_its_times_is_never_called_old_and_still_runs_out(paylo
     over = OVER.format(_moment(dated["decision_view"]["time"]["horizon_end_utc"]))
     for name, got in zip(broken, result, strict=True):
         assert got == [f"24 giờ tới có thể mất hơn {figure}", "", ["", over]], name
+
+
+# A Radar message with two coins and one gold token.
+RADAR_MESSAGE = """📡 RADAR: coin đáng chú ý, chỉ để theo dõi
+1. AA/USDT (mới vào danh sách)
+2. BB/USDT (đồng hạng)
+📊 Cổ phiếu và vàng trên Binance (bảng riêng)
+Vàng, PAXG/USDT: giá 24h -0.4%"""
+# The message pasted, its gold added, two coins typed in, and the one button: AA, BB, PAXG, CC, DD.
+_PASTED_AND_TYPED = (
+    _AGES
+    + r"""
+  await paste(message);
+  await fire($("#othersTokens").querySelectorAll("button")[0], "click");
+  $("#coinInput").value = "CC DD";
+  await fire($("#coinForm"), "submit");
+  const coins = chips();
+  void fire($("#start"), "click");
+  await settle();
+"""
+)
+
+
+def test_the_radar_line_stands_beside_every_coin_with_a_figure(payloads: dict) -> None:
+    """Six of six readers took a coin without it for less risky: so it stands beside all of them,
+    pasted or typed in, and goes only with the figure itself."""
+
+    dated = _dated(payloads["loss"])
+    unproven = _changed(dated, lambda p: p["risk_line"]["display"].pop("validation_line"))
+    result = _board(
+        """
+  const legend = () => $("#legend").querySelectorAll("p").map(line);
+  const before = legend();
+"""
+        + _PASTED_AND_TYPED
+        + """
+  const notes = () => coins.map((coin) => figureOf(coin)[1]);
+  const out = { coins, words: [BOARD_WORDS.lossRadar, BOARD_WORDS.legendRadar],
+    running: notes(), legends: [before, legend()] };
+  // The sentences under a figure, each an element of its own.
+  const said = (coin) => band(coin).querySelector(".note").querySelectorAll("span").length;
+  out.sentences = [coins.map(said)];
+  await finish({ AA: { "4H": dated }, BB: { "4H": dated }, PAXG: { "4H": "pegged" },
+    CC: { "4H": dated }, DD: { "4H": unproven } });
+  out.fresh = notes();
+  out.sentences.push(coins.map(said));
+  out.legends.push(legend());
+  out.lines = $("#bands").querySelectorAll(".radar").map((one) => [one.textContent, one.tagName,
+    one.className, one.getAttribute("title"), one.getAttribute("aria-label"),
+    one.closest(".note").children.at(-1) === one]);
+  for (const [name, at] of [["old", "old_from_utc"], ["over", "over_from_utc"]]) {
+    await advance(moment(at) - Date.now());
+    out[name] = notes();
+  }
+  out.gone = visibleTexts($("#bands")).includes(BOARD_WORDS.lossRadar);
+  // A board without any figure.
+  await analyse("PAXG", { PAXG: { "4H": "pegged" } });
+  out.legends.push(legend());
+  return out;
+""",
+        payloads,
+        **{"dated": dated, "unproven": unproven},
+        message=RADAR_MESSAGE,
+    )
+    assert result["words"] == [RADAR_LINE, RADAR_LEGEND]
+    assert result["coins"] == ["AA", "BB", "PAXG", "CC", "DD"]
+    pegged = payloads["pegged"]["risk_line"]["display"]["line"]
+    none = "Lần phân tích này không có số cho 24 giờ tới."
+    marked, old = f"{NOTE} {RADAR_LINE}", f"{OLD_NOTE} {RADAR_LINE}"
+    # From the start, under "…" too: when the figure comes, no sentence is added under it, and the
+    # board does not jump under a finger.
+    assert result["running"] == [marked] * 5
+    assert result["fresh"] == [marked, marked, pegged, marked, none]
+    assert result["sentences"] == [[3] * 5, [3, 3, 0, 3, 0]]
+    assert result["old"] == [old, old, pegged, old, none]
+    over = OVER.format(_moment(dated["board_display"]["age"]["over_from_utc"]))
+    assert result["over"] == [over, over, pegged, over, none]
+    assert result["gone"] is False
+    # A part of the same text, on a line of its own, that looks like the sentences before it.
+    assert result["lines"] == [[RADAR_LINE, "SPAN", "radar", None, None, True]] * 3
+    styles = (INDEX.parent / "styles.css").read_text(encoding="utf-8")
+    rule = ".note .radar { display: block; text-wrap: balance; }"
+    assert re.findall(r".*\.radar\b.*", styles) == [rule]
+    # Explained under every board, and before the first, right after the figure itself.
+    assert len(result["legends"]) == 4
+    for shown in result["legends"]:
+        assert shown.count(RADAR_LEGEND) == 1
+        assert shown[shown.index(RADAR_LEGEND) - 1].endswith("(UCPE chưa kiểm chứng).")
+
+
+def test_the_radar_line_stands_once_in_every_four_hour_detail_with_a_figure(
+    payloads: dict,
+) -> None:
+    dated = _dated(payloads["loss"])
+    result = _board(
+        _PASTED_AND_TYPED
+        + """
+  await finish({ AA: { "4H": dated }, PAXG: { "4H": "pegged" }, CC: { "4H": dated } });
+  const look = async (coin, frame) => {
+    await fire(cell(coin, frame), "click");
+    const shown = visibleTexts(part());
+    // With the technical part and every other fold open.
+    openFolds(details()[0]);
+    await settle();
+    const whole = visibleTexts(details()[0], []).join(" ");
+    return [shown, whole.split(BOARD_WORDS.lossRadar).length - 1];
+  };
+  const out = {};
+  for (const [coin, frame] of [["AA", "1H"], ["PAXG", "4H"], ["DD", "4H"], ["CC", "4H"],
+    ["AA", "4H"]]) out[`${coin} ${frame}`] = await look(coin, frame);
+  const said = part().querySelectorAll("p").find((one) =>
+    one.textContent === BOARD_WORDS.lossRadar);
+  out.look = [said.className, said.getAttribute("title"), said.getAttribute("aria-label")];
+  for (const at of ["old_from_utc", "over_from_utc"]) {
+    await advance(moment(at) - Date.now());
+    out[at] = visibleTexts(part());
+  }
+  return out;
+""",
+        payloads,
+        dated=dated,
+        message=RADAR_MESSAGE,
+    )
+    looks = _ages(dated)
+    fresh = looks["fresh"]["detail"]
+    sentence = dated["risk_line"]["display"]["line"]
+    assert fresh[fresh.index(sentence) + 1] == RADAR_LINE
+    assert result["AA 4H"] == result["CC 4H"] == [fresh, 1], "pasted or typed in, alike"
+    for without in ("AA 1H", "PAXG 4H", "DD 4H"):
+        assert result[without][1] == 0, without
+    assert result["look"] == ["", None, None], "a paragraph like the backend's sentence over it"
+    assert result["old_from_utc"] == looks["old"]["detail"]
+    assert result["over_from_utc"] == looks["over"]["detail"]
 
 
 def test_a_stopped_app_is_no_news_of_the_coin(payloads: dict) -> None:

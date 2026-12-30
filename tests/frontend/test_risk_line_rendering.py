@@ -18,6 +18,10 @@ DISPLAY = {
     "honesty_line": "marker honesty",
     "validation_line": "marker validation",
 }
+# The page's own, under the backend's sentence, wherever that one belongs to a figure.
+RADAR_LINE = (
+    "Nếu là coin Radar vừa nêu, ngày như vậy có thể đến thường xuyên hơn (đếm trên giá cũ)."
+)
 NONE = [["H4", "24 giờ tới", ""], ["P", "Lần phân tích này không có số cho 24 giờ tới.", ""]]
 
 _SCRIPT = """
@@ -66,6 +70,7 @@ def test_the_whole_line_is_shown_as_it_was_sent(rendered):
         ["H4", DISPLAY["title"], ""],
         ["B", f"Hơn {DISPLAY['figure']}", "figure"],
         ["P", DISPLAY["line"], ""],
+        ["P", RADAR_LINE, ""],
         ["P", DISPLAY["caveat_line"], "aside"],
         ["P", DISPLAY["honesty_line"], "aside"],
         ["P", DISPLAY["validation_line"], "seal"],
@@ -77,7 +82,7 @@ def test_no_figure_is_the_backends_sentence_and_a_blank_line_is_none(rendered):
         ["H4", DISPLAY["title"], ""],
         ["P", DISPLAY["line"], ""],
     ]
-    assert rendered["quiet"] == [*rendered["available"][:3], rendered["available"][-1]]
+    assert rendered["quiet"] == [*rendered["available"][:4], rendered["available"][-1]]
 
 
 def test_a_line_that_cannot_be_read_shows_no_figure(rendered):
