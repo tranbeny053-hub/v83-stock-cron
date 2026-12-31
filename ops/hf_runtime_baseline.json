@@ -1,26 +1,26 @@
 {
   "critical_source_digests": {
     "Dockerfile": "79343d238cf3a29c91bb1cef8cb70088a23c18e7cbc2f17f903c1133e85698cb",
-    "frontend/app.js": "87c88ecc729bd5053fc765cbb429511ef444d7b7d0cddf5f758ec638b45346da",
-    "frontend/index.html": "028f9a874b215006de1e0e264a75489a57222e2f314981eda48189c354f13976",
-    "frontend/styles.css": "d56ae4b78e0b61a86e85d2d3d9a0574865e690940baa7cd022b392de049e4c80",
+    "frontend/app.js": "2db0d49d96f5c7a0f821619072630cb38e3a28723f3cf01cca3342c0bdcc4400",
+    "frontend/index.html": "6e21b5ab84dd479521af5d848d0b8e2c2f67eee211e865a024bd9ac8ca9268f1",
+    "frontend/styles.css": "cd2f991beceeb8a5d5476043eaf5e68b5070665abf673ee83871ccee4e71c76f",
     "schemas/build_info.schema.json": "70224ea192ffcc4d646d0cc3ee78c28a2c35faa6596fae13302f7db353864f81",
-    "schemas/response.schema.json": "3f2b19d40b63a1b7ec2928976c5044272ba984943c6248fbd43b3ba3c555a688",
-    "src/crypto_probability_engine/api/analysis_service.py": "912e862d18c7bd796f9b40d54ec075870553853f550ad23c898f03e714870524",
-    "src/crypto_probability_engine/api/app.py": "c1d29bc0d0a23fb1aab4c45f49a0ff5b7d9d6000c876a612bd5f218c0918e3ee",
-    "src/crypto_probability_engine/config/build_info.py": "2818ed73443b8a024c7196cec46f8d35dfe57c1133ad6c00575f108b01b9ef6e",
+    "schemas/response.schema.json": "09d40c7f779cd7fab9172b76dc1c62fa51b3fa39f93ffe8e7f77c6ef6d065e39",
+    "src/crypto_probability_engine/api/analysis_service.py": "75255338b6cc963c609f9575a309703655acacb9dd281f2f1b0103e0cab53cf6",
+    "src/crypto_probability_engine/api/app.py": "ef449522000c446c1992061c8667132fc964375d5e574a3758691d9d4cfb5919",
+    "src/crypto_probability_engine/config/build_info.py": "a2b8de2fb12c734a25987030c3c9660cccf7c32e777c1642cc27e25636ce2151",
     "src/crypto_probability_engine/derivatives_intel/runtime.py": "dc4652995b52b0ac008bede51a73ab0f77f516147069f82908dd1dd20a0315c0",
     "src/crypto_probability_engine/quant_v2/contract.py": "db77b2f1472d07c0830fc442d780cad4df861c4868041a6a150eb2dfaf1d4973"
   },
   "environment": "HF_PRODUCTION",
-  "fingerprint": "UCPE LIVE BUILD · PROD-FIRSTSCREEN-20261228-A",
+  "fingerprint": "UCPE LIVE BUILD · PROD-TONGQUAN-20261230-A",
   "frontend_asset_tokens": {
-    "app_js": "firstscreen-20261228-a",
-    "styles_css": "firstscreen-20261228-a"
+    "app_js": "ov-20261231-a",
+    "styles_css": "ov-20261231-a"
   },
-  "hf_main_sha": "2eea158a526486ea003c3fff1b6a1067738fba05",
-  "release_id": "UCPE-PROD-FIRSTSCREEN-20261228-A",
-  "release_label": "PROD-FIRSTSCREEN release of main",
+  "hf_main_sha": "e9cbeb3e2b85db623a097842613c45b6a97e98e0",
+  "release_id": "UCPE-PROD-TONGQUAN-20261230-A",
+  "release_label": "PROD-TONGQUAN release of main",
   "schema_version": "hf-runtime-baseline.v1",
-  "source_milestone": "prod-firstscreen"
+  "source_milestone": "prod-tongquan"
 }
