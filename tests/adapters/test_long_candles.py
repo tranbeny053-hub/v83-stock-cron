@@ -235,7 +235,7 @@ def test_unsupported_requests_never_use_a_worker(use_pool, provider, timeframe) 
 
 
 @pytest.mark.parametrize("timeframe", ["15m", "1H"])
-def test_deadline_is_from_start_and_late_answers_are_discarded(use_pool, timeframe) -> None:
+def test_nobody_waits_past_the_deadline_but_a_late_answer_counts(use_pool, timeframe) -> None:
     entered = threading.Event()
 
     def slow(count):
@@ -262,8 +262,22 @@ def test_deadline_is_from_start_and_late_answers_are_discarded(use_pool, timefra
         assert result is not None and len(result.candles) == 20 and result.finer == {}
     else:
         assert result is None
+    # An analysis that is still at work then takes what has come meanwhile, without a wait.
     assert pending._done.wait(1.0)
-    assert pending.result() is result
+    late = pending.result()
+    assert late is not None and len(late.candles) == 20
+    assert len(late.finer.get("15m", ())) == (20 if timeframe == "1H" else 0)
+
+
+def test_no_page_is_sent_after_the_deadline(use_pool) -> None:
+    def slow(count):
+        time.sleep(0.2)
+        return _okx_page(_okx_rows(range(900 - 300 * count, 600 - 300 * count, -1)))
+
+    seen = use_pool(slow)
+    pending = start_long_candles(BTC, "4H", provider="okx", settings=SETTINGS, limit_seconds=0.1)
+    assert pending._done.wait(1.0)
+    assert pending.result() is None and len(seen) == 1
 
 
 def test_surplus_requests_get_no_worker_and_a_finished_slot_is_reused(use_pool) -> None:

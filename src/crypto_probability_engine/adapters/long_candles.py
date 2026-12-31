@@ -62,15 +62,14 @@ class PendingLongCandles:
         self._answer: LongCandles | None = None
 
     def result(self) -> LongCandles | None:
-        """Return the best answer published within the request's original time budget."""
+        """Wait until the request's time is over at most; return what is there by then."""
         self._done.wait(max(0.0, self._deadline - time.monotonic()))
         with self._lock:
             return self._answer
 
     def _publish(self, answer: LongCandles) -> None:
         with self._lock:
-            if time.monotonic() < self._deadline:
-                self._answer = answer
+            self._answer = answer
 
 
 def start_long_candles(
@@ -208,8 +207,8 @@ def _get_json(
     params: Mapping[str, object],
     provider: str,
 ) -> Any:
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
+    # Nothing is sent after the deadline. An answer on its way may still come: on a busy server the
+    # analysis itself takes longer than that, and then it costs nobody a wait.
+    if time.monotonic() >= deadline:
         raise TimeoutError
-    client.timeout_seconds = min(client.timeout_seconds, remaining)
     return client.get_json(base_url=base_url, path=path, params=params, provider=provider)
