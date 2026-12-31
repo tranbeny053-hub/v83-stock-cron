@@ -90,6 +90,7 @@ def test_a_tile_holds_what_the_backend_sent_and_nothing_else(payloads: dict) -> 
             "risk_line": expected_risk,
             "blocks": ((payload.get("board_display") or {}).get("falls") or {}).get("blocks"),
             "age": (payload.get("board_display") or {}).get("age"),
+            "chances": payload.get("chances"),
             "lamps": lamps[name],
             "skill_not_demonstrated": name != "permission",
             "system": ["KILL_SWITCH"] if name == "kill" else [],
@@ -211,6 +212,7 @@ def test_what_is_missing_or_unknown_gives_a_neutral_tile_never_a_clear_one(paylo
     empty = {
         **dict.fromkeys(("run_id", "state", "headline", "data", "no_trade")),
         **dict.fromkeys(("reference_close_utc", "horizon_end_utc", "risk_line", "blocks", "age")),
+        "chances": None,
         "lamps": UNMEASURED,
         **{"skill_not_demonstrated": False, "system": []},
     }
@@ -454,6 +456,7 @@ def test_a_coin_no_exchange_knows_is_one_state_of_the_coin(sample: dict) -> None
         "message": "Unsupported spot USDT symbol.",
         "code": "INVALID_SYMBOL",
         "missing": False,
+        "chances": None,
     }
     assert result == [
         "DONE",
@@ -1146,7 +1149,7 @@ def test_one_failed_analysis_is_asked_for_again_alone(sample: dict) -> None:
 
 
 def _failed(message: str, code: str | None) -> dict:
-    return {"message": message, "code": code, "missing": False}
+    return {"message": message, "code": code, "missing": False, "chances": None}
 
 
 def test_an_analysis_that_fails_again_can_be_asked_for_once_more(sample: dict) -> None:

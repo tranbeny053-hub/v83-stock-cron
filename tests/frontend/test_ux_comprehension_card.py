@@ -86,10 +86,10 @@ def test_screens_use_the_unmodified_product_function_list() -> None:
 
 def test_a_served_references_label_is_the_backends_or_none() -> None:
     source = card.APP_JS.read_text(encoding="utf-8")
-    part = card._extract(source, "referencePart")
+    part = card._extract(source, "referenceWords")
     assert "Descriptive reference" not in part
     assert "const label = backendText(payload.decision_brief?.uncalibrated_banner);" in part
-    assert 'label ? textBlock("p", label, "aside") : null,' in part
+    assert '...(label ? [textBlock("p", label)] : [])' in part
 
 
 def test_the_analyses_cover_what_the_check_must_tell_apart(
@@ -563,8 +563,8 @@ def test_each_analysis_is_what_the_real_detail_panel_renders(
 ) -> None:
     """The card cannot drift from the screen: the whole of app.js renders each analysis's detail on
     the DOM stand-in. Every line of the card is a line of it: what it opens on (the headline, the
-    sentence, the gates), its save row, its technical Decision view, its Overview storage row and
-    the page's badge."""
+    sentence, the gates), its save row, its technical Decision view with the percentages that stand
+    under the name of their method, its Overview storage row and the page's badge."""
 
     jobs = {
         letter: {"payload": screen["payload"], "badge": screen["scenario"].badge}
@@ -617,6 +617,17 @@ def test_each_analysis_is_what_the_real_detail_panel_renders(
             assert opens[at - 1 : at + 1] == word and word[0] in block, letter
             del opens[at - 1 : at + 1]
         assert sorted(opens[1:]) == sorted(block[1:first]), f"{letter}: what a detail opens on"
+        # The percentages of the stored method, and what they are, stand under its name in Decision.
+        decision = harness._between(panel, "Decision", "Actionability stack")
+        at = block.index("In band (inside the decision band)")
+        moved, block = block[at : at + 6], block[:at] + block[at + 6 :]
+        spoken = screen["view"]["range"]
+        for text in filter(None, (spoken["meaning"], spoken["explanation"])):
+            block.remove(text)
+            moved.append(text)
+        start = decision.index(moved[0])
+        assert decision[start : start + 6] == moved[:6], letter
+        assert [text for text in decision if text in moved[6:]] == moved[6:], letter
         assert [block[0], *block[first:]] == view, letter
         # Every line of the analysis is on the committed card, in this order.
         printed = committed.split(f"## Analysis {letter}\n")[1].split("\n## ")[0]

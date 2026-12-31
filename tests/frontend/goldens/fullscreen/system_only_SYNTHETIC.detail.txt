@@ -17,23 +17,9 @@ Tiền chờ ở 5 mức giá tốt nhất, bên ít hơn
 240 USDT
 Tổng chi phí mua rồi bán
 0,41%
-Kết quả này tính tới
-01:00 ngày 7/6
 Lưu kết quả
-Dữ liệu khung này: TỐT.
+Dữ liệu giá khung này: KHÔNG THIẾU.
 Chỉ có giá OKX.
-Con số lên/xuống cũ: không tốt hơn tung đồng xu
-Trên dữ liệu đã đo, công thức này đoán hướng không tốt hơn tung đồng xu
-Lên
-39%
-Xuống
-39%
-Gần như đứng yên (trong khoảng ±0,41%)
-22%
-Hướng mà công thức nghiêng về chỉ đúng 47,9% (1H), 47,2% (4H) và 49,3% (1D).
-Khi giá đi rõ ràng, công thức tự cho là đúng 60-64%; thực tế chỉ đúng 46-48%.
-Đo trên hợp đồng futures USDT của Binance, 2021-2024. Đó không phải giá spot mà app này đọc, nên chỉ là số tham khảo gần nhất đang có. Khung 15m, 1W và 1M chưa được đo.
-Không phải dự báo, không phải tín hiệu thị trường, không phải lý do để mua, bán hay đứng ngoài.
 Thông tin khác (kỹ thuật)
 Decision view
 Asset · venue
@@ -48,12 +34,6 @@ Horizon end (UTC)
 2026-06-06T18:00:00Z
 Data
 OK: Live data. Latest candle 0s old.
-In band (inside the decision band)
-22.12% (band ±0.41%)
-Up (above the band)
-39.38%
-Down (below the band)
-38.50%
 Evidence level
 Model readiness: Heuristic (uncalibrated) — not validated.
 Round-trip cost
@@ -62,29 +42,37 @@ Evidence
 SKILL_DEMONSTRATED · 400 resolved outcomes · INSUFFICIENT_SAMPLE
 Gate disposition (not a market call)
 ABORT
-In band: the close at the horizon ends within +/- the decision band of the reference close. Up: above it. Down: below it.
-Up/Down/In band are uncalibrated heuristic estimates for the terminal close ~6 bars ahead on this timeframe: Up ends above the decision band, Down below it, In band inside it (a terminal outcome, not a clock timeout). Not a forecast, not expected return, and not a trade recommendation.
 Estimated round-trip cost (2 x taker fee + slippage) as a fraction of the notional traded; it is also the decision band around the reference close.
 No forecast-quality claim is accepted for this model and timeframe.
 Uncalibrated heuristic: its accuracy has not been established on resolved outcomes.
 No profitability claim.
 Decision
-Probability interpretation
+Công thức cũ: chỉ dùng cho các cổng an toàn và phần chấm điểm
 Informational only
+UNCALIBRATED_HEURISTIC_6BAR_OUTCOME
 UP_LEAN
 The heuristic probability leans upward, but it is context rather than an action.
-Up
+In band (inside the decision band)
+22.12% (band ±0.41%)
+Up (above the band)
 39.38%
-Down
+Down (below the band)
 38.50%
-In band
-22.12%
 Directional edge
 0.88%
 Up + Down (outside the band)
 77.88%
 Directional balance
 50.57%
+Score
+50
+In band: the close at the horizon ends within +/- the decision band of the reference close. Up: above it. Down: below it.
+Up/Down/In band are uncalibrated heuristic estimates for the terminal close ~6 bars ahead on this timeframe: Up ends above the decision band, Down below it, In band inside it (a terminal outcome, not a clock timeout). Not a forecast, not expected return, and not a trade recommendation.
+Trên dữ liệu đã đo, công thức này đoán hướng không tốt hơn tung đồng xu
+Hướng mà công thức nghiêng về chỉ đúng 47,9% (1H), 47,2% (4H) và 49,3% (1D).
+Khi giá đi rõ ràng, công thức tự cho là đúng 60-64%; thực tế chỉ đúng 46-48%.
+Đo trên hợp đồng futures USDT của Binance, 2021-2024. Đó không phải giá spot mà app này đọc, nên chỉ là số tham khảo gần nhất đang có. Khung 15m, 1W và 1M chưa được đo.
+Không phải dự báo, không phải tín hiệu thị trường, không phải lý do để mua, bán hay đứng ngoài.
 Reliability is not measured from sufficient resolved samples; treat probability as informational only.
 1H is interpreted as tactical swing bridge; it does not change the underlying probability values.
 Timeframe role
@@ -124,11 +112,6 @@ Liquidity and execution
 #6
 Liquidity is OK; execution realism is OK.
 Evidence: liquidity_state.status, execution_realism.status
-INFO
-Directional edge
-#7
-Directional edge is 0.008824 from existing probability values.
-Evidence: probability_state.horizons.H_primary
 INFO
 Multi-timeframe alignment
 #8
@@ -194,8 +177,6 @@ Analysis mode
 METRICS_ONLY
 Gate disposition (not a market call)
 ABORT
-Score
-50
 As of (Vietnam)
 2026-06-06 19:00:00 (UTC+07)
 As of UTC

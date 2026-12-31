@@ -49,6 +49,7 @@ from tests.fixtures.market_data import make_snapshot
 ROOT = Path(__file__).resolve().parents[2]
 NODE = shutil.which("node")
 METHODOLOGY = analysis_service.METHODOLOGY_VERSION
+OLD_FORMULA = "Công thức cũ: chỉ dùng cho các cổng an toàn và phần chấm điểm"
 NO_SKILL = {"verdict": "INSUFFICIENT_EVIDENCE", "n": 0, "observed_directional_rate": None}
 SKILL = {"verdict": "SKILL_DEMONSTRATED", "n": 400, "observed_directional_rate": 0.6}
 ACCEPTED_DIAGNOSTICS = "Diagnostic only — not profitability evidence, not trade EV."
@@ -56,6 +57,7 @@ ACCEPTED_DIAGNOSTICS = "Diagnostic only — not profitability evidence, not trad
 # that frames the gates under a claim is the view's own (its gate authority), not the UI's.
 ACCEPTED_UI_TEXTS = {
     ACCEPTED_DIAGNOSTICS,
+    "Probability interpretation",  # without a claim the older formula's own heading stands there
     "Not reported",
     "Advanced probability",
     "Calibration diagnostics unavailable.",
@@ -755,9 +757,11 @@ def test_without_an_accepted_claim_every_surface_reads_as_before(
             assert _value(detail, "Evidence level") == (
                 cases[name]["frontend_display"]["model_readiness_label"]
             ), name
-        # The older gate brief is retired: neither its stored sentences nor its raw type row.
-        for retired in (brief["state_summary"], DISCLAIMER, PROBABILITY_TYPE, "State summary"):
+        # The older gate brief is retired: neither its stored sentences nor its raw type row. The
+        # method's stored name stands once, under the heading of its figures, and only with them.
+        for retired in (brief["state_summary"], DISCLAIMER, "State summary"):
             assert retired not in detail, (name, retired)
+        assert detail.count(PROBABILITY_TYPE) == detail.count(OLD_FORMULA), name
         assert "Calibration diagnostics unavailable. Keep using heuristic status." in detail, name
         assert (
             "Early diagnostic only — not accuracy, not profitability evidence, not trade EV."
@@ -770,8 +774,8 @@ def test_without_an_accepted_claim_every_surface_reads_as_before(
             continue
         synthesis = cases[name]["decision_synthesis"]
         probability = synthesis["probability_interpretation"]
-        interpretation = _between(detail, "Probability interpretation", "Actionability stack")
-        assert interpretation[1] == "Informational only", name
+        interpretation = _between(detail, OLD_FORMULA, "Actionability stack")
+        assert interpretation[1:3] == ["Informational only", PROBABILITY_TYPE], name
         assert probability["plain_english"] in interpretation, name
         assert probability["reliability_warning"] in interpretation, name
         quality = _between(detail, "Current status", "Live calibration diagnostics")

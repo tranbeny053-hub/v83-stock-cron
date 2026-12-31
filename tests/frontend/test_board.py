@@ -50,6 +50,8 @@ RADAR_LEGEND = (
 )
 TAP = "Bấm khung giờ để xem kỹ"
 DATA = "Thanh khoản, chi phí, dữ liệu"
+NO_FIGURE = "24 giờ tới có thể mất: app không tính được"
+ELSEWHERE = "Mức có thể mất trong 24 giờ tới: xem ở khung 4 giờ."
 
 
 @pytest.fixture(scope="module")
@@ -330,7 +332,7 @@ def test_no_figure_stands_without_its_label_and_a_missing_one_is_said(payloads: 
     )
     display = payloads["loss"]["risk_line"]["display"]
     lead = "24 giờ tới có thể mất hơn"
-    none = "24 giờ tới"
+    none = NO_FIGURE
     # A sentence in the label's place is laid out to be read as one.
     assert result.pop() == [False, True, True, True, True]
     assert result == [
@@ -990,7 +992,7 @@ def test_the_legend_explains_a_bolt_while_there_is_one(payloads: dict) -> None:
     with_one = [words["intro"], [words["legendBlocks"], beside, *ends], 1, 1]
     assert shown == [without, without, with_one, with_one, without]
     assert words["intro"] == (
-        "Một ngày có thể mất hơn số % này, nhiều ngày có thể mất hơn nữa. Đây không phải điểm "
+        "Một ngày có thể mất hơn mức này, nhiều ngày có thể mất hơn nữa. Đây không phải điểm "
         "cắt lỗ. Vạch đỏ là độ mạnh, không phải số lần."
     )
     # The full label, in both languages, once under the board.
@@ -1186,12 +1188,14 @@ def _opened(payload: dict, scenario: str = "", **options: Any) -> dict:
   await fire(cell("BTC", "4H"), "click");
   const one = details()[0];
   const parts = one.querySelector(".parts").children;
+  const fold = one.querySelectorAll("details").at(-1);
   const shown = Object.fromEntries(parts.map((part) => [visibleTexts(part)[0],
     visibleTexts(part).slice(1)]));
   return { head: visibleTexts(one.querySelector("header")), parts: shown,
     marks: one.querySelectorAll(".mark").map((mark) => [mark.textContent, mark.className]),
     folds: one.querySelectorAll("summary").map((fold) => fold.textContent),
-    open: visibleTexts(one.querySelector(".parts")) };
+    open: visibleTexts(one.querySelector(".parts")),
+    technical: (openFolds(one), visibleTexts(fold)) };
 """,
         sample=payload,
         all={"plain": payload},
@@ -1220,31 +1224,32 @@ def test_the_open_parts_are_the_backends_own_sentences_in_its_order(payloads: di
         *(risk["caveat_line"], risk["honesty_line"], risk["validation_line"]),
     ]
     data = found["parts"][DATA]
-    assert data[::2][:5] == [
+    assert data[:8:2] == [
         *("Chênh giá mua/bán", "Tiền chờ ở 5 mức giá tốt nhất, bên ít hơn"),
-        *("Tổng chi phí mua rồi bán", "Kết quả này tính tới", "Lưu kết quả"),
+        *("Tổng chi phí mua rồi bán", "Lưu kết quả"),
     ]
-    assert data[9] == "Saved to Recent Analysis history"
-    assert data[10:] == [
-        f"Dữ liệu khung này: {screen['data']['word']}",
-        screen["data"]["text"],
-    ]
-    # The older chances and the technical part are there, and closed.
-    assert found["folds"] == [
-        "Con số lên/xuống cũ: không tốt hơn tung đồng xu",
-        "Thông tin khác (kỹ thuật)",
-    ]
+    assert data[7] == "Saved to Recent Analysis history"
+    assert screen["data"]["tone"] == "ok"
+    assert data[8:] == ["Dữ liệu giá khung này: KHÔNG THIẾU.", screen["data"]["text"]]
+    # The technical part is there, and closed; the older formula has no fold of its own.
+    assert found["folds"] == ["Thông tin khác (kỹ thuật)"]
     assert not any("%" in text and "Lên" in text for text in found["open"])
+
+
+def test_data_that_is_not_ok_keeps_the_backends_own_word(payloads: dict) -> None:
+    said = {"tone": "bad", "word": "KHÔNG ĐỦ", "text": "để đánh giá."}
+    payload = _changed(payloads["loss"], lambda p: p["first_screen"]["data"].update(said))
+    data = _opened(payload)["parts"][DATA]
+    assert data[8:] == ["Dữ liệu khung này: KHÔNG ĐỦ", "để đánh giá."]
 
 
 def test_the_measured_figures_are_the_backends(payloads: dict) -> None:
     def measured(payload: dict) -> None:
         payload["liquidity_state"].update(status="OK", spread_frac=0.0001, top_depth_quote=38400.4)
         payload["decision_view"]["cost"].update(round_trip_cost_frac=0.00256, caveat="A caveat.")
-        payload["decision_view"]["time"]["horizon_end_utc"] = "2031-01-04T00:00:00Z"
 
     rows = _opened(_changed(payloads["loss"], measured))["parts"][DATA]
-    assert rows[1:8:2] == ["0,01%", "38.400 USDT", "0,26%", "07:00 ngày 4/1/2031"]
+    assert rows[1:6:2] == ["0,01%", "38.400 USDT", "0,26%"]
     assert "A caveat." in rows
     # What was not measured is said, and never reads as a zero.
     rows = _opened(payloads["unusable"])["parts"][DATA]
@@ -1293,24 +1298,32 @@ def test_without_a_no_trade_the_detail_says_the_views_own_words_and_every_gate(
     assert said[-2:] == [view["gates"]["summary"], view["gates"]["framing"]]
 
 
-def test_a_served_reference_keeps_its_own_display_in_sight(payloads: dict) -> None:
+def test_a_served_reference_keeps_its_own_words_in_the_technical_part(payloads: dict) -> None:
+    """Its figures are of another method than the three shares, so they are not in what is open; and
+    it is not the older formula, so the heading of that one does not stand over it."""
+
     payload = payloads["reference"]
     display = payload["reference_state"]["display"]
     found = _opened(payload)
-    assert list(found["parts"])[-1] == display["title"] == "Descriptive reference"
-    said = found["parts"][display["title"]]
-    apart = ("title", "history_line", "retention_line")
-    lines = [value for key, value in display.items() if key not in apart]
-    assert said[: len(lines)] == lines
-    # How long the app holds it is said once, beside its save.
-    assert display["retention_line"] not in found["open"]
-    assert "In band (inside the decision band)" in said
-    assert said[-1] == payload["decision_brief"]["uncalibrated_banner"]
+    assert display["title"] == "Descriptive reference"
+    for text in (display["title"], "In band (inside the decision band)"):
+        assert text not in found["open"]
     # It is held for this session of the app: a short word in the list, the backend's sentence under
     # it, where it squeezes no label.
     data = found["parts"][DATA]
     at = data.index("Lưu kết quả")
     assert data[at + 1 : at + 3] == ["Chỉ lưu tạm", display["history_line"]]
+
+    texts = found["technical"]
+    said = texts[texts.index("Probability interpretation") : texts.index("Actionability stack")]
+    start = said.index(display["title"])
+    # How long the app holds it is said once, beside its save.
+    lines = [line for key, line in display.items() if key not in ("history_line", "retention_line")]
+    label = payload["decision_brief"]["uncalibrated_banner"]
+    assert said[start : start + len(lines) + 1] == [*lines, label]
+    figures = {"Directional edge", "Directional balance", "Score"}
+    assert {"In band (inside the decision band)", *figures} <= set(said)
+    assert "Công thức cũ" not in " ".join(texts) and texts.count(display["title"]) == 1
 
 
 def test_nothing_is_said_twice_in_what_is_open(payloads: dict) -> None:
@@ -1344,11 +1357,12 @@ def test_nothing_is_said_twice_in_what_is_open(payloads: dict) -> None:
 """,
         payloads,
     )
-    # Once in each coin's band: over its own cells, and under its own figure.
+    # Once in each coin's band: over its own cells, and under its own figure or in its place.
     assert result.pop("board") == [
         "Khoảng 20 ngày có 1 ngày như vậy.",
         RADAR_LINE,
         "Cú giảm quá mạnh trước đây, chỉ trong:",
+        NO_FIGURE,
     ]
     assert result == {
         key: [] for coin in ("AA", "BB", "CC", "DD") for key in (coin, f"{coin} view")
@@ -1394,19 +1408,21 @@ def test_the_loss_figure_is_on_four_hours_only_and_the_others_lead_there(payload
   await fire(cell("AA", "1D"), "click");
   await fire(details()[0].querySelectorAll("button").find((one) =>
     one.textContent === "Xem khung 4 giờ"), "click");
-  return [...out, details()[0].querySelector("h3").textContent, focused === cell("AA", "4H")];
+  const title = details()[0].querySelector("h3");
+  return [...out, title.textContent, focused === title, title.getAttribute("tabindex")];
 """,
         payloads,
     )
     pegged = payloads["pegged"]["risk_line"]["display"]
-    only = "Số % ở hàng trên được tính ở khung 4 giờ."
-    assert result[0] == ["24 giờ tới", only, "Xem khung 4 giờ"], "the figure is not repeated"
+    assert result[0] == ["24 giờ tới", ELSEWHERE, "Xem khung 4 giờ"], "it is not repeated"
     assert result[1] == [pegged["title"], pegged["line"]]
     assert result[2] == ["24 giờ tới", "Chưa có số: khung 4 giờ chưa phân tích được."]
-    assert result[3:] == ["AA · 4 giờ", True]
+    # The button went away with its detail: the reader goes on at the head of the new one.
+    assert result[3:] == ["AA · 4 giờ", True, "-1"]
 
 
 OVER = "Số này đã hết hạn lúc {}. Phân tích lại để xem số mới."
+GONE = "Con số cũ đã quá 24 giờ, app không hiện nữa."
 AGED = "Các số này tính từ {}, nay đã cũ. Đừng dùng cho lúc này."
 NOTE_OF_ONE_DAY = "Số này chỉ nói về một ngày."
 
@@ -1482,7 +1498,7 @@ def _ages(payload: dict) -> dict:
         # The figure is gone, and its example in đồng with it.
         "over": {
             "coin": ["", over],
-            **{"pale": False, "aged": aged, "detail": [title, over], "quiet": False},
+            **{"pale": False, "aged": aged, "detail": [title, GONE], "quiet": False},
         },
     }
 
@@ -1578,9 +1594,10 @@ def test_the_other_timeframes_name_the_age_of_the_figure_they_lead_to(payloads: 
         payloads,
         dated=dated,
     )
-    rest = ["Số % ở hàng trên được tính ở khung 4 giờ.", "Xem khung 4 giờ"]
     old = f"Số cũ từ {_hour(dated['board_display']['age']['from_utc'])}"
-    assert result == [["24 giờ tới", *rest], [old, *rest]]
+    # Of an old figure nothing says "24 giờ tới".
+    there = "Xem khung 4 giờ"
+    assert result == [["24 giờ tới", ELSEWHERE, there], [old, there]]
 
 
 def test_coins_of_two_closes_are_named_in_the_line_of_age(payloads: dict) -> None:
@@ -1618,7 +1635,7 @@ def test_coins_of_two_closes_are_named_in_the_line_of_age(payloads: dict) -> Non
         f"Số cũ từ {_hour(one)}: có thể mất hơn {figure}",
         f"24 giờ tới có thể mất hơn {figure}",
         f"Số cũ từ {_hour(one)}: có thể mất hơn {figure}",
-        "24 giờ tới",
+        NO_FIGURE,
     ]
     assert result[3][0] == (
         f"Số của AA, CC, DD tính từ {_moment(one)}, số của BB tính từ {_moment(two)}, {end}"
@@ -1655,7 +1672,7 @@ def test_a_board_without_a_figure_grows_old_as_well(payloads: dict) -> None:
     )
     fresh, no_from, asked, before, old, over, still, timers = result
     assert fresh["aged"] == before == "" and no_from is True, "no figure, no 24 hours to date"
-    assert fresh["coin"][0] == "24 giờ tới" and fresh["pale"] is False
+    assert fresh["coin"][0] == NO_FIGURE and fresh["pale"] is False
     aged = AGED.format(_moment(dated["board_display"]["age"]["from_utc"]))
     assert old == over == {**fresh, "aged": aged}
     assert (asked, still, timers) == (6, 6, 0)
@@ -1971,7 +1988,7 @@ def test_a_detail_opened_early_learns_of_the_loss_figure_when_it_comes(payloads:
         payloads,
     )
     assert result[0] == ["24 giờ tới", "Chưa có số: khung 4 giờ đang phân tích."]
-    assert result[1][1] == "Số % ở hàng trên được tính ở khung 4 giờ." and result[2] == 3
+    assert result[1][1] == ELSEWHERE and result[2] == 3
 
 
 def test_missing_data_have_a_detail_that_says_why(payloads: dict) -> None:

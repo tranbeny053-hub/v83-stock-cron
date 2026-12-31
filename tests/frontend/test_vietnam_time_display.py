@@ -283,7 +283,6 @@ def test_every_site_that_assembles_a_vietnam_caller_also_assembles_the_formatter
         "savedRunRows",
         "technicalSections",
         "candleLine",
-        "dataPart",
     }, callers
 
     # Only files that actually cut functions out of app.js by name are in scope.

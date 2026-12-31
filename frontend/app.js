@@ -301,7 +301,6 @@ const VI_TEXTS = {
     "Kết quả kiểm tra cho thấy nguy cơ biến động cực mạnh vượt mức cho phép.",
   "Liquidity and execution": "Thanh khoản và khớp lệnh",
   "Directional edge": "Chênh lệch giữa lên và xuống",
-  "Directional edge is unavailable.": "Không có số chênh lệch giữa lên và xuống.",
   "Multi-timeframe alignment": "Các khung giờ có cùng chiều không",
   "Regime context": "Trạng thái thị trường",
   "Entry quality": "Chất lượng điểm vào",
@@ -689,10 +688,6 @@ const VI_PATTERNS = [
   [
     /^Liquidity is (\S+); execution realism is (\S+)\.$/,
     (m) => `Phép đo thanh khoản: ${viMeasured(m[1])}; phép tính khớp lệnh: ${viMeasured(m[2])}.`,
-  ],
-  [
-    /^Directional edge is (-?[\d.]+…?) from existing probability values\.$/,
-    (m) => `Chênh lệch giữa lên và xuống là ${m[1]}, tính từ các phần trăm đã có.`,
   ],
   [/^Existing trend label is (\S+)\.$/, (m) => `Nhãn xu hướng đang có: ${m[1]}.`],
   [/^Existing regime is (\S+)\.$/, (m) => `Trạng thái đang có: ${m[1]}.`],
@@ -1170,10 +1165,12 @@ function updateAgainButton() {
   button.disabled = analysisActive || !board || left > 0;
   const text = left > 0 ? `Phân tích lại (chờ ${left} giây)` : "Phân tích lại";
   document.querySelector("#againSaid").textContent = text;
-  // The same button once more, beside the line that says that the figures are old.
-  const here = document.querySelector("#againHere");
-  here.disabled = button.disabled;
-  here.textContent = text;
+  // The same button once more, beside the line that says that the figures are old, and in a detail
+  // whose three shares are over.
+  for (const here of document.querySelectorAll("#againHere, .again-here")) {
+    here.disabled = button.disabled;
+    here.textContent = text;
+  }
   // On a phone the button is a sign alone.
   button.setAttribute("aria-label", text);
   clearTimeout(refreshTimer);
@@ -1327,6 +1324,7 @@ function decisionEvidenceText(evidence = {}) {
     || "Unavailable";
 }
 
+// `part`: every row, the three "chances", or the "rest": neither these nor the save's.
 function decisionViewRows(payload, view, part = "all") {
   const display = payload.frontend_display || {};
   const data = view.data || {};
@@ -1365,7 +1363,7 @@ function decisionViewRows(payload, view, part = "all") {
     ["Up (above the band)", notAssessed ? "Not assessed" : formatFractionPct(range.up_frac)],
     ["Down (below the band)", notAssessed ? "Not assessed" : formatFractionPct(range.down_frac)],
   ];
-  if (part === "reference") return chances;
+  if (part === "chances") return chances;
   const evidence = [
     [
       "Evidence level",
@@ -1378,7 +1376,8 @@ function decisionViewRows(payload, view, part = "all") {
     ["Evidence", decisionEvidenceText(view.evidence)],
     [dispositionLabel(view), display.disposition],
   ];
-  return [...context, ...(part === "unsaved" ? [] : [storage]), ...chances, ...evidence];
+  if (part === "rest") return [...context, ...evidence];
+  return [...context, storage, ...chances, ...evidence];
 }
 
 // What the backend says about a cost it could not estimate in full (the view's `cost.caveat`, a
@@ -1796,7 +1795,7 @@ function storedDetail(run, stored, close) {
     "mới, không khôi phục số cũ.";
   const when = vietnamMoment(run.as_of_utc);
   const reference = storedReferencePart(run, saved);
-  const old = reference ? null : storedChancesFold(run, saved);
+  const old = reference ? null : storedFormulaFold(run, stored, saved);
   const above = { chances: hasChances(saved) && Boolean(reference || old), meaning: Boolean(old) };
   return detailFrame(
     runTitle(run),
@@ -1852,14 +1851,25 @@ function hasChances(saved) {
   return [inBand, up, down].some((share) => Number.isFinite(share));
 }
 
-// The up and down figures of the older formula with what they are, closed as in a live detail. Null
-// for a record that holds none, or whose figures the backend does not call the formula's.
-function storedChancesFold(run, saved) {
+// Every figure of the older formula that a record holds, in one closed part under the name of the
+// method that the record names. Null for a record that holds none, or whose figures the backend
+// does not call the formula's.
+function storedFormulaFold(run, stored, saved) {
   const { explanation, meaning } = saved.range ?? {};
   if (!hasChances(saved) || !backendText(explanation)) return null;
-  return detailFold(BOARD_WORDS.oldChances, () => [
+  const { score_detail: score, probability_detail: probability } = stored;
+  return detailFold(BOARD_WORDS.oldFormula, () => [
+    textBlock("p", savedValue(saved.evidence?.level ?? saved.evidence?.probability_type)),
     textBlock("p", explanation),
-    keyValueTable(savedRunRows(run, saved, "chances")),
+    keyValueTable([
+      ...savedRunRows(run, saved, "chances"),
+      ["Directional edge", savedValue(score?.directional_edge, formatFractionPct)],
+      [
+        "Directional balance",
+        savedValue(probability?.horizons?.H_primary?.p_up_user_norm_frac, formatFractionPct),
+      ],
+      ["Score", savedValue(score?.total_score)],
+    ]),
     backendText(meaning) ? textBlock("p", meaning, "aside") : null,
   ]);
 }
@@ -2059,8 +2069,9 @@ function orderedActionability(items) {
 
 // The checks the screen lists. The backend's last check restates the label of the older
 // decision card ("Final decision"), which is retired from the default screen: it is not listed,
-// and it never puts up the card's BLOCK banner by itself.
-const RETIRED_CHECKS = ["final_decision"];
+// and it never puts up the card's BLOCK banner by itself. The one on the directional edge repeats
+// a figure that stands with the others of its method (renderProbabilityInterpretation).
+const RETIRED_CHECKS = ["final_decision", "directional_edge"];
 
 function shownChecks(items) {
   return orderedActionability(items).filter((item) => !RETIRED_CHECKS.includes(item.key));
@@ -2137,10 +2148,19 @@ function probabilityValues(probability = {}) {
   ];
 }
 
+// The stored method whose figures stand under BOARD_WORDS.oldFormula. A served reference is another
+// one: it keeps its own title and sentences.
+const OLD_FORMULA = "UNCALIBRATED_HEURISTIC_6BAR_OUTCOME";
+
+// Every figure of the method that the gates, the stored record and the scoring use, in one place:
+// the page's own three shares come from another one (chancesPart).
 function renderProbabilityInterpretation(probability = {}, timeframeRole = {}, payload = {}) {
   // Under an accepted claim the view's detail states what the percentages carry, in place of
   // the heuristic reading, its "informational only" badge and its reliability warning.
   const accepted = acceptedViewOf(payload);
+  const view = decisionViewOf(payload);
+  const { probability_type: method } = payload.decision_brief ?? {};
+  const old = !accepted && method === OLD_FORMULA;
   const card = document.createElement("article");
   card.className = "decision-context-card probability-interpretation";
   if (probability.informational_only === true && !accepted) {
@@ -2148,11 +2168,13 @@ function renderProbabilityInterpretation(probability = {}, timeframeRole = {}, p
   }
   const heading = document.createElement("div");
   heading.className = "decision-context-heading";
-  heading.append(textBlock("h4", "Probability interpretation"));
+  heading.append(textBlock("h4", old ? BOARD_WORDS.oldFormula : "Probability interpretation"));
   if (probability.informational_only === true && !accepted) {
     heading.append(decisionBadge("Informational only", "warn"));
   }
   card.append(heading);
+  if (old) card.append(textBlock("p", method));
+  card.append(...referenceWords(payload));
   // Where the view assesses nothing, no directional reading is shown beside it.
   const assessed = !notAssessedByView(payload);
   if (assessed && backendText(probability.interpretation_label)) {
@@ -2164,7 +2186,12 @@ function renderProbabilityInterpretation(probability = {}, timeframeRole = {}, p
     card.append(textBlock("p", probability.plain_english, "decision-context-copy"));
   }
 
-  const rawValues = keyValueTable(legacyProbabilityRows(payload, probabilityValues(probability)));
+  // The view has the first three of these values, with the width of the band.
+  const values = legacyProbabilityRows(payload, probabilityValues(probability));
+  const rawValues = keyValueTable([
+    ...(view ? [...decisionViewRows(payload, view, "chances"), ...values.slice(3)] : values),
+    ["Score", payload.frontend_display?.total_score],
+  ]);
   if (timeframeRole.raw_probability_hidden_by_default === true) {
     const advanced = document.createElement("details");
     advanced.className = "decision-advanced-probability";
@@ -2175,6 +2202,17 @@ function renderProbabilityInterpretation(probability = {}, timeframeRole = {}, p
     card.append(advanced);
   } else {
     card.append(rawValues);
+  }
+  for (const text of [view?.range?.meaning, view?.range?.explanation]) {
+    if (backendText(text)) card.append(textBlock("p", text, "muted"));
+  }
+  const measured = old && payload.first_screen ? firstScreenOf(payload)?.old_chances : null;
+  if (measured) {
+    const { headline, lines, source_line: source, disclaimer } = measured;
+    card.append(
+      textBlock("b", headline),
+      ...[...lines, source, disclaimer].map((line) => textBlock("p", line)),
+    );
   }
 
   if (!accepted && backendText(probability.reliability_warning)) {
@@ -2566,8 +2604,9 @@ function renderDecisionSynthesis(synthesis, payload = {}) {
 // The decision view as the detail panel shows it: its headline and sentence, the gate authority
 // (the summary, its framing, each active gate), its rows, then its notes. Every sentence is the
 // backend's. The owner's UX card prints exactly what this draws (scripts/ux_comprehension).
-// `said` names what stands above it on the same screen already, so that nothing is said twice: the
-// `result` (headline, sentence and gates), the served `reference` with its percentages, the `save`.
+// `said` names what stands elsewhere on the same screen, so that nothing is said twice: the
+// `result` (headline, sentence and gates), and the `rest`: the save, and the stored method's
+// percentages with what they are.
 function renderDecisionViewSection(payload, view, said = {}) {
   const gates = gateViewOf(payload);
   const referenceDisplay =
@@ -2582,13 +2621,17 @@ function renderDecisionViewSection(payload, view, said = {}) {
           ...gateFramingBlocks(gates),
           ...gateDetailList(gates),
         ]),
-    keyValueTable(decisionViewRows(payload, view, said.save ? "unsaved" : "all")),
-    textBlock("p", view.range?.meaning || "", "muted"),
-    // What the percentages are: the backend's sentence, where the view carries one.
-    ...(backendText(view.range?.explanation)
-      ? [textBlock("p", view.range.explanation, "muted")]
-      : []),
-    ...(referenceBlock && !said.reference ? [referenceBlock] : []),
+    keyValueTable(decisionViewRows(payload, view, said.rest ? "rest" : "all")),
+    ...(said.rest
+      ? []
+      : [
+          textBlock("p", view.range?.meaning || "", "muted"),
+          // What the percentages are: the backend's sentence, where the view carries one.
+          ...(backendText(view.range?.explanation)
+            ? [textBlock("p", view.range.explanation, "muted")]
+            : []),
+          ...(referenceBlock ? [referenceBlock] : []),
+        ]),
     textBlock("p", view.cost?.label || "", "muted"),
     listBlock(view.evidence?.limitations || []),
   ]);
@@ -2613,6 +2656,18 @@ function renderReferenceDisplay(display) {
     block.append(line);
   }
   return block;
+}
+
+// What a descriptive reference (BTC, ETH and others on 15m, 1H and 4H) says of itself, and its
+// label; nothing for another method. How long the app holds it is said once in a detail: beside its
+// save (drawSaveState).
+function referenceWords(payload) {
+  const { retention_line: held, ...rest } = payload.reference_state?.display ?? {};
+  const display = renderReferenceDisplay(
+    referenceHistoryLine(payload) ? rest : { ...rest, retention_line: held },
+  );
+  const label = backendText(payload.decision_brief?.uncalibrated_banner);
+  return display ? [display, ...(label ? [textBlock("p", label)] : [])] : [];
 }
 
 function firstScreenOf(payload) {
@@ -2675,7 +2730,7 @@ function technicalSections(payload, detailView, said = {}) {
   // its warnings and its influence mode) show that value, as News Add-on's table of it does; a
   // METRICS_ONLY run's "State" row still says news analysis was disabled, and with news analysis
   // on a record without that state reads "UNAVAILABLE", as before. A value none of these holds
-  // (the score; the data-quality status, age and failures; the provider's status and reason)
+  // (the data-quality status, age and failures; the provider's status and reason)
   // still reads "n/a". So does the news "Provider status" row, though that table shows a stored
   // list: utils/sanitize.py masks a provider's `last_failure_error_code` in the record, so the
   // stored list is not a copy of the one the row reads.
@@ -2717,7 +2772,6 @@ function technicalSections(payload, detailView, said = {}) {
         ["Analysis mode", payload.analysis_mode],
         // The same value as the decision view's own row, under the same label.
         [dispositionLabel(view), display.disposition ?? kept.disposition],
-        ["Score", display.total_score],
         [
           "As of (Vietnam)",
           payload.as_of_utc ? formatVietnamTime(payload.as_of_utc) : payload.as_of_utc,
@@ -3467,8 +3521,9 @@ async function analyseOverviewCoin(coin, overview) {
 }
 
 // One analysis of an overview. Its answer is kept and told, and its save joins the walk. Returns
-// null, or why there is none: { message, code, missing }. `missing` is true when every exchange the
-// backend asked has too few candles in this timeframe (a coin listed not long ago).
+// null, or why there is none: { message, code, missing, chances }. `missing` is true when every
+// exchange the backend asked has too few candles in this timeframe (a coin listed not long ago);
+// `chances` are the three shares that the backend gives all the same, or null.
 async function analyseOverviewTile(coin, timeframe, { analysisMode, saves, run, tell, left }) {
   let payload = null;
   let error = null;
@@ -3480,11 +3535,13 @@ async function analyseOverviewTile(coin, timeframe, { analysisMode, saves, run, 
   }
   if (!payload || typeof payload !== "object") {
     saves.answered(run, coin, null);
-    const { code = null, provider_state_snapshot: snapshot } = error?.payload?.detail?.error ?? {};
+    const { error: refusal, chances } = error?.payload?.detail ?? {};
+    const { code = null, provider_state_snapshot: snapshot } = refusal ?? {};
     const reasons = Object.values(snapshot?.data_quality?.provider_failures ?? {});
     const missing =
       reasons.length > 0 && reasons.every((why) => String(why).startsWith("INSUFFICIENT_DATA"));
-    return { message: error?.message || "Analysis failed.", code, missing };
+    const message = error?.message || "Analysis failed.";
+    return { message, code, missing, chances: chancesOf(chances) };
   }
   if (!left()) overviewPayloads.get(coin)?.set(timeframe, payload);
   tell(coin, timeframe, { tile: tileOf(payload) });
@@ -3599,6 +3656,7 @@ function tileOf(payload) {
     risk_line: tileRiskLine(sent.risk_line),
     blocks: boardDisplayOf(sent).blocks,
     age: boardDisplayOf(sent).age,
+    chances: chancesOf(sent.chances),
     lamps: Object.fromEntries(
       Object.entries(TILE_LAMPS).map(([name, source]) => [name, lamp(source)]),
     ),
@@ -3606,6 +3664,33 @@ function tileOf(payload) {
     system,
   };
 }
+
+// The three shares of one analysis, or of one that the backend refused (detail/chances.py), or null
+// where it sent none that can be read. Every sentence, figure and width in it is the backend's.
+// `age` is null where no candle had closed: then nothing in it speaks of a time.
+function chancesOf(sent) {
+  const texts = (...all) => all.every((text) => backendText(text));
+  const { title, span_line: span, notices, source, tiles, half_line: half } = sent ?? {};
+  if (
+    sent?.schema !== "chances.v1" ||
+    !texts(title, span, source?.line, half, sent.closing_line) ||
+    !Array.isArray(notices) || !texts(...notices) ||
+    !Array.isArray(tiles) || tiles.length !== 3 ||
+    !tiles.every((tile) => texts(tile?.label, tile?.figure))
+  ) return null;
+  const { age, board: bar } = sent;
+  const { widths, labels } = bar ?? {};
+  const drawn =
+    texts(bar?.title) &&
+    Array.isArray(widths) && widths.length === 3 && widths.every(isShare) &&
+    Array.isArray(labels) && labels.length === 3 && texts(...labels) &&
+    isTime(bar.over_from_utc);
+  const dated = isTime(age?.over_from_utc) && texts(sent.title_over, sent.span_line_over);
+  return { ...sent, board: drawn ? bar : null, age: dated ? age : null };
+}
+
+const isTime = (utc) => Number.isFinite(Date.parse(utc ?? ""));
+const isShare = (width) => Number.isFinite(width) && width >= 0;
 
 // What the backend says for the board alone (board_display.py), read here and nowhere else: how
 // many red blocks a cell gets (0 to 5), the sentence about the worst falls they were counted from,
@@ -3625,7 +3710,7 @@ function boardDisplayOf(payload) {
     fallsLine: backendText(falls?.line),
     exampleLine: backendText(example?.line),
     noteLine: backendText(sent.loss_note),
-    age: times.every((time) => Number.isFinite(Date.parse(time ?? ""))) ? age : null,
+    age: times.every(isTime) ? age : null,
   };
 }
 
@@ -3671,7 +3756,7 @@ const BOARD_WORDS = {
   // board. Both are the words of the council's round 13; this one was chosen by the council
   // (ADDENDUM_13B) after nine readers. The owner decides them with the release.
   lossRadar: "Nếu Radar vừa nêu coin này, ngày như vậy có thể đến thường xuyên hơn.",
-  noLoss: "24 giờ tới",
+  noLoss: "24 giờ tới có thể mất: app không tính được",
   noLossHere: "Lần phân tích này không có số cho 24 giờ tới.",
   // From the next close of a 4-hour candle the figure is old: after "từ" stands from when. Three
   // sentences (this one, lossOldMore, thin) are later than the owner's list and are decided with
@@ -3720,10 +3805,12 @@ const BOARD_WORDS = {
   // Before: "Có thể khó mua bán sát giá ở cả 6 khung giờ (thanh khoản không đạt)."
   thin: ["Nếu mua hoặc bán, giá thật có thể kém hơn giá đang thấy", "thanh khoản không đạt"],
   thinUnknown: "Chưa đo được thanh khoản",
-  // What the figure and the red of the cells leave out, over the cells and under the board.
+  // What the figure and the red of the cells leave out, over the cells and under the board. The
+  // last sentence, and legendShares, only while the three shares of a coin are on the board.
   intro:
-    "Một ngày có thể mất hơn số % này, nhiều ngày có thể mất hơn nữa. Đây không phải điểm cắt " +
+    "Một ngày có thể mất hơn mức này, nhiều ngày có thể mất hơn nữa. Đây không phải điểm cắt " +
     "lỗ. Vạch đỏ là độ mạnh, không phải số lần.",
+  introShares: "Lên và xuống bằng nhau vì app chưa biết hướng.",
   legendBlocks:
     "Vạch đỏ chỉ hiện khi mức giảm đo được vượt ngưỡng của app, tối đa 5 vạch; nhiều vạch là " +
     "vượt xa hơn. Mỗi khung giờ có ngưỡng riêng: 3 vạch ở 1 giờ có thể là cú giảm nhỏ hơn 1 " +
@@ -3733,10 +3820,15 @@ const BOARD_WORDS = {
   // Only while a bolt is on the board: the gate warned, and the backend sent no number of blocks.
   // That happens when it could not build its board display for that analysis, or with demo prices.
   legendBolt: "Tia chớp đỏ cũng là vượt ngưỡng, nhưng lần này không có số vạch.",
+  legendShares:
+    "Thanh chia ba phần là khả năng: sau 24 giờ giá cao hơn, gần như bằng, hay thấp hơn lúc đầu. " +
+    "Nó không nói giá đổi bao nhiêu. Lên và xuống bằng nhau vì app chưa biết hướng nào dễ xảy ra " +
+    "hơn.",
   legendLoss:
-    "Số % là ước tính ở khung 4 giờ cho 24 giờ, tính từ lúc cây nến 4 giờ gần nhất đóng, và chỉ " +
-    "nói về một ngày. Những ngày khác vẫn có thể lỗ; có ngày lỗ gấp nhiều lần mức này. Những " +
-    "ngày giảm mạnh có thể đến liền nhau, nên giữ lâu có thể mất nhiều hơn hẳn số này. " +
+    "Mức có thể mất là ước tính ở khung 4 giờ cho 24 giờ, tính từ lúc cây nến 4 giờ gần nhất " +
+    "đóng, và chỉ nói về một ngày. Những ngày khác vẫn có thể lỗ; có ngày lỗ gấp nhiều lần mức " +
+    "này. Những ngày giảm mạnh có thể đến liền nhau, nên giữ lâu có thể mất nhiều hơn hẳn số " +
+    "này. " +
     // Whole on one line: the smoke check of a release looks for it in this file.
     "Not validated by UCPE (UCPE chưa kiểm chứng).",
   legendRadar:
@@ -3749,17 +3841,25 @@ const BOARD_WORDS = {
     "thứ tự bạn nhập, không phải xếp hạng. Bảng này không nói nên mua coin nào. Mọi giờ là giờ " +
     "Việt Nam.",
   // In a detail; the second line in the five timeframes that have no loss figure of their own.
-  lossElsewhere: ["24 giờ tới", "Số % ở hàng trên được tính ở khung 4 giờ.", "Xem khung 4 giờ"],
+  lossElsewhere: [
+    "24 giờ tới",
+    "Mức có thể mất trong 24 giờ tới: xem ở khung 4 giờ.",
+    "Xem khung 4 giờ",
+  ],
+  lossGone: "Con số cũ đã quá 24 giờ, app không hiện nữa.",
   data: "Thanh khoản, chi phí, dữ liệu",
   spread: "Chênh giá mua/bán",
   depth: "Tiền chờ ở 5 mức giá tốt nhất, bên ít hơn",
   cost: "Tổng chi phí mua rồi bán",
-  horizon: "Kết quả này tính tới",
   // In the list, where the whole sentence of the save stands under it.
   saveSession: "Chỉ lưu tạm",
   saveUnsure: "Chưa xác nhận",
+  // The state in the backend's word, and the good one in the page's: "TỐT" was read as praise of
+  // the coin.
   quality: "Dữ liệu khung này:",
-  oldChances: "Con số lên/xuống cũ: không tốt hơn tung đồng xu",
+  qualityGood: "Dữ liệu giá khung này: KHÔNG THIẾU.",
+  // Over the figures of the method behind the gates and the scoring, wherever they still stand.
+  oldFormula: "Công thức cũ: chỉ dùng cho các cổng an toàn và phần chấm điểm",
   // The sheet behind "Vì sao?".
   whyTitle: "Vì sao coin nào cũng NO_TRADE?",
   // Where an analysis that was judged is something else.
@@ -3933,12 +4033,14 @@ document.querySelector("#change").addEventListener("click", () => {
   if (!slot.hidden) window.scrollTo({ top: 0, behavior: scrollStyle() });
 });
 
+function analyseAgain() {
+  if (board && Date.now() >= refreshReadyAt) {
+    void startOverview([...board.bands.keys()], board.analysisMode);
+  }
+}
+
 for (const button of ["#again", "#againHere"]) {
-  document.querySelector(button).addEventListener("click", () => {
-    if (board && Date.now() >= refreshReadyAt) {
-      void startOverview([...board.bands.keys()], board.analysisMode);
-    }
-  });
+  document.querySelector(button).addEventListener("click", analyseAgain);
 }
 
 // ---- The elements of a band
@@ -3958,11 +4060,14 @@ function newBand(coin) {
   });
   const loss = make("p", "loss");
   const note = make("p", "note");
+  const shares = make("div", "odds");
+  shares.hidden = true;
   const line = make("p", "odd");
   const fails = make("div", "fails");
   const past = textBlock("p", BOARD_WORDS.past, "past");
-  const band = make("article", "band", coinName(coin), loss, note, past, row, line, fails);
-  board.bands.get(coin).nodes = { band, loss, note, cells, row, line, fails };
+  const name = coinName(coin);
+  const band = make("article", "band", name, loss, note, shares, past, row, line, fails);
+  board.bands.get(coin).nodes = { band, loss, note, shares, cells, row, line, fails };
   return band;
 }
 
@@ -3991,6 +4096,7 @@ function drawBoard() {
 function drawBand(coin) {
   for (const timeframe of singleTimeframes) drawCell(coin, timeframe);
   drawLoss(coin);
+  drawShares(coin);
   drawLine(coin);
 }
 
@@ -4001,6 +4107,8 @@ function drawCounts() {
   drawFrameButtons();
   drawLegend();
   updateAgainButton();
+  const retry = openCell?.detail.querySelector(".retry");
+  if (retry) retry.disabled = !canAskAgain();
   checkLossAge();
 }
 
@@ -4026,23 +4134,26 @@ function drawCell(coin, timeframe) {
   const cell = nodes.cells.get(timeframe);
   const answer = cells.get(timeframe);
   const state = cellState(answer);
-  const waits = state === "running" || (state === "failed" && !canAskAgain());
+  const opens = Boolean(answer?.failed?.chances);
+  const waits = state === "running" || (state === "failed" && !opens && !canAskAgain());
   cell.classList.toggle("busy", state === "running");
   cell.classList.toggle("thin", answer?.tile?.lamps.liquidity === "warning");
   if (waits) cell.setAttribute("aria-disabled", "true");
   else cell.removeAttribute("aria-disabled");
   cell.setAttribute("aria-label", cellLabel(coin, timeframe, answer, state));
-  cell.replaceChildren(FRAME_NAMES[timeframe], ...cellInside(state, answer?.tile));
+  cell.replaceChildren(FRAME_NAMES[timeframe], ...cellInside(state, answer?.tile, opens));
 }
 
 // What stands in a cell under its timeframe, always a sign or a word and never nothing: the red
 // blocks of the backend where it warns of an extreme fall, "chưa tới mức đỏ" where it does not,
-// words for what is missing.
-function cellInside(state, tile) {
+// words for what is missing. A failed analysis that `opens` has a detail: it is asked for again
+// there.
+function cellInside(state, tile, opens = false) {
   const words = BOARD_WORDS[state]?.cell;
   if (state === "running") return [textBlock("span", words, "none")];
   if (state === "failed") {
-    return [textBlock("span", canAskAgain() ? words : BOARD_WORDS.failing, "lack")];
+    const next = canAskAgain() ? words : BOARD_WORDS.failing;
+    return [textBlock("span", opens ? BOARD_WORDS.other.cell : next, "lack")];
   }
   const tail = tile?.lamps.tail;
   const inside = tail === "warning" ? [tile.blocks ? redBlocks(tile.blocks) : bolt()] : [];
@@ -4104,7 +4215,12 @@ function cellLabel(coin, timeframe, answer, state) {
   const which = `${coin}, ${FRAME_NAMES[timeframe]}`;
   if (state === "running") return `${which}: đang phân tích`;
   if (state === "failed") {
-    return `${which}: chưa phân tích được${canAskAgain() ? ", chạm để thử lại" : ""}`;
+    const next = answer.failed.chances
+      ? `, ${inOneLine(BOARD_WORDS.other.cell)}`
+      : canAskAgain()
+        ? ", chạm để thử lại"
+        : "";
+    return `${which}: ${BOARD_WORDS.failed.count}${next}`;
   }
   if (answer.failed) return `${which}: ${inOneLine(BOARD_WORDS[state].cell)}`;
   const { tile } = answer;
@@ -4164,6 +4280,46 @@ function drawLoss(coin) {
   nodes.note.textContent = risk?.line ?? noLossWords(answer);
 }
 
+// The three shares beside a coin: `board` of the block that came with its 4-hour analysis, or with
+// the refusal of it. They leave with the loss figure, and without one at the time the backend
+// names. Null where nothing of them is to be shown.
+function sharesOf(coin) {
+  const answer = board.bands.get(coin).cells.get("4H");
+  const shares = (answer?.tile ?? answer?.failed)?.chances?.board;
+  if (!shares || lossStage(answer.tile) === "over") return null;
+  return Date.now() < Date.parse(shares.over_from_utc) ? shares : null;
+}
+
+// One bar in three parts, as wide as the backend says, over its three labels: a share of a bar was
+// read as a chance, "lên 47%" alone as a rise of 47%.
+function drawShares(coin) {
+  const place = board.bands.get(coin).nodes.shares;
+  const shares = sharesOf(coin);
+  place.hidden = !shares;
+  const borrowed = backendText(shares?.borrowed);
+  place.classList.toggle("lent", Boolean(borrowed));
+  if (!shares) {
+    place.replaceChildren();
+    return;
+  }
+  const parts = shares.widths.map((width) => {
+    const part = make("i");
+    part.style.flexGrow = String(width);
+    return part;
+  });
+  const cut = make("span", "cut", ...parts);
+  cut.setAttribute("role", "img");
+  cut.setAttribute("aria-label", shares.labels.join(", "));
+  place.replaceChildren(
+    make("em", "", shares.title, borrowed && textBlock("strong", borrowed, "borrowed")),
+    cut,
+    ...shares.labels.map((label) => {
+      const at = label.lastIndexOf(" ") + 1;
+      return make("span", "", label.slice(0, at), textBlock("b", label.slice(at)));
+    }),
+  );
+}
+
 // The age of a loss figure. The backend says from which close its 24 hours count, from when it is
 // old (a newer 4-hour candle has closed) and from when it is over; here they are only compared with
 // the clock. Null where it says nothing of an age. A figure without these times is over at the end
@@ -4177,6 +4333,14 @@ function ageStage(tile) {
 }
 
 const lossStage = (tile) => (tile?.risk_line?.figure ? ageStage(tile) : null);
+
+// What the board's age is read from: an answer's tile or, where the analysis was refused, the times
+// of its three shares, as long as these stand on the board.
+function agedTile(answer) {
+  const { chances } = answer?.failed ?? {};
+  const shown = chances?.board && Date.now() < Date.parse(chances.board.over_from_utc);
+  return answer?.tile ?? (shown ? { age: chances.age } : undefined);
+}
 
 function lossTimes(tile) {
   return {
@@ -4204,25 +4368,39 @@ function overWords(tile) {
 
 // Shows every figure as old, or takes it away, from the moment it is so, and looks again when the
 // next one changes: one timer, and no poll. A page that was asleep is looked at when it is seen
-// again.
+// again. The three shares go by the same check: on the board, and in the detail that is open.
 let lossTimer = null;
+// The longest wait a browser's timer takes: about 24 days. The shares of 1 month last half a year.
+const LONGEST_WAIT = 2 ** 31 - 1;
 
 function checkLossAge() {
   clearTimeout(lossTimer);
   lossTimer = null;
-  const next = [];
+  const times = [];
+  let gone = false;
   for (const [coin, band] of board?.bands ?? []) {
-    const tile = band.cells.get("4H")?.tile;
-    if (!ageStage(tile)) continue;
-    if (lossStage(tile) !== band.lossStage) {
+    const tile = agedTile(band.cells.get("4H"));
+    if (ageStage(tile) && lossStage(tile) !== band.lossStage) {
       drawLoss(coin);
       drawLine(coin);
       drawLossPart(coin);
     }
-    next.push(...Object.values(lossTimes(tile)).filter((time) => time > Date.now()));
+    if (ageStage(tile)) times.push(...Object.values(lossTimes(tile)));
+    const shares = sharesOf(coin);
+    if (shares) times.push(Date.parse(shares.over_from_utc));
+    else if (!band.nodes.shares.hidden) {
+      drawShares(coin);
+      gone = true;
+    }
+  }
+  if (gone) drawLegend();
+  if (openCell?.chances?.age) {
+    times.push(Date.parse(openCell.chances.age.over_from_utc));
+    drawChancesPart();
   }
   drawAged();
-  if (next.length) lossTimer = setTimeout(checkLossAge, Math.min(...next) - Date.now());
+  const next = times.map((time) => time - Date.now()).filter((wait) => wait > 0);
+  if (next.length) lossTimer = setTimeout(checkLossAge, Math.min(...next, LONGEST_WAIT));
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -4237,7 +4415,7 @@ window.addEventListener("focus", checkLossAge);
 function ageGroups(test) {
   const groups = new Map();
   for (const [coin, { cells }] of board.bands) {
-    const tile = cells.get("4H")?.tile;
+    const tile = agedTile(cells.get("4H"));
     if (!test(tile)) continue;
     const from = lossFrom(tile);
     groups.set(from, [...(groups.get(from) ?? []), coin]);
@@ -4253,7 +4431,7 @@ function drawAged() {
   const line = document.querySelector("#aged");
   const shut = line.hidden;
   const groups = board?.ended ? [...ageGroups(ageStage)] : [];
-  const isOld = (coin) => ageStage(board.bands.get(coin).cells.get("4H").tile) !== "fresh";
+  const isOld = (coin) => ageStage(agedTile(board.bands.get(coin).cells.get("4H"))) !== "fresh";
   // One close, one age: the coins of a group turn old together.
   const old = groups.filter(([, coins]) => coins.some(isOld));
   line.hidden = !old.length;
@@ -4523,17 +4701,15 @@ function failureLines(coin) {
     if (!reasons.has(key)) reasons.set(key, { message, code, timeframes: [] });
     reasons.get(key).timeframes.push(timeframe);
   }
-  return [...reasons.values()].map(({ message, code, timeframes }) => {
+  return [...reasons.values()].map(({ timeframes, ...failed }) => {
     const names = namesOf(timeframes);
-    return make(
-      "p",
-      "",
-      textBlock("b", `${names[0].toUpperCase()}${names.slice(1)}:`),
-      " ",
-      textBlock("span", message),
-      code ? ` (Mã lỗi: ${code})` : "",
-    );
+    const which = textBlock("b", `${names[0].toUpperCase()}${names.slice(1)}:`);
+    return make("p", "", which, " ", ...failureWords(failed));
   });
+}
+
+function failureWords({ message, code }) {
+  return [textBlock("span", message), code ? ` (Mã lỗi: ${code})` : ""];
 }
 
 // Six buttons for the timeframes of the coin whose detail is open. They hang under the part that
@@ -4598,7 +4774,7 @@ function drawFrameButtons() {
 
 function hasDetail(coin, timeframe) {
   const answer = board.bands.get(coin).cells.get(timeframe);
-  return Boolean(answer?.tile || answer?.failed?.missing);
+  return Boolean(answer?.tile || answer?.failed?.missing || answer?.failed?.chances);
 }
 
 function pressCell(coin, timeframe) {
@@ -4661,21 +4837,26 @@ document.querySelector("#whyBox").addEventListener("click", (event) => {
 });
 
 function showBoardWords() {
-  for (const name of ["intro", "whyTitle", "whyReason", "whyUseTitle", "whyUse"]) {
+  for (const name of ["whyTitle", "whyReason", "whyUseTitle", "whyUse"]) {
     document.querySelector(`#${name}`).textContent = BOARD_WORDS[name];
   }
   drawLegend();
 }
 
-// Under the board: how to read the red blocks, and the bolt while there is one.
+// Over the board what its figures leave out, under it how to read them: the red blocks, the bolt
+// while there is one, the bar while there is one.
 function drawLegend() {
   const tiles = (board ? boardAnswers() : []).map((answer) => answer?.tile).filter(Boolean);
   const bolts = tiles.some((tile) => tile.lamps.tail === "warning" && !tile.blocks);
+  const bars = [...(board?.bands.keys() ?? [])].some(sharesOf);
+  document.querySelector("#intro").textContent =
+    BOARD_WORDS.intro + (bars ? ` ${BOARD_WORDS.introShares}` : "");
   const key = make("b", "key", make("i"), make("i"));
   key.setAttribute("aria-hidden", "true");
   document.querySelector("#legend").replaceChildren(
     make("p", "", key, BOARD_WORDS.legendBlocks),
     ...(bolts ? [make("p", "", bolt(), BOARD_WORDS.legendBolt)] : []),
+    ...(bars ? [textBlock("p", BOARD_WORDS.legendShares)] : []),
     textBlock("p", BOARD_WORDS.legendLoss),
     textBlock("p", BOARD_WORDS.legendRadar),
     textBlock("p", BOARD_WORDS.legendOrder),
@@ -4688,19 +4869,21 @@ function openDetail(coin, timeframe, stay = false) {
   if (!hasDetail(coin, timeframe)) return;
   const payload = overviewPayload(coin, timeframe);
   takeDetailAway();
-  const { nodes } = board.bands.get(coin);
+  const { nodes, cells } = board.bands.get(coin);
   const cell = nodes.cells.get(timeframe);
+  const { tile, failed } = cells.get(timeframe);
   const detail = payload
     ? liveDetail(coin, timeframe, payload)
-    : missingDetail(coin, timeframe);
+    : refusedDetail(coin, timeframe, failed);
   detail.classList.add(`at${singleTimeframes.indexOf(timeframe)}`);
   detail.setAttribute("role", "tabpanel");
   detail.setAttribute("aria-labelledby", cell.id);
   cell.setAttribute("aria-selected", "true");
   nodes.band.append(detail);
-  openCell = { coin, timeframe, payload, detail };
+  openCell = { coin, timeframe, payload, detail, chances: (tile ?? failed).chances };
   drawSaveState();
   drawFrameButtons();
+  checkLossAge();
   watchCells();
   if (!stay) bringBandUp(nodes.band, detail);
 }
@@ -4734,6 +4917,7 @@ function bringBandUp(band, detail) {
 function detailFrame(title, line, close, parts, folds) {
   const heading = textBlock("h3", title);
   heading.setAttribute("data-keep-text", "");
+  heading.setAttribute("tabindex", "-1");
   const head = make("div", "", heading, line ? textBlock("p", line) : null);
   return make(
     "section",
@@ -4783,24 +4967,34 @@ function closeDetailOf(coin, timeframe) {
   cell.focus();
 }
 
-// The exchange has too few candles in this timeframe: there is no analysis, and why is said.
-function missingDetail(coin, timeframe) {
+// There is no analysis, and why is said: the exchange has too few candles in this timeframe or, in
+// the backend's words, what failed, with a button to ask for this one again. Under it the three
+// shares that the backend gives all the same.
+function refusedDetail(coin, timeframe, failed) {
   const why = reasonItem("Sàn chưa có đủ nến ở khung giờ này để phân tích.", {
     block: "EPISTEMIC_VOID",
   });
+  const again = pressable("quiet retry", "Thử lại", () => {
+    closeDetailOf(coin, timeframe);
+    void askCellAgain(coin, timeframe);
+  });
+  again.disabled = !canAskAgain();
+  const reason = failed.missing
+    ? [
+        textBlock("strong", "Data cannot support an assessment", "stamp"),
+        make("ul", "why-list", why),
+        textBlock("p", "Đây là thiếu dữ liệu, không phải nhận định về thị trường.", "aside"),
+      ]
+    : [make("p", "", ...failureWords(failed)), again];
   return detailFrame(
     `${coin} · ${FRAME_NAMES[timeframe]}`,
     candleLine(timeframe, null),
     () => closeDetailOf(coin, timeframe),
     [
-      detailPart(
-        "Kết quả kiểm tra",
-        textBlock("strong", "Data cannot support an assessment", "stamp"),
-        make("ul", "why-list", why),
-        textBlock("p", "Đây là thiếu dữ liệu, không phải nhận định về thị trường.", "aside"),
-      ),
+      detailPart("Kết quả kiểm tra", ...reason),
+      chancesPart(failed.chances),
       lossPart(coin, timeframe, null),
-    ],
+    ].filter(Boolean),
     [],
   );
 }
@@ -4809,23 +5003,23 @@ function missingDetail(coin, timeframe) {
 function liveDetail(coin, timeframe, payload) {
   const screen = payload.first_screen ? firstScreenOf(payload) : null;
   const view = decisionViewOf(payload);
-  const reference =
-    payload.reference_state?.status === "SERVED" ? referencePart(payload, view) : null;
-  const said = { result: !screen?.no_trade, reference: Boolean(reference), save: true };
+  const checks = Object.keys(payload.decision_synthesis ?? {}).length > 0;
   return detailFrame(
     `${coin} · ${FRAME_NAMES[timeframe]}`,
     candleLine(timeframe, view?.time?.reference_close_utc),
     () => closeDetailOf(coin, timeframe),
     [
       resultPart(payload, view, screen?.no_trade),
+      chancesPart(chancesOf(payload.chances)),
       lossPart(coin, timeframe, payload),
       dataPart(payload, view, screen?.data),
-      ...(reference ? [reference] : []),
-    ],
+    ].filter(Boolean),
     [
-      ...(screen?.old_chances ? [oldChancesFold(screen.old_chances)] : []),
       detailFold("Thông tin khác (kỹ thuật)", () =>
-        technicalSections(payload, payload.detail_view, said),
+        technicalSections(payload, payload.detail_view, {
+          result: !screen?.no_trade,
+          rest: checks,
+        }),
       ),
     ],
   );
@@ -4908,6 +5102,52 @@ function resultPart(payload, view, trade) {
   );
 }
 
+// The three shares, open in every timeframe, in the backend's sentences and their order. Once their
+// time is over they stay, small and pale, under the title that says so.
+function chancesPart(block) {
+  if (!block) return null;
+  const { source, tiles } = block;
+  const over = chancesOver(block);
+  const line = textBlock("p", source.line, source.before_tiles ? "borrowed" : "");
+  const part = detailPart(
+    over ? block.title_over : block.title,
+    over ? textBlock("p", block.span_line_over, "borrowed") : textBlock("p", block.span_line),
+    backendText(block.join_line) ? textBlock("p", block.join_line) : null,
+    ...block.notices.map((notice) => textBlock("p", notice, "borrowed")),
+    source.before_tiles ? line : null,
+    make("dl", "trio", ...tiles.map(shareTile)),
+    over ? pressable("quiet again-here", "Phân tích lại", analyseAgain) : null,
+    textBlock("p", block.half_line),
+    backendText(block.still_line) ? textBlock("p", block.still_line) : null,
+    source.before_tiles ? null : line,
+    textBlock("p", block.closing_line, "aside"),
+  );
+  part.classList.add("chances");
+  part.classList.toggle("lent", over || source.before_tiles === true);
+  part.classList.toggle("gone", over);
+  return part;
+}
+
+const chancesOver = ({ age }) => Boolean(age) && Date.now() >= Date.parse(age.over_from_utc);
+
+// "Khả năng", and what of on a line of its own: a bare "Lên 47%" was read as a rise of 47%.
+function shareTile({ label, figure }) {
+  const words = label.trim().split(/\s+/);
+  const [first, rest] = [words.slice(0, 2).join(" "), words.slice(2).join(" ")];
+  const said = rest ? [`${first} `, make("br"), rest] : [first];
+  return make("div", "", make("dt", "", ...said), textBlock("dd", figure));
+}
+
+// The shares of the open detail, drawn once more when their time is over; then with the button that
+// reads as the board's own does.
+function drawChancesPart() {
+  const { chances, detail } = openCell;
+  if (!chancesOver(chances)) return;
+  const part = detail.querySelector(".chances");
+  if (!part.classList.contains("gone")) part.replaceWith(chancesPart(chances));
+  updateAgainButton();
+}
+
 // The 24-hour loss line, whole and under its own title, as the backend sends it. It belongs to the
 // 4-hour analysis: the others lead there, and do not repeat the figure.
 function lossPart(coin, timeframe, payload) {
@@ -4929,13 +5169,13 @@ function lossPart(coin, timeframe, payload) {
   }
   // Of an old figure nothing here says "24 giờ tới", its title least of all.
   const title = stage === null || stage === "fresh" ? null : oldWords(tile);
-  if (stage === "over") return part(title, textBlock("p", overWords(tile)));
+  if (stage === "over") return part(title, textBlock("p", BOARD_WORDS.lossGone));
   if (timeframe !== "4H" && known.figure) {
     const there = pressable("quiet", go, () => {
-      openDetail(coin, "4H", true);
-      board.bands.get(coin).nodes.cells.get("4H").focus();
+      openDetail(coin, "4H");
+      openCell.detail.querySelector("h3").focus({ preventScroll: true });
     });
-    return part(title ?? elsewhere, textBlock("p", where), there);
+    return part(title ?? elsewhere, title ? null : textBlock("p", where), there);
   }
   const quiet = [display.caveat_line, display.honesty_line].filter((line) => backendText(line));
   const { exampleLine, noteLine } = known.figure ? boardDisplayOf(own) : {};
@@ -4972,8 +5212,8 @@ function moneyOf(value) {
     : "chưa đo được";
 }
 
-// What was measured, and what was not. No word here is green: "TỐT" speaks of the data of this
-// timeframe, and was read as if it spoke of the coin.
+// What was measured, and what was not. No word here is green: the state of the data was read as if
+// it spoke of the coin.
 function dataPart(payload, view, data) {
   const book = payload.liquidity_state?.status === "OK" ? payload.liquidity_state : {};
   const save = make("dd");
@@ -4984,17 +5224,14 @@ function dataPart(payload, view, data) {
     [BOARD_WORDS.spread, percentOf(book.spread_frac)],
     [BOARD_WORDS.depth, moneyOf(book.top_depth_quote)],
     [BOARD_WORDS.cost, percentOf(view?.cost?.round_trip_cost_frac)],
-    [BOARD_WORDS.horizon, vietnamMoment(view?.time?.horizon_end_utc) ?? "không có"],
     ["Lưu kết quả", save],
   ];
   const caveat = backendText(view?.cost?.caveat);
+  const state = data?.tone === "ok"
+    ? textBlock("b", BOARD_WORDS.qualityGood)
+    : textBlock("b", `${BOARD_WORDS.quality} ${data?.word}`, "poor");
   const quality = data
-    ? make(
-        "p",
-        "",
-        textBlock("b", `${BOARD_WORDS.quality} ${data.word}`, data.tone === "ok" ? "" : "poor"),
-        ` ${data.text}`,
-      )
+    ? make("p", "", state, ` ${data.text}`)
     : backendText(view?.data?.summary)
       ? textBlock("p", view.data.summary)
       : null;
@@ -5005,40 +5242,6 @@ function dataPart(payload, view, data) {
     caveat ? textBlock("p", caveat, "aside") : null,
     quality,
   );
-}
-
-// A served reference (BTC, ETH and others on 15m, 1H and 4H) says itself what its percentages are.
-function referencePart(payload, view) {
-  // How long the app holds it is said once in a detail: beside its save (drawSaveState).
-  const { retention_line: held, ...rest } = payload.reference_state.display ?? {};
-  const display = renderReferenceDisplay(
-    referenceHistoryLine(payload) ? rest : { ...rest, retention_line: held },
-  );
-  if (!display) return null;
-  const label = backendText(payload.decision_brief?.uncalibrated_banner);
-  return make(
-    "section",
-    "reference",
-    display,
-    ...(view ? [keyValueTable(decisionViewRows(payload, view, "reference"))] : []),
-    label ? textBlock("p", label, "aside") : null,
-  );
-}
-
-function oldChancesFold(old) {
-  const fold = make("details", "old-chances", textBlock("summary", BOARD_WORDS.oldChances));
-  fold.append(
-    make(
-      "div",
-      "fold",
-      textBlock("b", old.headline),
-      pairList(old.rows),
-      ...old.lines.map((line) => textBlock("p", line)),
-      textBlock("p", old.source_line, "aside"),
-      textBlock("p", old.disclaimer, "aside"),
-    ),
-  );
-  return fold;
 }
 
 // The save state of the analysis that is open, as the one walk over the saves knows it now.

@@ -79,7 +79,7 @@ RISK_WORDING = re.compile(
 RISK_HEADINGS = {"Risk summary", "Risk / Gates", "Risk note", "Gate brief risk note"}
 SURFACES = ("board", "detail", "history")
 TECHNICAL_FOLD = "Thông tin khác (kỹ thuật)"
-OLD_CHANCES = "Con số lên/xuống cũ: không tốt hơn tung đồng xu"
+OLD_FORMULA = "Công thức cũ: chỉ dùng cho các cổng an toàn và phần chấm điểm"
 NOT_WITH_A_RECORD = (
     "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại sẽ cho kết quả "
     "mới, không khôi phục số cũ."
@@ -263,7 +263,7 @@ def test_a_detail_opens_on_the_result_with_its_reasons_and_their_framing(
         assert (head is None) is (cases[name]["gate_result"]["action"] != "NO_TRADE"), name
         reasons = [block["detail"] for block in saved["gates"]["blocks"]]
         assert texts[0] == "BTC · 1 giờ" and texts[2:4] == ["Đóng", NOT_WITH_A_RECORD], name
-        assert harness._between(texts, "Kết quả kiểm tra", OLD_CHANCES) == [
+        assert harness._between(texts, "Kết quả kiểm tra", OLD_FORMULA) == [
             *("Kết quả kiểm tra", *([head] if head else []), *reasons, framing),
         ], name
         assert texts.count(summary) == 1, f"{name}/{surface}"
@@ -521,7 +521,7 @@ def test_a_gate_result_that_does_not_say_it_passed_never_reads_as_passed_on_the_
         assert harness._value(gates, GATE_ACTION) == "n/a", name
         assert harness._value(gates, HARD_BLOCKS) == "n/a", name
         # Everything else the record holds is on the screen as on the whole record's.
-        assert harness._value(texts, OLD_CHANCES, "Up (above the band)") == "39.38%", name
+        assert harness._value(texts, OLD_FORMULA, "Up (above the band)") == "39.38%", name
         assert harness._value(block, "Asset · venue") == "BTC/USDT · okx", name
     assert whole["gates"]["summary"].startswith("Evidence gate: "), "the whole record is framed"
 
@@ -670,7 +670,7 @@ def test_a_record_without_a_readable_liquidity_state_asserts_no_cause_on_the_scr
     for key, surfaces in rendered.items():
         texts = surfaces["history"]
         block = harness._between(texts, "Saved analysis", "Model Quality")
-        result = harness._between(texts, "Kết quả kiểm tra", OLD_CHANCES)
+        result = harness._between(texts, "Kết quả kiểm tra", OLD_FORMULA)
         # The cost gate is a risk gate by its name alone, so it stays named as one even where
         # the whole liquidity and execution detail is lost.
         assert block.count(summary) == texts.count(summary) == 1, key
@@ -1006,10 +1006,10 @@ def test_a_reopened_run_of_unusable_data_says_not_assessed_not_not_kept(
     assert harness._value(block, "Reference close (UTC)") == NOT_KEPT
     assert decision_view.NOT_ASSESSED in block and decision_view.RANGE_MEANING not in block
     assert not any("%" in text for text in block[: block.index("Evidence level")])
-    assert OLD_CHANCES not in texts, "no part for figures that were never shown"
+    assert OLD_FORMULA not in texts, "no part for figures that were never shown"
     # The same record with usable data shows its percentages, in their closed part.
     usable = rendered["ok"]["history"]
-    chances = harness._between(usable, OLD_CHANCES, TECHNICAL_FOLD)
+    chances = harness._between(usable, OLD_FORMULA, TECHNICAL_FOLD)
     assert harness._value(chances, "Up (above the band)") == "39.38%"
     assert "Not assessed" not in " ".join(usable)
 
@@ -1091,10 +1091,12 @@ def test_no_surface_renders_an_older_decision_section(
         detail = screens[name]["detail"]
         stack = harness._between(detail, "Actionability stack", "Model Quality")
         numbers = [text for text in stack if text.startswith("#")]
-        assert numbers == [f"#{number}" for number in range(1, 12)], name
+        # The seventh, on the directional edge, stands with the older formula's figures.
+        assert numbers == [f"#{number}" for number in range(1, 12) if number != 7], name
         checks = payload["decision_synthesis"]["actionability_stack"]
         assert [check["key"] for check in checks][-1] == "final_decision"
-        for check in checks[:-1]:
+        assert checks[6]["key"] == "directional_edge" and checks[6]["plain_english"] not in detail
+        for check in [*checks[:6], *checks[7:-1]]:
             assert check["label"] in stack and check["plain_english"] in stack, name
 
 
@@ -1105,7 +1107,6 @@ def test_the_sections_kept_on_the_detail_panel_and_their_order(cases: dict, scre
     headings = (
         "Decision view",
         "Decision",
-        "Probability interpretation",
         "Actionability stack",
         "Model Quality",
         "Overview",
@@ -1120,18 +1121,17 @@ def test_the_sections_kept_on_the_detail_panel_and_their_order(cases: dict, scre
     )
     for name in SCENARIOS:
         detail = screens[name]["detail"]
-        prefix = ("BTC · 1 giờ", *PARTS)
-        if screen := cases[name].get("first_screen"):
-            prefix = (*prefix, screen["old_chances"]["headline"])
-        prefix = (*prefix, TECHNICAL_FOLD)
-        found = [detail.index(heading) for heading in (*prefix, *headings)]
+        prefix = ("BTC · 1 giờ", *PARTS, TECHNICAL_FOLD)
+        # The older formula's figures stand under their one heading, before the checks.
+        parts = (*prefix, *headings[:2], OLD_FORMULA, *headings[2:])
+        found = [detail.index(heading) for heading in parts]
         assert found == sorted(found) and found[0] == 0, name
         history = screens[name]["history"]
-        opens = ("BTC · 1 giờ", NOT_WITH_A_RECORD, "Kết quả kiểm tra", OLD_CHANCES)
-        kept = (*opens, TECHNICAL_FOLD, "Saved analysis", *headings[4:])
+        opens = ("BTC · 1 giờ", NOT_WITH_A_RECORD, "Kết quả kiểm tra", OLD_FORMULA)
+        kept = (*opens, TECHNICAL_FOLD, "Saved analysis", *headings[3:])
         found = [history.index(heading) for heading in kept]
         assert found == sorted(found) and found[0] == 0, name
-        for heading in headings[:4]:
+        for heading in headings[:3]:
             assert heading not in history, (name, heading)
     # No heading of a kept section is a risk heading, whatever gate is active.
     for name, surfaces in screens.items():
@@ -1284,25 +1284,24 @@ def test_the_probability_sections_own_sentence_is_in_the_authoritative_block(
 ) -> None:
     """The parity review's item 4: "~6 bars ahead ... not a clock timeout ... not expected
     return" was said by the older Probability section alone. The view carries the backend's
-    sentence: under what the range means in a live detail, and over the percentages in a reopened
-    run's own closed part."""
+    sentence: under what the range means, with the older formula's percentages, in a live detail,
+    and over them in a reopened run's own closed part."""
 
     for name in SCENARIOS:
         view = cases[name]["decision_view"]
         assert view["range"]["explanation"] == EXPLANATION, name
         detail = screens[name]["detail"]
-        block = harness._between(detail, "Decision view", "Decision")
-        at = block.index(view["range"]["meaning"])
-        assert block[at + 1 : at + 3] == [EXPLANATION, view["cost"]["label"]], name
+        block = harness._between(detail, OLD_FORMULA, "Actionability stack")
+        assert block[block.index(view["range"]["meaning"]) + 1] == EXPLANATION, name
+        assert detail.count(EXPLANATION) == 1, name
         history = screens[name]["history"]
-        assert history[history.index(OLD_CHANCES) + 1] == EXPLANATION, name
+        assert history[history.index(OLD_FORMULA) + 2] == EXPLANATION, name
         assert history.count(EXPLANATION) == 1, name
         assert EXPLANATION not in screens[name]["board"], name
     # An accepted state's own sentence says what its percentages carry: it has none (SYNTHETIC).
     for name in ("accepted_claim_SYNTHETIC", "permission_SYNTHETIC"):
         assert cases[name]["decision_view"]["range"]["explanation"] is None, name
-        block = harness._between(screens[name]["detail"], "Decision view", "Decision")
-        assert EXPLANATION not in block, name
+        assert EXPLANATION not in screens[name]["detail"], name
 
 
 @pytest.mark.parametrize("name", [*SCENARIOS, SAVED_BEFORE])
@@ -1318,9 +1317,17 @@ def test_a_reopened_run_has_a_block_of_its_own_and_says_what_it_does_not_store(
     saved = reopened[name]["detail"]["saved_run_view"]
     texts = screens[name]["history"]
     meaning, cost = saved["range"]["meaning"], saved["cost"]["label"]
-    older = harness._between(texts, OLD_CHANCES, TECHNICAL_FOLD)
-    assert older[1] == EXPLANATION and older[-1] == meaning, name
-    chances = older[2:-1]
+    older = harness._between(texts, OLD_FORMULA, TECHNICAL_FOLD)
+    assert older[1:3] == [saved["evidence"]["level"], EXPLANATION], name
+    assert older[-1] == meaning, name
+    chances = older[3:9]
+    score = reopened[name]["detail"]["score_detail"]
+    probability = reopened[name]["detail"]["probability_detail"]["horizons"]["H_primary"]
+    assert older[9:-1] == [
+        *("Directional edge", f"{score['directional_edge']:.2%}"),
+        *("Directional balance", f"{probability['p_up_user_norm_frac']:.2%}"),
+        *("Score", str(score["total_score"])),
+    ], name
     fold = texts.index(TECHNICAL_FOLD)
     assert texts[fold + 1 : fold + 3] == ["Saved analysis", saved["gates"]["summary"]], name
     block = harness._between(texts, "Saved analysis", "Model Quality")
@@ -1424,7 +1431,7 @@ def test_a_reopened_run_whose_gate_result_cannot_be_read_says_so_and_frames_noth
     note = "No gate result can be read from this saved analysis, so no gate framing is shown."
     for name in damaged:
         texts = rendered[name]["history"]
-        result = harness._between(texts, "Kết quả kiểm tra", OLD_CHANCES)
+        result = harness._between(texts, "Kết quả kiểm tra", OLD_FORMULA)
         assert result == ["Kết quả kiểm tra", note], name
         assert texts[texts.index("Saved analysis") + 1] == "Asset · venue", name
         block = harness._between(texts, "Saved analysis", "Model Quality")
@@ -1490,7 +1497,7 @@ def test_a_damaged_saved_record_reads_honestly_on_the_screen(cases: dict, reopen
     assert harness._value(quality, "Asset") == "BTC/USDT"
     assert harness._value(quality, "Venue") == NOT_KEPT and "Asset · venue" not in quality
     assert harness._value(shown["probability_lost"], "Up (above the band)") == NOT_KEPT
-    assert OLD_CHANCES not in shown["probability_lost"], "a part without a figure is none"
+    assert OLD_FORMULA not in shown["probability_lost"], "a part without a figure is none"
     assert EXPLANATION in shown["probability_lost"], "what the record says of them is kept"
     assert harness._value(shown["brief_lost"], "Evidence level") == NOT_KEPT
     bare = shown["only_a_run_id"]
@@ -1498,7 +1505,7 @@ def test_a_damaged_saved_record_reads_honestly_on_the_screen(cases: dict, reopen
         "No gate result can be read from this saved analysis, so no gate framing is shown."
     )
     # Without percentages there is no part for them: their rows say that they are not kept.
-    assert OLD_CHANCES not in bare and harness._value(bare, "Up (above the band)") == NOT_KEPT
+    assert OLD_FORMULA not in bare and harness._value(bare, "Up (above the band)") == NOT_KEPT
     assert label not in harness._between(bare, "Saved analysis", "Model Quality")
 
 

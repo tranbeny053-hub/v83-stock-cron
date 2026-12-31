@@ -701,7 +701,7 @@ def test_a_stored_record_opens_under_its_own_row_and_analyses_nothing(records: l
         saved["gates"]["framing"],
     ]
     assert result["line"] == "Khung 1H, phân tích lúc 19:00 ngày 6/6 (giờ Việt Nam)"
-    older = "Con số lên/xuống cũ: không tốt hơn tung đồng xu"
+    older = "Công thức cũ: chỉ dùng cho các cổng an toàn và phần chấm điểm"
     assert result["fold"] == [older, FOLD] and result["expanded"] == "true"
     assert result["asked"] == [{"path": f"/v1/analyze/detail/{run_id}", "method": "GET"}]
     assert result["inside"] == ["Saved analysis", "Model Quality", *TECHNICAL]

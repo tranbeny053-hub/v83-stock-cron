@@ -217,7 +217,7 @@ def test_the_detail_carries_the_views_sentence_under_its_headline(rendered: dict
 
 def test_no_directional_reading_is_shown_where_the_view_assesses_nothing(rendered: dict) -> None:
     interpretation = harness._between(
-        rendered["evidence"]["detail"], "Probability interpretation", "Timeframe role"
+        rendered["evidence"]["detail"], harness.OLD_FORMULA, "Timeframe role"
     )
     assert (
         "UP_LEAN" in interpretation
@@ -225,7 +225,7 @@ def test_no_directional_reading_is_shown_where_the_view_assesses_nothing(rendere
         or ("BALANCED" in interpretation)
     )
     withheld = harness._between(
-        rendered["not_assessed"]["detail"], "Probability interpretation", "Timeframe role"
+        rendered["not_assessed"]["detail"], harness.OLD_FORMULA, "Timeframe role"
     )
     for reading in ("UP_LEAN", "DOWN_LEAN", "BALANCED"):
         assert reading not in withheld, reading

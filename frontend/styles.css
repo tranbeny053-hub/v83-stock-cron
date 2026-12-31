@@ -275,7 +275,7 @@ input, textarea { width: 100%; border: 0; border-radius: 0; background: none; ou
 .band {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas: "name loss" "note note" "past past" "cells cells" "odd odd";
+  grid-template-areas: "name loss" "note note" "odds odds" "past past" "cells cells" "odd odd";
   align-items: baseline;
   column-gap: 10px;
   padding: 7px 9px 9px;
@@ -288,6 +288,17 @@ input, textarea { width: 100%; border: 0; border-radius: 0; background: none; ou
 .note { grid-area: note; padding-inline: 3px; color: var(--muted); font-size: 12px; line-height: 1.35; text-align: right; }
 .note span { display: inline-block; }
 .note .radar { display: block; text-wrap: balance; }
+/* The three shares: one quiet bar cut in three, and what each part is. A bar is read as a chance; a percentage alone was read as a rise. */
+.odds { grid-area: odds; display: flex; flex-wrap: wrap; gap: 3px 4px; margin-top: 6px; padding-inline: 3px; font-size: 13px; line-height: 1.35; }
+.odds em { flex: 0 0 100%; font-style: normal; }
+.odds strong { font-weight: 600; }
+.odds span { flex: 1 1 0; min-width: max-content; }
+.odds .cut + span + span { flex-grow: 0; flex-basis: auto; }
+.odds span:last-child { text-align: right; }
+.odds b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.odds .cut { display: flex; flex: 0 0 100%; gap: 2px; height: 8px; }
+.cut i { min-width: 3px; flex-basis: 0; background: #6f5a86; }
+.cut i:nth-child(2) { background: #d9cfe2; }
 .past { grid-area: past; margin: 7px 3px 4px; font-size: 13px; line-height: 1.3; }
 .cells { grid-area: cells; }
 /* A cell is a key: raised, with its own timeframe on it, so that nobody counts columns. */
@@ -320,8 +331,9 @@ input, textarea { width: 100%; border: 0; border-radius: 0; background: none; ou
 .band.lost { grid-template-areas: "name drop" "odd odd"; }
 .band.lost .odd { color: var(--amber); }
 
-/* One timeframe, opened under its coin. Its pointer stands under the chosen cell. */
-.detail { position: relative; grid-column: 1 / -1; margin-top: 8px; padding: 12px 11px 6px; background: #0f0717; border-top: 3px solid var(--yellow); scroll-margin-top: 250px; }
+/* One timeframe, opened under its coin. Its pointer stands under the chosen cell. A row of its own by
+   number: when the shares have gone, their empty row above the cells would take it. */
+.detail { position: relative; grid-row: 8; grid-column: 1 / -1; margin-top: 8px; padding: 12px 11px 6px; background: #0f0717; border-top: 3px solid var(--yellow); scroll-margin-top: 250px; }
 .detail::before { position: absolute; bottom: 100%; left: calc((100% - 20px) / 12 * 1); width: 18px; height: 9px; margin-left: -9px; background: var(--yellow); clip-path: polygon(33.4% 0, 66.6% 0, 66.6% 33.4%, 83.3% 33.4%, 83.3% 66.7%, 100% 66.7%, 100% 100%, 0 100%, 0 66.7%, 16.7% 66.7%, 16.7% 33.4%, 33.4% 33.4%); content: ""; }
 .detail.at1::before { left: calc((100% - 20px) / 12 * 3 + 4px); }
 .detail.at2::before { left: calc((100% - 20px) / 12 * 5 + 8px); }
@@ -339,6 +351,16 @@ input, textarea { width: 100%; border: 0; border-radius: 0; background: none; ou
 .stamp { color: var(--text); font-size: 17px; font-weight: 700; line-height: 1.35; }
 .figure { font-size: 26px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .example { padding: 8px 10px; background: var(--raised); }
+/* The three shares in a detail. Grey: figures borrowed from other coins, or whose time is over. A figure
+   is as large as its tile lets it be: "99,94%" is the longest. */
+.trio { container-type: inline-size; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.trio div { display: grid; align-content: space-between; gap: 2px; padding: 7px 4px 9px 9px; background: var(--raised); }
+.trio dt { color: var(--muted); font-size: 13px; line-height: 1.3; }
+.trio dd { font-size: clamp(16px, 7cqw, 24px); font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.borrowed { color: var(--amber); }
+.lent .trio dd, .odds.lent b { color: var(--muted); }
+.gone .trio { opacity: 0.85; }
+.gone .trio dd { font-size: 17px; font-weight: 400; }
 .why-list { display: grid; gap: 8px; }
 .why-list li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; font-size: 15px; line-height: 1.45; }
 .mark { display: grid; width: 24px; height: 24px; place-items: center; padding-bottom: 0.25em; background: var(--well); box-shadow: inset 0 0 0 1px #57406f; font: 400 16px/1 var(--pixel); }
@@ -377,13 +399,16 @@ details[open] summary::before { content: "▼"; }
 .switch:focus-visible { outline-offset: -4px; }
 
 /* A sheet over the page: the reason behind the verdict. */
-.sheet { position: fixed; inset: 0; width: min(460px, calc(100% - 24px)); height: fit-content; margin: auto; border: 0; background: none; color: var(--text); }
+.sheet { position: fixed; inset: 0; width: min(460px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); margin: auto; border: 0; background: none; color: var(--text); }
 .sheet::backdrop { background: rgba(8, 4, 12, 0.78); }
-.sheet > * { margin-inline: 15px; }
+/* In a low window its words scroll, and the button under them stays in reach. */
+.sheet[open] { display: flex; flex-direction: column; }
+.sheet > * { flex: none; padding-inline: 15px; }
+.sheet > div { flex: 0 1 auto; min-height: 0; overflow-y: auto; outline-offset: -3px; }
 .sheet h2 { padding-top: 16px; font-size: 20px; }
 .sheet h3 { margin-top: 14px; font-size: 16px; }
 .sheet p { margin-top: 8px; }
-.sheet form { padding: 18px 0 15px; }
+.sheet form { padding-block: 18px 15px; }
 
 .floor { display: grid; gap: 2px; width: fit-content; margin: 18px auto 0; padding: 8px 14px; background: rgba(11, 6, 17, 0.84); color: var(--muted); font-size: 13px; text-align: center; }
 .floor .copyright { font-size: 13px; }
@@ -399,6 +424,10 @@ details[open] summary::before { content: "▼"; }
   .six, .cells { gap: 3px; }
   .cell { font-size: 11px; }
   .blocks { width: calc(100% - 12px); }
+  .odds { font-size: 12px; }
+  .odds b { font-size: 13px; }
+  .trio { gap: 4px; }
+  .trio div { padding-left: 7px; }
 }
 /* A short phone at the door. */
 @media (max-height: 700px) and (max-width: 639px) {
@@ -450,7 +479,7 @@ details[open] summary::before { content: "▼"; }
   .six small { font-size: 14px; font-weight: 700; }
   .band {
     grid-template-columns: 150px 330px minmax(0, 1fr);
-    grid-template-areas: "name loss past" "odd note cells";
+    grid-template-areas: "name loss past" "odd note cells" "odds odds cells";
     column-gap: 14px;
     padding: 9px 21px 11px;
   }
@@ -459,10 +488,12 @@ details[open] summary::before { content: "▼"; }
   .loss { font-size: 16px; }
   .loss b { font-size: 26px; }
   .note { align-self: start; font-size: 13px; }
+  .odds { align-self: end; padding: 0 24px 0 0; font-size: 14px; }
+  .odds b { font-size: 16px; }
   .past { margin: 0 0 4px; font-size: 14px; }
   .odd { align-self: start; margin: 0; padding: 0; }
   .band.lost { grid-template-columns: 150px minmax(0, 1fr) auto; grid-template-areas: "name odd drop"; }
-  .detail { margin: 10px 0 2px; padding: 14px 18px 8px; scroll-margin-top: 280px; }
+  .detail { grid-row: 5; margin: 10px 0 2px; padding: 14px 18px 8px; scroll-margin-top: 280px; }
   /* The six cells stand on the right: 508 px, then six columns with 20 px of gaps. */
   .detail::before { left: calc(508px + (100% - 528px) / 12 * 1); }
   .detail.at1::before { left: calc(508px + (100% - 528px) / 12 * 3 + 4px); }
@@ -470,7 +501,7 @@ details[open] summary::before { content: "▼"; }
   .detail.at3::before { left: calc(508px + (100% - 528px) / 12 * 7 + 12px); }
   .detail.at4::before { left: calc(508px + (100% - 528px) / 12 * 9 + 16px); }
   .detail.at5::before { left: calc(508px + (100% - 528px) / 12 * 11 + 20px); }
-  .parts { grid-template-columns: 1.1fr 1.1fr 1fr; gap: 28px; }
+  .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
   .legend { padding: 12px 21px 14px; }
 }
 
@@ -506,10 +537,11 @@ select { height: 44px; padding: 0 10px; border: 0; border-radius: 0; background:
 .lack { padding-inline: 0; }
 .drop { justify-self: end; }
 /* No figure: the backend's own sentence stands where the label stood, and reads from the left. */
+.band.bare .loss { text-wrap: balance; }
 .band.bare .note { font-size: 13px; text-align: left; text-wrap: pretty; }
 .state .poor { color: var(--amber); }
 /* Why an analysis failed, in its coin's own band: over the whole width, under the cells. */
-.fails { grid-column: 1 / -1; margin-top: 6px; padding-inline: 3px; color: var(--amber); font-size: 14px; line-height: 1.4; }
+.fails { grid-row: 7; grid-column: 1 / -1; margin-top: 6px; padding-inline: 3px; color: var(--amber); font-size: 14px; line-height: 1.4; }
 .fails:empty { display: none; }
 .fails p + p { margin-top: 4px; }
 
@@ -556,6 +588,7 @@ select { height: 44px; padding: 0 10px; border: 0; border-radius: 0; background:
 .filters select { width: 100%; font-weight: 400; }
 .rows .acts { grid-row: 1 / span 2; grid-column: 2; }
 .rows .acts .quiet { grid-row: auto; grid-column: auto; }
+.rows .detail { grid-row: auto; }
 .rows .detail::before { display: none; }
 .rows .detail .quiet { grid-row: auto; grid-column: auto; }
 .rows .parts { grid-template-columns: minmax(0, 760px); }
@@ -571,8 +604,7 @@ select { height: 44px; padding: 0 10px; border: 0; border-radius: 0; background:
   .rows .acts { grid-row: auto; grid-column: 1 / -1; flex-wrap: wrap; padding: 6px 0; }
 }
 @media (min-width: 1040px) {
-  .fails { margin-top: 8px; padding: 0; }
-  .reference { grid-column: 1 / -1; }
+  .fails { grid-row: 4; margin-top: 8px; padding: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
