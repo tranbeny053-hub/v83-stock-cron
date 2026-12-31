@@ -137,12 +137,12 @@ def _bar(block: dict) -> dict:
     """What stands beside a coin: the block's own words, and nothing more."""
 
     board = block["board"]
-    borrowed = board["borrowed"]
+    caution = board["caution"]
     return {
-        "texts": [board["title"].strip() if not borrowed else board["title"] + borrowed, "",
+        "texts": [board["title"].strip() if not caution else board["title"] + caution, "",
                   *board["labels"]],
-        "lent": borrowed is not None,
-        "amber": [borrowed] if borrowed else [],
+        "lent": caution is not None,
+        "amber": [caution] if caution else [],
         "widths": board["widths"],
         "role": "img",
         "alt": ", ".join(board["labels"]),
@@ -209,8 +209,8 @@ def test_the_bar_is_the_blocks_own_words_and_widths(payloads: dict) -> None:
     other coins are said to be so, in amber, and grey."""
 
     borrowed, dollar = _block("MOI", count=5), _block("USDC", count=5)
-    assert borrowed["board"]["borrowed"] == "mượn từ coin khác"
-    dollar["board"]["borrowed"] = "mượn từ đồng đô la khác"
+    assert borrowed["board"]["caution"] == "mượn từ coin khác"
+    dollar["board"]["caution"] = "có thể sai nhiều: giá đang thấp hơn hẳn 1 đô"
     thin = _changed(payloads["shares"]["chances"], lambda b: b["board"].update(
         widths=[0.03, 99.94, 0.03], labels=["lên 0,03%", "đứng yên 99,94%", "xuống 0,03%"]))
     blocks = {"AA": payloads["shares"]["chances"], "BB": borrowed, "CC": dollar, "DD": thin}

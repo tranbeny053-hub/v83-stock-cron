@@ -47,8 +47,8 @@ _OKX_STARTS: deque[float] = deque(maxlen=3)
 _OKX_STARTS_SECONDS = 4.0
 _OKX_LOCK = threading.Lock()
 # Whole answers are kept until their timeframe's next close, because till then the same request can
-# bring nothing new. A second press then waits for nothing and gets the same numbers, and on OKX the
-# next coins get their turn. Four boards of five coins, three timeframes each.
+# bring nothing new. A second press then waits for nothing and counts over the same history, and on
+# OKX the next coins get their turn. Four boards of five coins, three timeframes each.
 _KEPT_ANSWERS = 60
 _KEPT: OrderedDict[tuple[str, str, str], LongCandles] = OrderedDict()
 _KEPT_LOCK = threading.Lock()

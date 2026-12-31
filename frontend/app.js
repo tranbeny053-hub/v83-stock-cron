@@ -4308,8 +4308,8 @@ function drawShares(coin) {
   const old = sharesOld(coin);
   band.sharesOld = old;
   place.hidden = !shares;
-  const borrowed = backendText(shares?.borrowed);
-  place.classList.toggle("lent", Boolean(borrowed) || old);
+  const caution = backendText(shares?.caution);
+  place.classList.toggle("lent", Boolean(caution) || old);
   if (!shares) {
     place.replaceChildren();
     return;
@@ -4328,7 +4328,7 @@ function drawShares(coin) {
       "em",
       "",
       shares.title,
-      borrowed && textBlock("strong", borrowed, "borrowed"),
+      caution && textBlock("strong", caution, "borrowed"),
       since && ". ",
       since && textBlock("strong", `${since}.`, "borrowed"),
     ),

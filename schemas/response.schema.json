@@ -356,10 +356,15 @@
               "additionalProperties": false,
               "properties": {
                 "title": {"type": "string"},
-                "borrowed": {
+                "caution": {
                   "anyOf": [
                     {
-                      "enum": ["mượn từ coin khác", "mượn từ đồng đô la khác"],
+                      "enum": [
+                        "mượn từ coin khác",
+                        "mượn từ đồng đô la khác",
+                        "có thể sai nhiều: giá đang thấp hơn hẳn 1 đô",
+                        "có thể sai nhiều: giá vừa thấp hơn hẳn 1 đô"
+                      ],
                       "type": "string"
                     },
                     {"type": "null"}
@@ -377,7 +382,7 @@
                   "type": "string"
                 }
               },
-              "required": ["title", "borrowed", "widths", "labels", "over_from_utc"],
+              "required": ["title", "caution", "widths", "labels", "over_from_utc"],
               "type": "object"
             },
             {"type": "null"}
@@ -480,8 +485,16 @@
               "source": {"properties": {"before_tiles": {"const": true}}}
             }
           },
-          "then": {"properties": {"board": {"properties": {"borrowed": {"type": "string"}}}}},
-          "else": {"properties": {"board": {"properties": {"borrowed": {"type": "null"}}}}}
+          "then": {"properties": {"board": {"properties": {"caution": {"type": "string"}}}}},
+          "else": {
+            "properties": {
+              "board": {
+                "properties": {
+                  "caution": {"not": {"enum": ["mượn từ coin khác", "mượn từ đồng đô la khác"]}}
+                }
+              }
+            }
+          }
         }
       ]
     },

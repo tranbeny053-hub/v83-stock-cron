@@ -39,6 +39,11 @@ ANCHORS = {
     "1M": datetime(2026, 12, 1, tzinfo=UTC),
 }
 DAY_MS = 86_400_000
+CHANCES_SCHEMA = Draft202012Validator(
+    json.loads(
+        (Path(__file__).resolve().parents[2] / "schemas/response.schema.json").read_text()
+    )["properties"]["chances"]
+)
 
 
 BEFORE_THE_MOVE = (
@@ -201,7 +206,7 @@ def test_periods_and_common_sentences(timeframe, frame, horizon, first, last, ol
         up, middle, down = (tile["figure"] for tile in block["tiles"])
         assert block["board"] == {
             "title": "Khả năng sau 24 giờ (cộng lại là 100%)",
-            "borrowed": None,
+            "caution": None,
             "widths": [100 * result.p_up, 100 * result.p_still, 100 * result.p_down],
             "labels": [f"lên {up}", f"đứng yên {middle}", f"xuống {down}"],
             "over_from_utc": over,
@@ -456,6 +461,8 @@ def test_dollar_notice_and_still_caveat_after_depeg(price, flag):
         ("1", "0.66", "đang"),
         ("0.9899", None, "đang"),
         ("0.9899", "0.99", "vừa"),
+        ("0.9899", 0.0, "đang"),
+        ("1", 0.0, None),
         ("0.99", "0.99", None),
         ("0.99", None, None),
     ],
@@ -465,9 +472,14 @@ def test_a_dollar_token_off_its_dollar_says_that_the_still_share_may_be_too_high
 ):
     block = build(made_up_input(pegged=True, start=start, price=price), base="USDC")
     [notice] = block["notices"]
+    caution = block["board"]["caution"]
+    Chances.model_validate(block)
+    assert CHANCES_SCHEMA.is_valid(block)
     if when is None:
-        assert notice.endswith("Nó vẫn có thể mất neo và giảm mạnh.")
+        assert notice.endswith("Nó vẫn có thể mất neo và giảm mạnh.") and caution is None
     else:
+        assert caution == f"có thể sai nhiều: giá {when} thấp hơn hẳn 1 đô"
+        assert block["board"]["title"] == "Khả năng sau 24 giờ, "
         assert notice == (
             "Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó "
             f"{when} thấp hơn hẳn mức đó. Cách tính này dành cho lúc nó còn giữ được giá, nên số "
@@ -479,7 +491,13 @@ def test_a_dollar_token_off_its_dollar_says_that_the_still_share_may_be_too_high
 
 def test_a_dollar_token_without_a_start_is_judged_by_the_price_now():
     request = made_up_input(count=0, pegged=True, price="0.66")
-    assert "đang thấp hơn hẳn mức đó" in build(request, base="USDC")["notices"][0]
+    block = build(request, base="USDC")
+    assert "đang thấp hơn hẳn mức đó" in block["notices"][0]
+    # Borrowed as well: on the board the graver word stands, the detail names the lender.
+    assert block["board"]["caution"] == "có thể sai nhiều: giá đang thấp hơn hẳn 1 đô"
+    assert "mượn từ các đồng đô la khác" in block["source"]["line"]
+    assert block["source"]["before_tiles"] is True
+    assert Chances.model_validate(block) and CHANCES_SCHEMA.is_valid(block)
 
 
 @pytest.mark.parametrize(
@@ -488,7 +506,7 @@ def test_a_dollar_token_without_a_start_is_judged_by_the_price_now():
 def test_borrowed_board_title(pegged, wanted):
     block = build(made_up_input(count=3, start="1", price="1", pegged=pegged))
     assert block["board"]["title"] == "Khả năng sau 24 giờ, "
-    assert block["board"]["borrowed"] == wanted
+    assert block["board"]["caution"] == wanted
     assert block["source"]["before_tiles"] is True
     assert sum(block["board"]["widths"]) == pytest.approx(100)
 
@@ -667,6 +685,15 @@ def test_a_close_between_the_two_requests_loses_no_candle():
     assert "SHORT_REQUEST" not in same["raw"]["flags"]
 
 
+def test_a_candle_that_the_exchange_changed_since_counts_as_the_analysis_has_it():
+    whole = make_snapshot(provider="binance", count=850, timeframe="4H")
+    usual = replace(whole, candles=whole.candles[-204:])
+    last = whole.candles[-1]
+    before = replace(last, close=last.close * 1.01, high=last.high * 1.02)
+    kept = LongCandles("binance", "4H", (*whole.candles[:-1], before), {})
+    assert _built(usual, kept) == _built(usual, LongCandles("binance", "4H", whole.candles, {}))
+
+
 @pytest.mark.parametrize("bid,ask", [(121.0, 120.9), (120.0, 120.0), (1.0, 120.0), (0.0, 120.0)])
 def test_a_book_without_a_usable_spread_counts_as_no_book(bid, ask):
     whole = make_snapshot(provider="binance", count=210, timeframe="4H")
@@ -702,15 +729,15 @@ def test_a_wide_band_is_not_called_narrow(band, narrow):
 
 
 def test_models_reject_extra_fields_and_inconsistent_layout():
-    path = Path(__file__).resolve().parents[2] / "schemas/response.schema.json"
-    validator = Draft202012Validator(json.loads(path.read_text())["properties"]["chances"])
+    validator = CHANCES_SCHEMA
     good = build()
     assert validator.is_valid(good)
     with pytest.raises(ValidationError):
         Chances.model_validate({**good, "board": {**good["board"], "widths": [10, 10, 10]}})
     for branch, key, value in (
         ((), "extra", "no"),
-        (("board",), "borrowed", "mượn từ coin khác"),
+        (("board",), "caution", "mượn từ coin khác"),
+        (("board",), "caution", "có thể sai"),
         (("board",), "over_from_utc", None),
         (("source",), "before_tiles", "false"),
         (("tiles", 0), "key", "down"),

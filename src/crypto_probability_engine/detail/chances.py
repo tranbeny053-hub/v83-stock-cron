@@ -106,8 +106,10 @@ def build_chances(
     notices = []
     if base_asset in _UNTRIED:
         notices.append("Cách tính này chưa được kiểm tra trên coin này.")
+    off_the_dollar = None
     if request.pegged:
-        notices.append(_dollar_notice(result.start_price, request.request_price))
+        off_the_dollar = _off_the_dollar(result.start_price, request.request_price)
+        notices.append(_dollar_notice(off_the_dollar))
 
     figures = tuple(
         figure.replace(".", ",")
@@ -131,15 +133,14 @@ def build_chances(
     shares = {"up": result.p_up, "still": result.p_still, "down": result.p_down}
     board = None
     if timeframe == "4H":
-        lender = None
-        if borrowed:
-            lender = "mượn từ đồng đô la khác" if _dollar_peers(result) else "mượn từ coin khác"
-        board_title = (
-            "Khả năng sau 24 giờ, " if borrowed else "Khả năng sau 24 giờ (cộng lại là 100%)"
-        )
+        caution = None
+        if off_the_dollar:
+            caution = f"có thể sai nhiều: giá {off_the_dollar} thấp hơn hẳn 1 đô"
+        elif borrowed:
+            caution = "mượn từ đồng đô la khác" if _dollar_peers(result) else "mượn từ coin khác"
         board = {
-            "title": board_title,
-            "borrowed": lender,
+            "title": "Khả năng sau 24 giờ" + (", " if caution else " (cộng lại là 100%)"),
+            "caution": caution,
             "widths": [share * 100 for share in shares.values()],
             "labels": [f"{word} {figure}" for word, figure in zip(words, figures, strict=True)],
             "over_from_utc": _utc(end),
@@ -230,12 +231,20 @@ def _price_lines(
     return span, over, still
 
 
-def _dollar_notice(start: Decimal | None, now: Decimal | float | str | None) -> str:
-    """What a dollar token is, or that it has left its dollar: at the start, or at the request."""
-    price = None if now is None else Decimal(str(now))
+def _off_the_dollar(start: Decimal | None, now: Decimal | float | str | None) -> str | None:
+    """Whether a dollar token is far below its dollar ("đang"), or was at the start ("vừa").
+
+    An exchange that has no last price may say 0: that is no price.
+    """
+    price = Decimal(str(now or 0)) or None
     if all(known is None or known >= _OFF_THE_DOLLAR for known in (start, price)):
+        return None
+    return "đang" if price is None or price < _OFF_THE_DOLLAR else "vừa"
+
+
+def _dollar_notice(when: str | None) -> str:
+    if when is None:
         return "Coin này được thiết kế để giữ giá gần 1 đô. Nó vẫn có thể mất neo và giảm mạnh."
-    when = "đang" if price is None or price < _OFF_THE_DOLLAR else "vừa"
     return (
         f"Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó {when} thấp hơn hẳn mức đó. "
         "Cách tính này dành cho lúc nó còn giữ được giá, nên số đứng yên dưới đây có thể quá cao "
@@ -366,7 +375,10 @@ def build_snapshot_chances(
                 for frame, series in long_candles.finer.items()
             }
         short_request = not extended or len(extended) < len(candles)
-        candles = candles if short_request else extended[-LONG_BARS:]
+        if not short_request:
+            # Where both have a candle the analysis's own counts: a kept answer may be older.
+            own = {candle.open_time_utc: candle for candle in candles}
+            candles = [own.get(candle.open_time_utc, candle) for candle in extended[-LONG_BARS:]]
     else:
         candles = candles[-(28 if timeframe == "1M" else 204) :]
 

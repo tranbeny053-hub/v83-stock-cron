@@ -949,11 +949,18 @@ class ChancesTile(BaseModel):
     figure: Annotated[str, Field(pattern=r"^[0-9]+(,[0-9]+)?%$")]
 
 
+_BORROWED = ("mượn từ coin khác", "mượn từ đồng đô la khác")
+_OFF_THE_DOLLAR = (
+    "có thể sai nhiều: giá đang thấp hơn hẳn 1 đô",
+    "có thể sai nhiều: giá vừa thấp hơn hẳn 1 đô",
+)
+
+
 class ChancesBoard(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     title: str
-    borrowed: Literal["mượn từ coin khác", "mượn từ đồng đô la khác"] | None
+    caution: Literal[(*_BORROWED, *_OFF_THE_DOLLAR)] | None
     widths: list[Annotated[float, Field(ge=0, le=100)]] = Field(min_length=3, max_length=3)
     labels: list[str] = Field(min_length=3, max_length=3)
     over_from_utc: UtcSecond
@@ -1014,7 +1021,11 @@ class Chances(BaseModel):
         if [tile.key for tile in self.tiles] != ["up", "still", "down"]:
             raise ValueError("chances tiles must be ordered up, still, down")
         if self.timeframe == "4H":
-            if self.board is None or self.source.before_tiles != (self.board.borrowed is not None):
+            if self.board is None:
+                raise ValueError("4H chances need their board")
+            if self.board.caution not in _OFF_THE_DOLLAR and self.source.before_tiles != (
+                self.board.caution is not None
+            ):
                 raise ValueError("4H chances board and source must agree on borrowing")
         elif self.board is not None:
             raise ValueError("chances board is only available for 4H")

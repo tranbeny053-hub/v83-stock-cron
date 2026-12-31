@@ -371,6 +371,13 @@ def test_an_answer_without_the_newest_close_is_not_kept(use_pool) -> None:
         assert len(pending.result().candles) == 20 and len(seen) == wanted
 
 
+def test_a_coin_without_a_closed_candle_yet_can_be_asked_for_again(use_pool) -> None:
+    seen = use_pool(lambda _: httpx.Response(200, json=_until_now("4H", 1)))
+    for wanted in (1, 2):
+        pending = start_long_candles(BTC, "4H", provider="binance", settings=SETTINGS)
+        assert pending.result().candles == () and len(seen) == wanted
+
+
 def test_a_kept_answer_leaves_okx_room_for_the_next_coin(use_pool) -> None:
     rows = [[str(r[0]), *r[1:5], "0", "0", "0", "1"] for r in _until_now("4H", 100)[:-1]]
     seen = use_pool(lambda _: _okx_page(rows[::-1]))
