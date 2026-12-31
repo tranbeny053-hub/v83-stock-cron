@@ -521,13 +521,14 @@ def _iter_frac_fields(value, path: str = "payload"):
 
 
 @pytest.mark.parametrize("refused", [False, True])
-def test_chances_switch_leaves_analysis_status_and_response_bytes_identical(
+def test_chances_switch_adds_only_the_optional_display(
     monkeypatch, refused
 ) -> None:
     assert analysis_service.CHANCES_ENABLED is True
     snapshot = _setup(monkeypatch)
     monkeypatch.setattr(analysis_service, "LEAN_REFERENCE_ENABLED", False)
     pending = Mock()
+    pending.result.return_value = None
     start = Mock(return_value=pending)
     monkeypatch.setattr(analysis_service, "start_long_candles", start)
     if refused:
@@ -548,13 +549,18 @@ def test_chances_switch_leaves_analysis_status_and_response_bytes_identical(
     monkeypatch.setattr(analysis_service, "CHANCES_ENABLED", False)
     off = client.post("/v1/analyze", json=request)
     start.assert_not_called()
+    pending.result.assert_not_called()
 
     monkeypatch.setattr(analysis_service, "CHANCES_ENABLED", True)
     on = client.post("/v1/analyze", json=request)
     start.assert_called_once()
-    pending.result.assert_not_called()
+    pending.result.assert_called_once_with()
     assert on.status_code == off.status_code == (503 if refused else 200)
-    assert on.content == off.content
+    payload = on.json()
+    envelope = payload["detail"] if refused else payload
+    assert envelope.pop("chances")["schema"] == "chances.v1"
+    assert payload == off.json()
+    assert on.content.rsplit(b',"chances":', 1)[0] + (b"}}" if refused else b"}") == off.content
 
 
 @pytest.mark.parametrize(

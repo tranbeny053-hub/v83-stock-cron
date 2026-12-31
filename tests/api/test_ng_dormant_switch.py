@@ -302,7 +302,11 @@ M53_RESPONSE_SCHEMA_SHA256 = "3b74a5ade30b0ae3db69f8ef7735470912ec7c8d084a3b7981
 
 def test_response_schema_keeps_prior_contract_outside_ng_and_reference_additions() -> None:
     current = json.loads((ROOT / "schemas/response.schema.json").read_text())
-    # Pin the three optional displays separately and retain the exact M53 contract below.
+    # Pin the optional displays separately and retain the exact M53 contract below.
+    assert "chances" not in current["required"]
+    assert _canonical_sha(current["properties"].pop("chances")) == (
+        "690b9f1b81ea093c8c2a126152bb1c2530d0c6588c9fdd9f4b3811314920dde1"
+    )
     assert "board_display" not in current["required"]
     assert _canonical_sha(current["properties"].pop("board_display")) == (
         "9f02580e4a24868b2d266082e084191d63f13ade10dde3a5b4134f04a55102d5"

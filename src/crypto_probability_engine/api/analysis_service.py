@@ -16,7 +16,11 @@ from uuid import uuid4
 from fastapi import BackgroundTasks
 
 from crypto_probability_engine.adapters.http_client import PROVIDER_COALESCING
-from crypto_probability_engine.adapters.long_candles import LONG_TIMEFRAMES, start_long_candles
+from crypto_probability_engine.adapters.long_candles import (
+    LONG_TIMEFRAMES,
+    PendingLongCandles,
+    start_long_candles,
+)
 from crypto_probability_engine.adapters.provider_selection import (
     ProviderSelectionError,
     select_market_data,
@@ -30,6 +34,7 @@ from crypto_probability_engine.api.schemas import (
     AnalysisResponse,
     AssetClass,
     BoardDisplay,
+    Chances,
     ErrorCode,
     FirstScreen,
     RiskLine,
@@ -57,6 +62,7 @@ from crypto_probability_engine.derivatives_intel.schemas import (
 )
 from crypto_probability_engine.detail.board_display import build_board_display
 from crypto_probability_engine.detail.builder import build_detail_view
+from crypto_probability_engine.detail.chances import build_chances, build_snapshot_chances
 from crypto_probability_engine.detail.decision_brief import (
     HEURISTIC_METHOD,
     REFERENCE_METHOD,
@@ -106,6 +112,8 @@ from crypto_probability_engine.persistence.repository import (
 from crypto_probability_engine.persistence.run_store import InMemoryRunStore
 from crypto_probability_engine.persistence.store_question import ask_after_a_failure
 from crypto_probability_engine.quant.pipeline import run_quant_pipeline, stable_hash
+from crypto_probability_engine.quant.shares_constants import load_shares_constants
+from crypto_probability_engine.quant.shares_estimator import SharesInput
 from crypto_probability_engine.quant_ng.pipeline_ng import run_pipeline_ng, run_pipeline_reference
 from crypto_probability_engine.quant_ng.reference_pooled import (
     NAMED_CELLS,
@@ -386,13 +394,15 @@ def _analyze(
         and not deterministic_identity
         and request.asset_class == AssetClass.CRYPTO_SPOT
     )
-    use_long_candles = (
-        CHANCES_ENABLED
+    chances_constants = (
+        load_shares_constants()
+        if CHANCES_ENABLED
         and _is_owner_usdt_spot_analysis(symbol, user_spot_request=user_spot_request)
         and settings.data_mode != "fixture"
-        and request.timeframe in LONG_TIMEFRAMES
+        else None
     )
-    _pending_long_candles = None
+    use_long_candles = chances_constants is not None and request.timeframe in LONG_TIMEFRAMES
+    pending_long_candles = None
 
     if arm_context is not None:
         if (
@@ -409,12 +419,21 @@ def _analyze(
         data_quality = arm_context.data_quality
     else:
         if use_long_candles and settings.provider_priority[:1] == ("binance",):
-            _pending_long_candles = start_long_candles(
+            pending_long_candles = start_long_candles(
                 symbol, request.timeframe, provider="binance", settings=settings
             )
         try:
             selection = select_market_data(symbol, request.timeframe, settings=settings)
         except ProviderSelectionError as exc:
+            chances = None
+            if chances_constants is not None and exc.code != ErrorCode.INVALID_SYMBOL:
+                try:
+                    chances = _refused_chances(
+                        exc, symbol, request.timeframe, chances_constants, pending_long_candles
+                    )
+                except Exception:
+                    # The optional display must never change the refusal.
+                    pass
             raise api_error(
                 _status_for_selection_error(exc.code),
                 exc.code,
@@ -423,13 +442,14 @@ def _analyze(
                     "provider_state": exc.provider_state,
                     "data_quality": exc.data_quality,
                 },
+                chances=chances,
             ) from exc
 
         snapshot = selection.snapshot
         provider_state = selection.provider_state
         data_quality = selection.data_quality
-        if use_long_candles and snapshot.provider != "binance":
-            _pending_long_candles = start_long_candles(
+        if use_long_candles and (snapshot.provider != "binance" or pending_long_candles is None):
+            pending_long_candles = start_long_candles(
                 symbol, request.timeframe, provider=snapshot.provider, settings=settings
             )
     clock.lap("provider_ms")
@@ -791,7 +811,9 @@ def _analyze(
         except Exception:
             # Nor must this one.
             response.pop("board_display", None)
-    validated = AnalysisResponse.model_validate(response).model_dump(mode="json")
+    validated = AnalysisResponse.model_validate(response).model_dump(
+        mode="json", exclude={"chances"}
+    )
     if "decision_view" not in response:
         # No view, no key: the automation analysis and OOS arms carry no decision_view at all.
         validated.pop("decision_view", None)
@@ -845,6 +867,20 @@ def _analyze(
             derivatives_snapshot_required=derivatives_snapshot_required,
         )
     validated["detail_view"]["debug_lite"]["persistence_status"] = persistence_status
+    if chances_constants is not None:
+        try:
+            block = build_snapshot_chances(
+                snapshot=snapshot,
+                long_candles=pending_long_candles.result() if pending_long_candles else None,
+                constants=chances_constants,
+                base_asset=symbol.base,
+                no_judgement=quant_result["epistemic_sufficiency_state"].get("action") != "ALLOW",
+                round_trip_cost_frac=quant_result["execution_realism"]["round_trip_cost_frac"],
+            )
+            if block is not None:
+                validated["chances"] = Chances.model_validate(block).model_dump(mode="json")
+        except Exception:
+            validated.pop("chances", None)
     if run_store is not None:
         run_store.put(run_id, validated, prediction_origin=prediction_origin)
     CURRENT_STAGE_MS.set(clock.finish())
@@ -926,6 +962,63 @@ def _status_for_selection_error(code: ErrorCode) -> int:
     if code == ErrorCode.INVALID_SYMBOL:
         return 400
     return 503
+
+
+def _refused_chances(
+    exc: ProviderSelectionError,
+    symbol: NormalizedSymbol,
+    timeframe: str,
+    constants: dict,
+    pending_long_candles: PendingLongCandles | None,
+) -> Chances | None:
+    availability = exc.data_quality.get("symbol_availability") or exc.provider_state.get(
+        "symbol_availability"
+    )
+    if availability == "UNSUPPORTED":
+        return None
+    listed = availability not in {None, "TO_VERIFY"}
+    # Binance's candles count when both exchanges refuse; an answer without a candle never wins.
+    snapshot = max(
+        exc.refused,
+        key=lambda refused: (bool(refused.candles), refused.provider == "binance"),
+        default=None,
+    )
+    if snapshot is not None and (snapshot.candles or listed):
+        failure = (exc.data_quality.get("provider_failures") or {}).get(snapshot.provider, "")
+        stale = exc.code == ErrorCode.STALE_CANDLES or failure.partition(":")[0] == "STALE_CANDLES"
+        block = build_snapshot_chances(
+            snapshot=snapshot,
+            long_candles=(
+                pending_long_candles.result()
+                if pending_long_candles and snapshot.provider == "binance" and snapshot.candles
+                else None
+            ),
+            constants=constants,
+            base_asset=symbol.base,
+            no_judgement=True,
+            stale=stale,
+        )
+    elif listed:
+        block = build_chances(
+            request=SharesInput(
+                timeframe=timeframe,
+                request_time_ms=int(_stamp_clock().timestamp() * 1000),
+                request_price=None,
+                band=0.002,
+                venue="OKX" if availability == "OKX_ONLY" else "BINANCE",
+                pegged=f"{symbol.base}USDT" in constants["pegged"],
+                short_request=False,
+                rows=(),
+                finer={},
+            ),
+            constants=constants,
+            base_asset=symbol.base,
+            no_spread=True,
+            no_judgement=True,
+        )
+    else:
+        return None
+    return Chances.model_validate(block) if block is not None else None
 
 
 def _deterministic_cadence_run_id(

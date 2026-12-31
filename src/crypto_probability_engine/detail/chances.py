@@ -1,0 +1,382 @@
+"""Display the PCT-1 shares for a closed-candle window."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal, localcontext
+
+from crypto_probability_engine.adapters.long_candles import LONG_BARS, LONG_TIMEFRAMES, LongCandles
+from crypto_probability_engine.adapters.types import MarketCandle, MarketSnapshot
+from crypto_probability_engine.detail.board_display import OLD_AFTER_THE_NEXT_CLOSE
+from crypto_probability_engine.execution_realism.realism import compute_execution_realism
+from crypto_probability_engine.features.liquidity_depth import compute_liquidity_depth
+from crypto_probability_engine.normalizers.bar_time import bar_close
+from crypto_probability_engine.quant.shares_constants import SHARES_CONSTANTS_SHA256
+from crypto_probability_engine.quant.shares_estimator import (
+    ShareRow,
+    SharesInput,
+    SharesResult,
+    estimate_shares,
+)
+
+_FRAMES = {
+    "15m": ("15 phút", "1 giờ 30 phút"),
+    "1H": ("1 giờ", "6 giờ"),
+    "4H": ("4 giờ", "24 giờ"),
+    "1D": ("1 ngày", "6 ngày"),
+    "1W": ("1 tuần", "6 tuần"),
+    "1M": ("1 tháng", "6 tháng"),
+}
+_UNTRIED = frozenset("BTC ETH SOL BNB XRP ADA DOGE WBTC WBETH BETH BNSOL".split())
+_VIETNAM = timezone(timedelta(hours=7))
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_NO_JUDGEMENT = "Phần kiểm tra ở trên cần đủ dữ liệu của chính coin này, nên chưa đánh giá được."
+_NO_COUNT = "App chưa đếm được riêng coin này."
+_SHORT_REQUEST = "Lần này app không lấy đủ giá cũ của coin này."
+_HALF_LINE = (
+    "App ước tính khả năng giá gần như đứng yên rồi chia đều phần còn lại cho lên và xuống. "
+    "Hai số bằng nhau vì app chưa biết hướng nào dễ xảy ra hơn."
+)
+_CLOSING_LINE = (
+    "Phần đứng yên ước tính từ giá cũ, chưa biết có đúng với giá sắp tới không. "
+    "Không phải lời khuyên mua bán."
+)
+
+
+def format_price(value: Decimal, *, start_price: Decimal) -> str:
+    """Use the start price's precision for every price in the block."""
+    if start_price >= 10:
+        decimals = 2
+    elif start_price >= 1:
+        decimals = 4
+    else:
+        decimals = 3 - start_price.adjusted()
+    return format(value, f",.{decimals}f").translate(str.maketrans(",.", ".,"))
+
+
+def build_chances(
+    *,
+    request: SharesInput,
+    constants: Mapping | None,
+    base_asset: str,
+    no_spread: bool,
+    no_judgement: bool,
+    stale: bool = False,
+    broken: bool = False,
+) -> dict | None:
+    """``stale`` and ``broken`` say why the check above refused: old prices, a missing stretch."""
+    if constants is None:
+        return None
+
+    result = estimate_shares(request, constants)
+    timeframe = request.timeframe
+    frame, horizon = _FRAMES[timeframe]
+    title = f"Khả năng giá sau {horizon}"
+    span = f"Ở khung {frame}, app nhìn xa {horizon}"
+    start = _EPOCH + timedelta(milliseconds=result.from_ms)
+    end = _EPOCH + timedelta(milliseconds=result.end_ms)
+    span_over = still_line = age = None
+    if result.start_price is not None:
+        span, span_over, still_line = _price_lines(
+            result, span, horizon, start, end, dollar_token=request.pegged, timeframe=timeframe
+        )
+        age = {
+            "from_utc": _utc(start),
+            "old_from_utc": _utc(bar_close(start, timeframe) + OLD_AFTER_THE_NEXT_CLOSE),
+            "over_from_utc": _utc(end),
+        }
+    else:
+        span += "."
+
+    notices = []
+    if base_asset in _UNTRIED:
+        notices.append("Cách tính này chưa được kiểm tra trên coin này.")
+    if request.pegged:
+        notices.append(
+            "Coin này được thiết kế để giữ giá gần 1 đô. Nó vẫn có thể mất neo và giảm mạnh."
+        )
+
+    figures = tuple(
+        figure.replace(".", ",")
+        for figure in (result.shown_up, result.shown_still, result.shown_down)
+    )
+    line, join_line = _source_lines(
+        result,
+        timeframe,
+        horizon,
+        figures[1],
+        no_judgement=no_judgement,
+        stale=stale,
+        broken=broken,
+    )
+    borrowed = result.K_used == 0 and timeframe != "1M"
+    words = ("lên", "đứng yên", "xuống")
+    tiles = [
+        {"key": key, "label": f"Khả năng {word}", "figure": figure}
+        for key, word, figure in zip(("up", "still", "down"), words, figures, strict=True)
+    ]
+    shares = {"up": result.p_up, "still": result.p_still, "down": result.p_down}
+    board = None
+    if timeframe == "4H":
+        lender = None
+        if borrowed:
+            lender = "mượn từ đồng đô la khác" if "PEGGED" in result.flags else "mượn từ coin khác"
+        board_title = (
+            "Khả năng sau 24 giờ, " if borrowed else "Khả năng sau 24 giờ (cộng lại là 100%)"
+        )
+        board = {
+            "title": board_title,
+            "borrowed": lender,
+            "widths": [share * 100 for share in shares.values()],
+            "labels": [f"{word} {figure}" for word, figure in zip(words, figures, strict=True)],
+            "over_from_utc": _utc(end),
+        }
+
+    return {
+        "schema": "chances.v1",
+        "timeframe": timeframe,
+        "title": title,
+        "title_over": f"{title}: đã qua" if age is not None else None,
+        "span_line": span,
+        "span_line_over": span_over,
+        "notices": notices,
+        "source": {"line": line, "before_tiles": borrowed},
+        "join_line": join_line,
+        "tiles": tiles,
+        "half_line": _HALF_LINE,
+        "still_line": still_line,
+        "closing_line": _CLOSING_LINE,
+        "board": board,
+        "age": age,
+        "raw": {
+            "shares": shares,
+            "flags": [*result.flags, *(["NO_SPREAD"] if no_spread else [])],
+            "K_used": result.K_used,
+            "T": result.T,
+            "D": result.D,
+            "way": result.way,
+            "rung": result.rung,
+            "size_from": result.size_from,
+            "band": result.band,
+            "provider": request.venue.lower(),
+            "constants_sha256": SHARES_CONSTANTS_SHA256,
+        },
+    }
+
+
+def _price_lines(
+    result: SharesResult,
+    span: str,
+    horizon: str,
+    start: datetime,
+    end: datetime,
+    *,
+    dollar_token: bool,
+    timeframe: str,
+) -> tuple[str, str, str]:
+    start_price = result.start_price
+    if start_price is None or result.still_low is None or result.still_high is None:
+        raise ValueError("the price band needs a starting price and both edges")
+    first, last = _local(start), _local(end)
+    begin = format_price(start_price, start_price=start_price)
+    low = format_price(result.still_low, start_price=start_price)
+    high = format_price(result.still_high, start_price=start_price)
+    span += f": từ {first} đến {last}. Lên hay xuống là so với giá lúc bắt đầu, {begin} đô."
+    move = result.move_since_close
+    if move is not None:
+        if abs(move) < 0.0005:
+            movement = "gần như chưa đổi"
+        else:
+            direction = "tăng" if move > 0 else "giảm"
+            with localcontext() as context:
+                context.rounding = ROUND_HALF_UP
+                percent = abs(Decimal(str(move))) * 100
+                movement = f"{direction} {percent:.1f}%".replace(".", ",")
+        span += f" Đến lúc phân tích, giá đã {movement}."
+    over = (
+        f"Đã qua, không dùng nữa. Ba số này nói về khoảng từ {first} (giá {begin} đô) đến {last}. "
+        "Phân tích lại để có số mới."
+    )
+    still = f"Tính là gần như đứng yên nếu lúc {last} giá nằm giữa {low} và {high}."
+    if timeframe in LONG_TIMEFRAMES or dollar_token:
+        still += f" Trong {horizon} đó giá vẫn có thể đi rất xa rồi quay về."
+    else:
+        still += " Khoảng đó rất hẹp, nên nhìn càng xa thì số đứng yên càng nhỏ."
+    return span, over, still
+
+
+def _source_lines(
+    result: SharesResult,
+    timeframe: str,
+    horizon: str,
+    figure: str,
+    *,
+    no_judgement: bool,
+    stale: bool,
+    broken: bool,
+) -> tuple[str, str | None]:
+    pegged = "PEGGED" in result.flags
+    peers = "các đồng đô la khác" if pegged else "các coin khác"
+    if timeframe == "1M":
+        all_coins = "các đồng đô la" if pegged else "mọi coin"
+        return f"Số đứng yên này tính chung từ {all_coins}, không phải của riêng coin này.", None
+
+    if result.K_used == 0:
+        first = _NO_COUNT
+        if no_judgement:
+            first = _NO_JUDGEMENT
+        elif "SHORT_REQUEST" in result.flags:
+            first = _SHORT_REQUEST
+        if timeframe in {"15m", "1H"} and (
+            result.size_from == "OWN" or result.size_from.startswith("FINER:")
+        ):
+            return (
+                f"{first} Ba số dưới đây lấy mức biến động của chính nó, "
+                f"rồi ghép với số liệu của {peers}.",
+                None,
+            )
+        return f"{first} Ba số dưới đây mượn từ {peers}, chưa phải của riêng nó.", None
+
+    if result.own_from_ms is None or result.own_to_ms is None:
+        raise ValueError("the count needs its window")
+    span = _count_span(result.own_to_ms - result.own_from_ms)
+    counted = (
+        f"{result.T} quãng gần như đứng yên."
+        if result.T
+        else "không quãng nào gần như đứng yên. Chưa thấy không có nghĩa là không thể."
+    )
+    line = (
+        f"Riêng coin này: app xem lại {result.K_used} quãng {horizon} gối nhau "
+        f"trong khoảng {span} qua; {counted}"
+    )
+    if timeframe in LONG_TIMEFRAMES:
+        line += f" Số {figure} ở trên lấy từ đó, rồi cân thêm với {peers}."
+    else:
+        line += f" Số {figure} ở trên tính từ chính coin này."
+
+    join = None
+    if no_judgement and stale:
+        join = "Phần kiểm tra ở trên dừng lại vì giá đã cũ."
+    elif no_judgement and broken and result.missing > 0:
+        join = (
+            "Phần kiểm tra ở trên dừng lại vì thiếu một đoạn giá. "
+            "Ba số dưới đây vẫn tính từ chính coin này."
+        )
+    return line, join
+
+
+def _count_span(milliseconds: int) -> str:
+    hours = Decimal(milliseconds) / 3_600_000
+    if hours < 48:
+        value, unit = hours, "giờ"
+    elif hours < 730 * 24:
+        value, unit = hours / 24, "ngày"
+    else:
+        value, unit = hours / (Decimal("365.25") * 24), "năm"
+    return f"{value.to_integral_value(rounding=ROUND_HALF_UP)} {unit}"
+
+
+def _local(moment: datetime) -> str:
+    local = moment.astimezone(_VIETNAM)
+    return f"{local:%H:%M} ngày {local.day}/{local.month}"
+
+
+def _utc(moment: datetime) -> str:
+    return moment.isoformat().replace("+00:00", "Z")
+
+
+def build_snapshot_chances(
+    *,
+    snapshot: MarketSnapshot,
+    long_candles: LongCandles | None,
+    constants: Mapping,
+    base_asset: str,
+    no_judgement: bool,
+    round_trip_cost_frac: float | None = None,
+    stale: bool = False,
+) -> dict | None:
+    """Adapt either a served snapshot or a refused one to the estimator."""
+    timeframe = snapshot.timeframe
+    candles = snapshot.candles
+    finer = {}
+    short_request = False
+    if timeframe in LONG_TIMEFRAMES:
+        extended = ()
+        if (
+            candles
+            and long_candles is not None
+            and long_candles.provider == snapshot.provider
+            and long_candles.timeframe == timeframe
+        ):
+            cutoff = candles[-1].close_time_utc
+            extended = tuple(
+                candle for candle in long_candles.candles if candle.close_time_utc <= cutoff
+            )
+            if extended:
+                # The two requests can stand on either side of a close: the same exchange's newest.
+                last = extended[-1].open_time_utc
+                extended += tuple(candle for candle in candles if candle.open_time_utc > last)
+            finer = {
+                frame: _rows([candle for candle in series if candle.close_time_utc <= cutoff])
+                for frame, series in long_candles.finer.items()
+            }
+        short_request = not extended or len(extended) < len(candles)
+        candles = candles if short_request else extended[-LONG_BARS:]
+    else:
+        candles = candles[-(28 if timeframe == "1M" else 204) :]
+
+    book = snapshot.order_book
+    no_spread = (
+        book is None
+        or not book.bids
+        or not book.asks
+        or not 0 < book.bids[0].price < book.asks[0].price
+    )
+    band = round_trip_cost_frac
+    if no_spread:
+        band = 0.002
+    elif band is None:
+        band = compute_execution_realism(compute_liquidity_depth(book))["round_trip_cost_frac"]
+
+    request_price = snapshot.ticker.last_price if snapshot.ticker is not None else None
+    if request_price is None and book is not None and not no_spread:
+        request_price = (book.bids[0].price + book.asks[0].price) / 2
+
+    return build_chances(
+        request=SharesInput(
+            timeframe=timeframe,
+            request_time_ms=int(snapshot.as_of_utc.timestamp() * 1000),
+            request_price=request_price,
+            band=band,
+            venue=snapshot.provider.upper(),
+            pegged=f"{base_asset}USDT" in constants["pegged"],
+            short_request=short_request,
+            rows=_rows(candles),
+            finer=finer,
+        ),
+        constants=constants,
+        base_asset=base_asset,
+        no_spread=no_spread,
+        no_judgement=no_judgement,
+        stale=stale,
+        # The check looks at the ordinary request only: an older hole is not why it stopped.
+        broken=any(
+            later.open_time_utc != earlier.close_time_utc
+            for earlier, later in zip(snapshot.candles, snapshot.candles[1:], strict=False)
+        ),
+    )
+
+
+def _rows(candles: Sequence[MarketCandle]) -> list[ShareRow]:
+    return [
+        (
+            int(candle.open_time_utc.timestamp() * 1000),
+            candle.open,
+            candle.high,
+            candle.low,
+            candle.close,
+            candle.volume,
+        )
+        for candle in candles
+    ]
