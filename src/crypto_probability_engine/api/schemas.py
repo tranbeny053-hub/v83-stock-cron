@@ -952,7 +952,7 @@ class ChancesTile(BaseModel):
 _BORROWED = ("mượn từ coin khác", "mượn từ đồng đô la khác")
 _OFF_THE_DOLLAR = (
     "có thể sai nhiều: giá đang thấp hơn hẳn 1 đô",
-    "có thể sai nhiều: giá vừa thấp hơn hẳn 1 đô",
+    "có thể sai nhiều: giá vừa rớt xa khỏi 1 đô rồi về lại",
 )
 
 

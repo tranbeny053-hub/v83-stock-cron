@@ -457,34 +457,39 @@ def test_dollar_notice_and_still_caveat_after_depeg(price, flag):
 @pytest.mark.parametrize(
     "start,price,when",
     [
-        ("0.9899", "0.9899", "đang"),
-        ("1", "0.66", "đang"),
-        ("0.9899", None, "đang"),
-        ("0.9899", "0.99", "vừa"),
-        ("0.9899", 0.0, "đang"),
+        ("0.9899", "0.9899", "now"),
+        ("1", "0.66", "now"),
+        ("0.9899", None, "now"),
+        ("0.9899", "0.99", "back"),
+        ("0.9899", 0.0, "now"),
         ("1", 0.0, None),
         ("0.99", "0.99", None),
         ("0.99", None, None),
     ],
 )
-def test_a_dollar_token_off_its_dollar_says_that_the_still_share_may_be_too_high(
-    start, price, when
-):
+def test_a_dollar_token_off_its_dollar_says_that_the_numbers_may_be_far_off(start, price, when):
     block = build(made_up_input(pegged=True, start=start, price=price), base="USDC")
     [notice] = block["notices"]
     caution = block["board"]["caution"]
     Chances.model_validate(block)
     assert CHANCES_SCHEMA.is_valid(block)
-    if when is None:
-        assert notice.endswith("Nó vẫn có thể mất neo và giảm mạnh.") and caution is None
-    else:
-        assert caution == f"có thể sai nhiều: giá {when} thấp hơn hẳn 1 đô"
-        assert block["board"]["title"] == "Khả năng sau 24 giờ, "
-        assert notice == (
-            "Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó "
-            f"{when} thấp hơn hẳn mức đó. Cách tính này dành cho lúc nó còn giữ được giá, nên số "
-            "đứng yên dưới đây có thể quá cao và số xuống quá thấp. Nó có thể còn giảm mạnh."
-        )
+    assert caution == {
+        None: None,
+        "now": "có thể sai nhiều: giá đang thấp hơn hẳn 1 đô",
+        "back": "có thể sai nhiều: giá vừa rớt xa khỏi 1 đô rồi về lại",
+    }[when]
+    assert (block["board"]["title"] == "Khả năng sau 24 giờ, ") == (when is not None)
+    far_off = (
+        "nên ba số dưới đây có thể sai nhiều: số đứng yên quá cao, hai số kia quá thấp. Nó có thể"
+    )
+    assert notice == {
+        None: "Coin này được thiết kế để giữ giá gần 1 đô. Nó vẫn có thể mất neo và giảm mạnh.",
+        "now": "Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó đang thấp hơn hẳn mức "
+        f"đó. Cách tính này dành cho lúc nó còn giữ được giá, {far_off} còn giảm mạnh.",
+        "back": "Coin này được thiết kế để giữ giá gần 1 đô. Lúc bắt đầu tính, giá của nó thấp hơn "
+        "hẳn mức đó; đến lúc phân tích đã về gần 1 đô. Cách tính này dành cho lúc nó giữ được giá, "
+        f"{far_off} lại giảm mạnh.",
+    }[when]
     # Another coin at the same price is no dollar token.
     assert build(made_up_input(start=start, price=price))["notices"] == []
 

@@ -305,7 +305,7 @@ def test_response_schema_keeps_prior_contract_outside_ng_and_reference_additions
     # Pin the optional displays separately and retain the exact M53 contract below.
     assert "chances" not in current["required"]
     assert _canonical_sha(current["properties"].pop("chances")) == (
-        "166ce3a6f8b7c36f7311a3484f93f3c068f737d55bc027b298f7a89aa7536682"
+        "a29cd6fb8dfdf92e1ee68872b8de2a0fdbdf1652592dfdcc926b342b0f45402f"
     )
     assert "board_display" not in current["required"]
     assert _canonical_sha(current["properties"].pop("board_display")) == (

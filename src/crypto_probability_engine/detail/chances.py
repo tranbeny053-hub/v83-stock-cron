@@ -33,6 +33,24 @@ _UNTRIED = frozenset("BTC ETH SOL BNB XRP ADA DOGE WBTC WBETH BETH BNSOL".split(
 _NARROW_BAND = 0.01
 # Under this price in dollars a dollar token no longer keeps its value.
 _OFF_THE_DOLLAR = Decimal("0.99")
+_DOLLAR_CAUTIONS = {
+    "NOW": "có thể sai nhiều: giá đang thấp hơn hẳn 1 đô",
+    "BACK": "có thể sai nhiều: giá vừa rớt xa khỏi 1 đô rồi về lại",
+}
+_DOLLAR_NOTICES = {
+    None: "Coin này được thiết kế để giữ giá gần 1 đô. Nó vẫn có thể mất neo và giảm mạnh.",
+    "NOW": (
+        "Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó đang thấp hơn hẳn mức đó. "
+        "Cách tính này dành cho lúc nó còn giữ được giá, nên ba số dưới đây có thể sai nhiều: "
+        "số đứng yên quá cao, hai số kia quá thấp. Nó có thể còn giảm mạnh."
+    ),
+    "BACK": (
+        "Coin này được thiết kế để giữ giá gần 1 đô. Lúc bắt đầu tính, giá của nó thấp hơn hẳn "
+        "mức đó; đến lúc phân tích đã về gần 1 đô. Cách tính này dành cho lúc nó giữ được giá, "
+        "nên ba số dưới đây có thể sai nhiều: số đứng yên quá cao, hai số kia quá thấp. "
+        "Nó có thể lại giảm mạnh."
+    ),
+}
 # A day further back than this is named with its year.
 _NEEDS_A_YEAR = timedelta(days=180)
 _VIETNAM = timezone(timedelta(hours=7))
@@ -109,7 +127,7 @@ def build_chances(
     off_the_dollar = None
     if request.pegged:
         off_the_dollar = _off_the_dollar(result.start_price, request.request_price)
-        notices.append(_dollar_notice(off_the_dollar))
+        notices.append(_DOLLAR_NOTICES[off_the_dollar])
 
     figures = tuple(
         figure.replace(".", ",")
@@ -135,7 +153,7 @@ def build_chances(
     if timeframe == "4H":
         caution = None
         if off_the_dollar:
-            caution = f"có thể sai nhiều: giá {off_the_dollar} thấp hơn hẳn 1 đô"
+            caution = _DOLLAR_CAUTIONS[off_the_dollar]
         elif borrowed:
             caution = "mượn từ đồng đô la khác" if _dollar_peers(result) else "mượn từ coin khác"
         board = {
@@ -232,24 +250,14 @@ def _price_lines(
 
 
 def _off_the_dollar(start: Decimal | None, now: Decimal | float | str | None) -> str | None:
-    """Whether a dollar token is far below its dollar ("đang"), or was at the start ("vừa").
+    """Whether a dollar token is far below its dollar ("NOW"), or was at the start and is back.
 
     An exchange that has no last price may say 0: that is no price.
     """
     price = Decimal(str(now or 0)) or None
     if all(known is None or known >= _OFF_THE_DOLLAR for known in (start, price)):
         return None
-    return "đang" if price is None or price < _OFF_THE_DOLLAR else "vừa"
-
-
-def _dollar_notice(when: str | None) -> str:
-    if when is None:
-        return "Coin này được thiết kế để giữ giá gần 1 đô. Nó vẫn có thể mất neo và giảm mạnh."
-    return (
-        f"Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó {when} thấp hơn hẳn mức đó. "
-        "Cách tính này dành cho lúc nó còn giữ được giá, nên số đứng yên dưới đây có thể quá cao "
-        "và số xuống quá thấp. Nó có thể còn giảm mạnh."
-    )
+    return "NOW" if price is None or price < _OFF_THE_DOLLAR else "BACK"
 
 
 def _dollar_peers(result: SharesResult) -> bool:
