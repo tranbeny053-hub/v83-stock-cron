@@ -99,8 +99,10 @@ def test_the_font_is_served_as_a_font_and_never_compressed_again(encoding, query
     assert served.content == base64.b64decode(KEPT.read_text("ascii"))
     assert served.headers["content-type"] == "font/woff"
     assert served.headers["content-length"] == str(len(served.content))
-    # WOFF is compressed inside. The answer is the same for every browser, so it names no Vary.
-    assert "content-encoding" not in served.headers and "vary" not in served.headers
+    # WOFF is compressed inside: the bytes do not depend on what a browser unpacks. The only Vary
+    # allowed is the one CORS adds by itself (Starlette 1.7, the locked one, on every answer).
+    assert "content-encoding" not in served.headers
+    assert served.headers.get_list("vary") in ([], ["Origin"])
     icon = client.get("/assets/icon-180.png")
     assert icon.content[:4] == b"\x89PNG" and icon.headers["content-type"] == "image/png"
     assert served.headers["cache-control"] == icon.headers["cache-control"] == (

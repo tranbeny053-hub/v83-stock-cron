@@ -279,10 +279,12 @@ def test_the_automation_routes_bytes_and_headers_are_untouched(signed_in, asks) 
     answer = send(signed_in.app, "POST", AUTOMATION, b"{}", **JSON_TYPE, **asks)
 
     assert answer.body == expected
-    assert answer.headers == [
+    untouched = [
         ("x-governed", "yes"), ("cache-control", "no-store"),
         ("content-length", str(len(expected))), ("content-type", "application/json"),
     ]
+    # CORS may add its own header (Starlette 1.7, the locked one, on every answer), and no other.
+    assert answer.headers in (untouched, [*untouched, ("vary", "Origin")])
 
 
 @pytest.mark.parametrize(
