@@ -2,10 +2,10 @@
 
 All notable changes to this project are recorded here.
 
-## Unreleased - Three percentages for every coin and every timeframe
+## 2027-01-02 - Three percentages for every coin and every timeframe, and the release UCPE-PROD-BAKHANANG-20270102-A
 
-Owner ruling of 2026-12-31 (nine points). Built, not released: production serves e9cbeb3e (UCPE-PROD-TONGQUAN-20261230-A)
-until the owner's one deploy.
+Owner ruling of 2026-12-31 (nine points). Production serves e9cbeb3e (UCPE-PROD-TONGQUAN-20261230-A) until the owner's one
+deploy.
 
 Added:
 - Up, down and about still, in every timeframe and for every coin that an exchange lists, also where the analysis itself is
