@@ -59,6 +59,10 @@ EVENTS = frozenset(
         "persistence_reconciled",
         "persistence_admission_refused",
         "persistence_submit_failed",
+        # one question to the store after a failure, with its answer
+        "persistence_store_asked",
+        # once per stop that found saves waiting
+        "persistence_shutdown",
         # E2 (plan §8.3): the evidence reader's role, redacted, once per process start
         "evidence_reader_identity",
         "lattice_pilot_state",
@@ -102,8 +106,17 @@ FIELDS = frozenset(
         # plan §8.1's receipt for the forecast bundles (SAVED, NOT_SAVED, COMMIT_UNKNOWN) and why
         "receipt",
         "receipt_reason",
+        # the table of the first small note of the analysis that was not kept
+        "missing_note",
         # how many strict reads an unknown commit took to decide (R-1a)
         "attempts",
+        # whether the store answered the one question after a failure
+        "store_answered",
+        # the saves that a stopping app waited for, those that did not finish in time, and the
+        # analyses whose notes were not sent because of the stop
+        "saves_waited_for",
+        "saves_left",
+        "saves_without_notes",
         # the evidence reader's identity (E2): the secret's NAME, the role (ucpe_* or OTHER), the
         # verdict, and the role's capabilities as booleans and counts
         "db_url_source",

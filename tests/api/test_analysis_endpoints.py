@@ -216,7 +216,7 @@ def test_persistence_executor_has_bounded_nonblocking_admission(monkeypatch) -> 
     elapsed = time.perf_counter() - started
     assert len(executor.jobs) == capacity
     assert elapsed < 0.1
-    assert repository.unavailable_marks == 1
+    assert repository.unavailable_marks == 0, "a full queue says nothing about the store"
 
     callable_, args, kwargs = executor.jobs[0]
     assert callable_(*args, **kwargs) == "OK"
@@ -238,7 +238,7 @@ def test_persistence_executor_has_bounded_nonblocking_admission(monkeypatch) -> 
     assert callable_(*args, **kwargs) == "OK"
     executor.raise_on_submit = True
     analysis_service._submit_persistence_work(repository, work)  # noqa: SLF001
-    assert repository.unavailable_marks == 2
+    assert repository.unavailable_marks == 0, "neither does an executor that takes no job"
     executor.raise_on_submit = False
     analysis_service._submit_persistence_work(repository, work)  # noqa: SLF001
     assert len(executor.jobs) == capacity + 3
@@ -798,7 +798,7 @@ def test_recent_runs_prefers_durable_rows_and_marks_missing_detail() -> None:
 
     class DurableRepository:
         def recent_runs_for_origin(self, limit: int, *, prediction_origin: str) -> list[dict]:
-            assert limit == 100
+            assert limit == 300
             assert prediction_origin == "USER_REQUESTED"
             return [
                 {
@@ -849,8 +849,11 @@ def test_recent_runs_prefers_durable_rows_and_marks_missing_detail() -> None:
     }
 
 
-def test_recent_runs_merges_only_held_served_references_and_respects_order_and_limit() -> None:
-    client = make_client(recent_run_limit=4)
+def test_recent_runs_merges_only_held_served_references_and_respects_order_and_limit(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(app_module, "RUN_LIST_LIMIT", 4)
+    client = make_client()
     login(client)
     store = client.app.state.run_store
     store.limit = 10

@@ -1,6 +1,7 @@
 """Owner copy, gate precedence and display rounding on the current human analysis."""
 
 import itertools
+from datetime import UTC, datetime
 
 import pytest
 
@@ -29,6 +30,7 @@ def screen(
     method=PROBABILITY_TYPE,
     assessed=True,
     fractions=(0.333, 0.333, 0.334),
+    **facts,
 ):
     view = {
         "state": state,
@@ -55,7 +57,71 @@ def screen(
         providers={name: {"status": "OK"} for name in sources},
         action=action,
         probability_type=method,
+        **facts,
     )
+
+
+LAST_CLOSED = datetime(2027, 1, 5, 7, tzinfo=UTC)
+
+
+def check(aligned="2027-01-05T06:00:00Z", left="binance", right="okx"):
+    return {
+        "status": "OK", "left_provider": left, "right_provider": right,
+        "aligned_close_time_utc": aligned,
+    }
+
+
+@pytest.mark.parametrize(
+    "checks,last_closed,older",
+    [
+        ([check()], LAST_CLOSED, True),
+        ([check(left="okx", right="binance")], LAST_CLOSED, True),
+        ([check("2027-01-05T06:59:59.999999Z")], LAST_CLOSED, True),
+        ([check("2027-01-05T07:00:00Z")], LAST_CLOSED, False),
+        ([check("2027-01-05T08:00:00Z")], LAST_CLOSED, False),
+        ([check(right="other")], LAST_CLOSED, False),
+        ([], LAST_CLOSED, False),
+        ([check()], None, False),
+    ],
+)
+def test_the_sentence_says_when_only_an_older_candle_was_compared(checks, last_closed, older):
+    result = screen(
+        venue="cross_provider", cross_provider_checks=checks, last_closed_utc=last_closed
+    )
+    assert result["data"] == {
+        "label": "Dữ liệu:",
+        "word": "TỐT.",
+        "tone": "ok",
+        "text": (
+            "Giá Binance. OKX chưa có cây nến mới nhất, "
+            "nên app mới đối chiếu được cây nến trước đó."
+            if older
+            else "Giá Binance, đã đối chiếu OKX."
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    "data_state,reason,venue,text",
+    [
+        ("OK", None, "binance", "Chỉ có giá Binance."),
+        (
+            "DEGRADED",
+            "CROSS_PROVIDER_CONFLICT",
+            "binance",
+            "Hai sàn báo giá lệch nhau quá mức cho phép; app dùng giá của Binance.",
+        ),
+    ],
+)
+def test_an_older_comparison_changes_no_other_sentence(data_state, reason, venue, text):
+    result = screen(
+        data_state=data_state,
+        reason=reason,
+        venue=venue,
+        cross_provider_checks=[check()],
+        last_closed_utc=LAST_CLOSED,
+    )
+    assert result["data"]["text"] == text
 
 
 @pytest.mark.parametrize(
@@ -146,7 +212,7 @@ def test_no_screen_for_acceptance_or_unnamed_venue(kwargs):
 def test_gate_and_evidence_qualifier(block, sentence):
     reason = "Lý do: " + sentence
     assert screen(block)["no_trade"] == {
-        "headline": "KHÔNG GIAO DỊCH (NO_TRADE)",
+        "headline": "NO_TRADE: app không báo mua hay bán",
         "reason_lines": [reason],
         "framing": MARKET if block[1] == "RISK" else CHECK,
     }

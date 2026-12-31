@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="gold" cx=".34" cy=".28" r=".95"><stop offset="0" stop-color="#fffbe6" /><stop offset=".34" stop-color="#fbdc83" /><stop offset=".72" stop-color="#dca437" /><stop offset="1" stop-color="#8e5f12" /></radialGradient>
+    <radialGradient id="ground" cx=".5" cy=".42" r=".72"><stop offset="0" stop-color="#0c5a43" /><stop offset="1" stop-color="#03150f" /></radialGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#ground)" />
+  <g transform="translate(14 14)">
+    <circle cx="50" cy="51.5" r="48" fill="#5f3f09" /><circle cx="50" cy="50" r="47" fill="url(#gold)" />
+    <circle cx="50" cy="50" r="41.5" fill="none" stroke="#65430a" stroke-opacity=".5" stroke-width="2.6" stroke-dasharray="1 3.35" stroke-linecap="round" />
+    <circle cx="50" cy="50" r="37" fill="none" stroke="#65430a" stroke-width="2" />
+    <rect x="33" y="33" width="34" height="34" rx="2" fill="#03150f" stroke="#7a5211" stroke-width="3.5" />
+    <path d="M40 43l7 7-7 7" fill="none" stroke="#46ecac" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+    <g fill="#5c3c08" font-family="ui-serif, Georgia, serif" font-weight="700" font-size="14" text-anchor="middle"><text x="50" y="27">₿</text><text x="75.5" y="55">Ξ</text><text x="50" y="83">₮</text><text x="24.5" y="55">₫</text></g>
+  </g>
+</svg>

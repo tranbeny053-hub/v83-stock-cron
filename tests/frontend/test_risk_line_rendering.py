@@ -1,4 +1,4 @@
-"""Run the live risk line and its containing detail panel in the full app DOM harness."""
+"""The 24-hour loss line (risk_line.py) as the page draws it, under Node on the DOM stand-in."""
 
 import json
 import subprocess
@@ -11,42 +11,41 @@ from tests.fixtures.market_data import make_snapshot
 
 APP = (harness.ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
 DISPLAY = {
-    "title": "  marker title  ",
+    "title": "marker title",
+    "figure": "12,3%",
     "line": "  <em>marker loss</em> & more  ",
     "caveat_line": "marker caveat",
     "honesty_line": "marker honesty",
     "validation_line": "marker validation",
 }
+# The page's own, under the backend's sentence, wherever that one belongs to a figure.
+RADAR_LINE = "Nếu Radar vừa nêu coin này, ngày như vậy có thể đến thường xuyên hơn."
+NONE = [["H4", "24 giờ tới", ""], ["P", "Lần phân tích này không có số cho 24 giờ tới.", ""]]
 
 _SCRIPT = """
 const sample = {schema: "risk-line.v1", status: "AVAILABLE", display: markerDisplay};
-const shortDisplay = {title: markerDisplay.title, line: markerDisplay.line};
-function drawRisk(value) {
-  const block = renderRiskLine(value);
-  return block && block.children.map(child => [child.tagName, child.textContent, child.className]);
+const only = (...keys) => Object.fromEntries(keys.map((key) => [key, markerDisplay[key]]));
+function drawRisk(risk) {
+  const payload = {risk_line: risk};
+  board = {bands: new Map([["AA", {cells: new Map([["4H", {tile: tileOf(payload)}]])}]])};
+  return lossPart("AA", "4H", payload).children
+    .map((child) => [child.tagName, child.textContent, child.className]);
 }
-function riskPanel(extra) {
-  const payload = {decision_synthesis: {model_quality_summary: {}}, ...extra};
-  renderStructuredDetail(payload, payload.detail_view);
-  return detailPanel.children.filter(child => child.tagName === "SECTION")
-    .map(child => child.children[0].textContent);
-}
-const invalid = [
-  undefined, null, "string", [], {...sample, schema: "risk-line.v2"},
-  {...sample, display: {...shortDisplay, title: "  "}},
-  {...sample, display: {...shortDisplay, line: "  "}},
-  {schema: sample.schema},
+const {figure, ...withoutFigure} = markerDisplay;
+const {validation_line, ...withoutLabel} = markerDisplay;
+const none = [
+  undefined, null, "string", [], {schema: sample.schema}, {...sample, display: null},
+  {...sample, display: withoutFigure}, {...sample, display: withoutLabel},
+  {...sample, status: "SOMETHING_NEW"}, {...sample, status: "UNAVAILABLE", display: only("title")},
 ];
-const changed = {loss_frac: 0.99, loss_pct_1dp: "99.0", status: "UNAVAILABLE", reason: "marker"};
+const changed = {loss_frac: 0.99, loss_pct_1dp: "99.0", reason: "marker"};
 console.log(JSON.stringify({
   available: drawRisk(sample),
-  unavailable: drawRisk({...sample, status: "UNAVAILABLE", display: shortDisplay}),
-  skipped: drawRisk({...sample, display: {...shortDisplay, caveat_line: " ", honesty_line: 4}}),
-  invalid: invalid.map(drawRisk),
+  unavailable: drawRisk({...sample, status: "UNAVAILABLE", display: only("title", "line")}),
+  quiet: drawRisk({...sample, display: {...markerDisplay, caveat_line: " ", honesty_line: 4}}),
+  none: none.map(drawRisk),
   variants: Object.entries(changed).map(([key, value]) => drawRisk({...sample, [key]: value})),
-  live: riskPanel({risk_line: sample}),
-  absent: riskPanel({}),
-  nested: riskPanel({detail_view: {risk_line: sample}}),
+  nested: drawRisk({detail_view: {risk_line: sample}}),
 }));
 """
 
@@ -64,42 +63,33 @@ def rendered():
     return json.loads(result.stdout)
 
 
-def test_available_preserves_literal_markup_spacing_and_classes(rendered):
+def test_the_whole_line_is_shown_as_it_was_sent(rendered):
     assert rendered["available"] == [
-        ["H3", DISPLAY["title"], ""],
+        ["H4", DISPLAY["title"], ""],
+        ["B", f"Hơn {DISPLAY['figure']}", "figure"],
         ["P", DISPLAY["line"], ""],
-        ["P", DISPLAY["caveat_line"], "muted"],
-        ["P", DISPLAY["honesty_line"], "muted"],
-        ["P", DISPLAY["validation_line"], "muted not-validated"],
+        ["P", RADAR_LINE, ""],
+        ["P", DISPLAY["caveat_line"], "aside"],
+        ["P", DISPLAY["honesty_line"], "aside"],
+        ["P", DISPLAY["validation_line"], "seal"],
     ]
 
 
-def test_unavailable_and_invalid_optional_lines(rendered):
-    assert (
-        rendered["unavailable"]
-        == rendered["skipped"]
-        == [
-            ["H3", DISPLAY["title"], ""],
-            ["P", DISPLAY["line"], ""],
-        ]
-    )
+def test_no_figure_is_the_backends_sentence_and_a_blank_line_is_none(rendered):
+    assert rendered["unavailable"] == [
+        ["H4", DISPLAY["title"], ""],
+        ["P", DISPLAY["line"], ""],
+    ]
+    assert rendered["quiet"] == [*rendered["available"][:4], rendered["available"][-1]]
 
 
-def test_invalid_blocks_return_null(rendered):
-    assert rendered["invalid"] == [None] * 8
+def test_a_line_that_cannot_be_read_shows_no_figure(rendered):
+    assert rendered["none"] == [NONE] * 10
+    assert rendered["nested"] == NONE, "only the analysis's own field counts"
 
 
-def test_non_display_fields_have_no_effect(rendered):
-    assert rendered["variants"] == [rendered["available"]] * 4
-
-
-def test_only_top_level_block_follows_checks(rendered):
-    baseline = rendered["absent"]
-    index = baseline.index("Decision") + 1
-    assert baseline[index] == "Model Quality"
-    assert DISPLAY["title"] not in baseline
-    assert rendered["nested"] == baseline
-    assert rendered["live"] == [*baseline[:index], DISPLAY["title"], *baseline[index:]]
+def test_the_measured_fractions_are_never_worked_with(rendered):
+    assert rendered["variants"] == [rendered["available"]] * 3
 
 
 def test_backend_copy_stays_out_of_app():
@@ -112,6 +102,11 @@ def test_backend_copy_stays_out_of_app():
     assert available["status"] == "AVAILABLE"
     blocks = [available]
     blocks.extend(risk_line.unavailable_risk_line(key) for key in risk_line._UNAVAILABLE_LINES)
+    # One sentence stands on the page itself as well: the label of every figure, whole, under the
+    # board, because beside a coin there is only its first half.
+    label = available["display"]["validation_line"]
+    code = "\n".join(line for line in APP.splitlines() if not line.lstrip().startswith("//"))
+    assert code.count(label) == 1 and "legend" in code[: code.index(label)][-600:]
     for block in blocks:
         for text in block["display"].values():
-            assert text not in APP
+            assert text == label or text not in code, text

@@ -666,6 +666,23 @@ def test_venue_failure_never_falls_back(recording_client, source, provider, base
     assert raised.value is error
 
 
+@pytest.mark.parametrize("coin", ["A", "C", "F", "G", "S", "T", "U", "W"])
+def test_a_stored_forecast_of_a_one_letter_coin_is_scored(recording_client, coin) -> None:
+    """Audit finding F3: the scoring job refused the name that the app had stored."""
+
+    prediction = {
+        **_prediction_for_timeframe("15m"),
+        "symbol": f"{coin}USDT",
+        "normalized_symbol": f"{coin}/USDT",
+    }
+    recording_client.payload = _binance_payload(prediction)
+    repo = RecordingRepository([prediction])
+    now = _dt(prediction["horizon_end_utc"]) + timedelta(hours=1)
+
+    assert _resolve(repo, now_utc=now) == _stats(due=1, resolved=1)
+    assert recording_client.calls[0]["params"]["symbol"] == f"{coin}USDT"
+
+
 def test_outage_longer_than_latest_50_bars_resolves_exact_target(recording_client) -> None:
     prediction = _prediction_for_timeframe("15m")
     recording_client.payload = _binance_payload(prediction)

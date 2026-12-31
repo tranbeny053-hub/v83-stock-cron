@@ -193,7 +193,7 @@ def test_with_nothing_to_show_the_row_reads_unavailable(rows: dict[str, str], na
 def one_outcome() -> tuple[dict, dict[str, list[str]]]:
     """One analysis of the real service (human route) on the fixture candles, with the evidence
     the classifier gives for one resolved outcome, and its screens as the real app.js renders them:
-    live (single, batch, detail) and read back as a saved run (history)."""
+    live (its cell and its detail) and read back as a saved run (history)."""
 
     evidence = classify_directional_skill(1, 1)
     with pytest.MonkeyPatch.context() as patch:
@@ -225,15 +225,13 @@ def test_the_analysis_has_one_resolved_outcome(one_outcome: tuple[dict, dict]) -
     assert evidence["directional_evidence_hold"] is False
 
 
-@pytest.mark.parametrize("surface", ["single", "batch", "detail"])
 def test_the_decision_views_evidence_row_reads_one_resolved_outcome(
-    one_outcome: tuple[dict, dict], surface: str
+    one_outcome: tuple[dict, dict],
 ) -> None:
-    """The Decision view leads each live surface, and its "Evidence" row reads "1 resolved
-    outcome"."""
+    """The Decision view's "Evidence" row reads "1 resolved outcome"."""
 
     _payload, screens = one_outcome
-    screen = screens[surface]
+    screen = screens["detail"]
     assert screen.count("Evidence") == 1, screen
     assert screen[screen.index("Evidence") + 1] == ROW_FOR_ONE
 
@@ -242,7 +240,7 @@ def test_no_screen_line_reads_one_resolved_outcomes(one_outcome: tuple[dict, dic
     """No line of any surface, live or read back, says "1 resolved outcomes"."""
 
     _payload, screens = one_outcome
-    assert set(screens) == {"single", "batch", "detail", "history"}
+    assert set(screens) == {"board", "detail", "history"}
     for surface, screen in screens.items():
         assert screen, surface
         assert not [line for line in screen if WRONG_NUMBER_FOR_ONE in line], surface

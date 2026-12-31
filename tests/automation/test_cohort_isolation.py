@@ -146,6 +146,9 @@ def test_isolated_and_recorded_analyses_are_byte_identical_but_for_the_human_vie
         assert "first_screen" not in isolated
         assert "first_screen" not in isolated_input and "first_screen" not in recorded_input
         assert human.pop("first_screen")["schema"] == "first-screen.v1"
+        assert "board_display" not in isolated
+        assert "board_display" not in isolated_input and "board_display" not in recorded_input
+        assert human.pop("board_display")["schema"] == "board-display.v1"
         assert "risk_line" not in isolated
         assert "risk_line" not in isolated_input and "risk_line" not in recorded_input
         assert "risk_line" in human

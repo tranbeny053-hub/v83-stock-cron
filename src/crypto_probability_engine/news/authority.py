@@ -130,11 +130,14 @@ def _entity_tags(text: str, *, symbol: str) -> tuple[str, ...]:
     }
     terms = set(aliases.get(base, (base.lower(), f"${base.lower()}")))
     if base not in {"BTC", "ETH", "SOL", "USDT"} and len(base) <= 2:
+        # Too short to stand alone in a sentence: only the ticker or the whole pair names it.
         terms.discard(base.lower())
+        terms.add(f"{base.lower()}/usdt")
     tags: list[str] = []
     for term in sorted(terms, key=len, reverse=True):
         if term.startswith("$"):
-            pattern = re.escape(term)
+            # The whole ticker: "$S" is not the beginning of "$SOL".
+            pattern = rf"{re.escape(term)}(?![a-z0-9_])"
         else:
             pattern = rf"\b{re.escape(term)}\b"
         if re.search(pattern, text):

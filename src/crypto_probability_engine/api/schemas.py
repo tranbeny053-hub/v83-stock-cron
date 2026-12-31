@@ -46,6 +46,16 @@ class ErrorCode(StrEnum):
 
 
 JsonObject = dict[str, Any]
+# A moment in UTC to the second, written as the page reads it: "2026-12-29T04:00:00Z".
+UtcSecond = Annotated[
+    str,
+    Field(
+        pattern=(
+            r"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
+            r"T([01][0-9]|2[0-3])(:[0-5][0-9]){2}Z$"
+        )
+    ),
+]
 
 
 class ErrorEnvelope(BaseModel):
@@ -797,15 +807,7 @@ class RiskLine(BaseModel):
     horizon_hours: Literal[24]
     quantile_p: Literal[0.05]
     validated: Literal[False]
-    anchor_close_utc: Annotated[
-        str,
-        Field(
-            pattern=(
-                r"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
-                r"T([01][0-9]|2[0-3])(:[0-5][0-9]){2}Z$"
-            )
-        ),
-    ] | None
+    anchor_close_utc: UtcSecond | None
     loss_frac: Annotated[float, Field(gt=0, lt=1)] | None
     loss_pct_1dp: Annotated[str, Field(pattern=r"^[0-9]+\.[0-9]$")] | None
     display: AvailableRiskLineDisplay | RiskLineDisplay
@@ -876,6 +878,67 @@ class FirstScreen(BaseModel):
     old_chances: OldChancesDisplay | None
 
 
+class BoardFalls(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    blocks: int = Field(ge=0, le=5)
+    averaged: int = Field(ge=1)
+    span: str
+    fall: str | None
+    level: str
+    line: str
+
+    @model_validator(mode="after")
+    def no_block_without_a_fall(self) -> BoardFalls:
+        if self.blocks and self.fall is None:
+            raise ValueError("red blocks need a fall")
+        return self
+
+
+class BoardExample(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    amount_vnd: Literal[1_000_000]
+    loss_over_vnd: int = Field(ge=1_000, lt=1_000_000, multiple_of=1_000)
+    line: str
+
+
+class BoardAge(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    from_utc: UtcSecond
+    old_from_utc: UtcSecond
+    over_from_utc: UtcSecond
+
+    @model_validator(mode="after")
+    def in_order(self) -> BoardAge:
+        start, old, over = (
+            datetime.fromisoformat(value)
+            for value in (self.from_utc, self.old_from_utc, self.over_from_utc)
+        )
+        if not start < old < over:
+            raise ValueError("a result counts first, then gets old, then is over")
+        return self
+
+
+class BoardDisplay(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, serialize_by_alias=True)
+
+    schema_name: Literal["board-display.v1"] = Field(alias="schema")
+    falls: BoardFalls | None
+    example: BoardExample | None
+    loss_note: str | None
+    age: BoardAge | None
+
+    @model_validator(mode="after")
+    def beside_a_figure_together(self) -> BoardDisplay:
+        if (self.example is None) != (self.loss_note is None):
+            raise ValueError("the example and the note stand beside the same figure")
+        if self.example is not None and self.age is None:
+            raise ValueError("a figure has its times")
+        return self
+
+
 class AnalysisResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -926,6 +989,7 @@ class AnalysisResponse(BaseModel):
     reference_state: LeanReferenceState | None = None
     risk_line: RiskLine | None = None
     first_screen: FirstScreen | None = None
+    board_display: BoardDisplay | None = None
     debug: JsonObject
     analysis_hash: str
 

@@ -106,7 +106,8 @@ def test_a_refused_admission_and_a_failed_submission_are_recorded(
     analysis_service._PERSISTENCE_ADMISSION.acquire()
     _submit_persistence_work(repository, _work("run-refused"))
     (refused,) = _events("persistence_admission_refused", "run-refused")
-    assert refused["repository"] == "_FailingRepository" and repository.marked is True
+    assert refused["repository"] == "_FailingRepository"
+    assert repository.marked is False, "a full queue says nothing about the store"
 
     class _BrokenExecutor:
         def submit(self, *_args: object) -> None:
@@ -117,4 +118,5 @@ def test_a_refused_admission_and_a_failed_submission_are_recorded(
     _submit_persistence_work(repository, _work("run-submit-failed"))
     (failed,) = _events("persistence_submit_failed", "run-submit-failed")
     assert failed["error_class"] == "RuntimeError"
+    assert repository.marked is False, "neither does an executor that takes no job"
     assert analysis_service._PERSISTENCE_ADMISSION.acquire(blocking=False), "the permit came back"

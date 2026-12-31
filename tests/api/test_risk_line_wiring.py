@@ -33,6 +33,8 @@ BASE_RESPONSE_SHA256 = {
     "BTC": "856058b54978565ede005bd59de1fe035ed51f55984a4778be07a710f6b9c9b3",
     "XRP": "fbc76a8b06f4e9842614a7ee5f5ee958a6ecf9846c8fbd323d280dc27c76dd99",
 }
+# What the board gets only beside an available loss line.
+BESIDE_THE_FIGURE = ("example", "loss_note")
 
 
 @pytest.fixture(autouse=True)
@@ -61,6 +63,9 @@ def test_default_off_and_whole_response_unchanged(monkeypatch, symbol):
     assert "risk_line" not in off
     baseline = off.copy()
     assert baseline.pop("first_screen")["schema"] == "first-screen.v1"
+    board = baseline.pop("board_display")
+    assert board["schema"] == "board-display.v1"
+    assert [board[part] for part in BESIDE_THE_FIGURE] == [None, None]
     canonical = json.dumps(baseline, sort_keys=True, separators=(",", ":")).encode()
     assert hashlib.sha256(canonical).hexdigest() == BASE_RESPONSE_SHA256[symbol]
     monkeypatch.setattr(service, "RISK_LINE_ENABLED", True)
@@ -70,6 +75,10 @@ def test_default_off_and_whole_response_unchanged(monkeypatch, symbol):
     assert on["decision_brief"]["action"] == "NO_TRADE"
     assert on["gate_result"]["hard_blocks"]
     assert on.pop("risk_line")["status"] == "AVAILABLE"
+    # The board's example and note stand beside the line's figure; nothing else follows.
+    assert on["board_display"]["example"]["amount_vnd"] == 1_000_000
+    for part in BESIDE_THE_FIGURE:
+        assert on["board_display"].pop(part) and off["board_display"].pop(part) is None
     assert on == off
 
 
@@ -91,6 +100,9 @@ def test_persistence_work_and_held_payload_unchanged(monkeypatch, symbol):
     on, held_on, work_on = run()
     assert work_on == work_off
     assert held_on.pop("risk_line") == on.pop("risk_line")
+    for payload in (held_on, held_off, on, off):
+        for part in BESIDE_THE_FIGURE:
+            payload["board_display"].pop(part)
     assert held_on == held_off
     assert on == off
 
@@ -146,6 +158,8 @@ def test_provider_degraded_does_not_change_the_line_or_gates(monkeypatch):
     on = _analyze(symbol="XRP")
     assert on["provider_state"]["status"] == "PROVIDER_DEGRADED"
     assert on.pop("risk_line")["status"] == "AVAILABLE"
+    for part in BESIDE_THE_FIGURE:
+        assert on["board_display"].pop(part) and off["board_display"].pop(part) is None
     assert on == off
 
 
@@ -167,6 +181,7 @@ def test_out_of_scope_has_no_key(monkeypatch, kwargs):
     assert "risk_line" not in response
     if "timeframe" not in kwargs:
         assert "first_screen" not in response
+        assert "board_display" not in response
 
 
 def test_non_usdt_quote(monkeypatch):
@@ -195,6 +210,7 @@ def test_oos_arm(monkeypatch, frozen_market):
     response = _analyze(origin="SCHEDULED_SHADOW_EVIDENCE", pair_context=pair, arm=OOSArm.BASELINE)
     assert "risk_line" not in response
     assert "first_screen" not in response
+    assert "board_display" not in response
 
 
 def test_radar_evidence_is_byte_identical(monkeypatch):
@@ -204,6 +220,7 @@ def test_radar_evidence_is_byte_identical(monkeypatch):
         analysis = _analyze(isolated=True)
         assert "risk_line" not in analysis
         assert "first_screen" not in analysis
+        assert "board_display" not in analysis
         evidence = build_radar_evidence(
             analysis,
             request=RadarEvidenceRequest(
@@ -322,7 +339,12 @@ def test_all_writes_and_reopened_detail_exclude_risk_line(monkeypatch, symbol, u
     block = payload["risk_line"]
     assert block["status"] == "AVAILABLE"
     names = {name for name, _, _ in writes}
-    assert {"save_timeframe_result", "save_provider_observation"} <= names
+    if use_rest:
+        # The REST writer's notes are sent beside its own methods (persistence/note_writes.py).
+        assert store.sent("POST", "analysis_timeframe_results") == 1
+        assert store.sent("POST", "provider_observations") == 1
+    else:
+        assert {"save_timeframe_result", "save_provider_observation"} <= names
     if use_rest and symbol == "XRP":
         assert "save_forecast_bundle" in names
         assert store.sent("POST", FORECAST) == 1
@@ -337,7 +359,7 @@ def test_all_writes_and_reopened_detail_exclude_risk_line(monkeypatch, symbol, u
         assert store.bodies
     assert_absent((writes, store.bodies, detail.json()), block)
 
-    assert "first_screen" not in detail.json()
+    assert "first_screen" not in detail.json() and "board_display" not in detail.json()
     assert payload.pop("first_screen")["schema"] == "first-screen.v1"
 
     # Same frozen run through a fresh repository, with only the optional builder absent.

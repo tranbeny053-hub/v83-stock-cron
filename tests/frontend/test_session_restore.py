@@ -1,156 +1,51 @@
+"""A session that is still open is taken up at once when the page loads, and a closed one silently
+shows the sign-in: nothing is asked of the person, and no error is shown."""
+
 from __future__ import annotations
 
-import json
-import re
-import subprocess
-from pathlib import Path
+import pytest
+from app_source import app_code
+from page_stand_in import run_page
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def _extract_function(source: str, name: str) -> str:
-    function_start = source.index(f"function {name}(")
-    async_start = function_start - len("async ")
-    start = async_start if source[async_start:function_start] == "async " else function_start
-    opening_brace = source.index("{", function_start)
-    depth = 0
-    for index in range(opening_brace, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return source[start : index + 1]
-    raise AssertionError(f"Could not extract {name}")
-
-
-def _restore_states() -> dict[str, object]:
-    source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
-    restore_session = _extract_function(source, "restoreSession")
-    script = f"""
-let probeResult = true;
-let sessionGeneration = 7;
-let sequence = [];
-const calls = {{ loadSystemStatus: 0, clearOperatorData: 0 }};
-function fakeElement(initialClasses, initialText) {{
-  const classes = new Set(initialClasses);
-  return {{
-    classList: {{
-      add(value) {{ classes.add(value); }},
-      remove(value) {{
-        if (value === "hidden" && this === workspace.classList) {{
-          sequence.push("workspace shown");
-        }}
-        classes.delete(value);
-      }},
-      contains(value) {{ return classes.has(value); }},
-    }},
-    get textContent() {{ return initialText; }},
-    set textContent(value) {{ initialText = value; }},
-  }};
-}}
-const loginPanel = fakeElement([], "");
-const workspace = fakeElement(["hidden"], "");
-const logoutButton = fakeElement(["hidden"], "");
-const sessionStatus = fakeElement([], "Locked");
-const loginStatus = fakeElement([], "");
-const document = {{
-  querySelector(selector) {{
-    if (selector === "#logoutButton") return logoutButton;
-    return {{}};
-  }},
-}};
-async function loadSystemStatus() {{
-  calls.loadSystemStatus += 1;
-  return probeResult;
-}}
-function clearOperatorData() {{
-  calls.clearOperatorData += 1;
-  sequence.push("operator data cleared");
-}}
-function updateRefreshButton() {{}}
-{restore_session}
-function snapshot(result, initialGeneration) {{
-  return {{
-    result,
-    workspaceHidden: workspace.classList.contains("hidden"),
-    loginHidden: loginPanel.classList.contains("hidden"),
-    logoutHidden: logoutButton.classList.contains("hidden"),
-    sessionStatus: sessionStatus.textContent,
-    loginStatus: loginStatus.textContent,
-    clearOperatorData: calls.clearOperatorData,
-    loadSystemStatus: calls.loadSystemStatus,
-    generationDelta: sessionGeneration - initialGeneration,
-    sequence: [...sequence],
-  }};
-}}
-(async () => {{
-  const successGeneration = sessionGeneration;
-  const success = snapshot(await restoreSession(), successGeneration);
-
-  probeResult = false;
-  sessionGeneration = 19;
-  sequence = [];
-  calls.loadSystemStatus = 0;
-  calls.clearOperatorData = 0;
-  loginPanel.classList.remove("hidden");
-  workspace.classList.add("hidden");
-  logoutButton.classList.add("hidden");
-  sessionStatus.textContent = "Initial session status";
-  loginStatus.textContent = "";
-  const failureGeneration = sessionGeneration;
-  const failure = snapshot(await restoreSession(), failureGeneration);
-
-  console.log(JSON.stringify({{ success, failure }}));
-}})();
+_SEE = """
+  return {
+    workspaceHidden: hidden("#workspace"), signInHidden: hidden("#loginPanel"),
+    sessionStatus: $("#sessionStatus").textContent, loginStatus: $("#loginStatus").textContent,
+    generation: sessionGeneration, order, asked: requests.map((one) => one.path),
+  };
 """
-    completed = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
+# The order of what happens: the old data go, then the page is shown, then it is painted for work.
+_ORDER = """
+const order = [];
+const started = () => ({ setMode: (mode) => order.push(`decor: ${mode}`), setOn() {}, burst() {} });
+createDecor = started;
+serve = (path) => (path === "/v1/build-info" ? { status: 200, body: {} } : first);
+"""
+
+
+def test_an_open_session_is_taken_up_at_once() -> None:
+    state = run_page(
+        _SEE,
+        before=_ORDER + "const first = { status: 200, body: {} };",
     )
-    return json.loads(completed.stdout)
+    assert state["workspaceHidden"] is False and state["signInHidden"] is True
+    assert (state["sessionStatus"], state["loginStatus"]) == ("Ready", "")
+    assert state["generation"] == 1 and state["order"] == ["decor: work"]
+    # Who is asked: is the session open, and then for the list of followed coins. No analysis.
+    assert state["asked"] == ["/v1/build-info", "/v1/system_status", "/v1/watchlist"]
 
 
-def test_restore_session_success() -> None:
-    success = _restore_states()["success"]
-
-    assert success == {
-        "result": True,
-        "workspaceHidden": False,
-        "loginHidden": True,
-        "logoutHidden": False,
-        "sessionStatus": "Ready",
-        "loginStatus": "",
-        "clearOperatorData": 1,
-        "loadSystemStatus": 1,
-        "generationDelta": 1,
-        "sequence": ["operator data cleared", "workspace shown"],
-    }
+@pytest.mark.parametrize("first", ["{ status: 401, body: {} }", "null"])
+def test_a_closed_session_or_no_network_shows_the_sign_in_and_says_nothing(first: str) -> None:
+    state = run_page(_SEE, before=_ORDER + f"const first = {first};")
+    assert state["workspaceHidden"] is True and state["signInHidden"] is False
+    assert (state["sessionStatus"], state["loginStatus"]) == ("Chưa đăng nhập", "")
+    assert state["generation"] == 0 and state["order"] == []
+    assert state["asked"] == ["/v1/build-info", "/v1/system_status"]
 
 
-def test_restore_session_failure_is_silent_and_does_not_mutate_ui() -> None:
-    failure = _restore_states()["failure"]
-
-    assert failure == {
-        "result": False,
-        "workspaceHidden": True,
-        "loginHidden": False,
-        "logoutHidden": True,
-        "sessionStatus": "Initial session status",
-        "loginStatus": "",
-        "clearOperatorData": 0,
-        "loadSystemStatus": 1,
-        "generationDelta": 0,
-        "sequence": [],
-    }
-
-
-def test_restore_session_boot_and_source_contract() -> None:
-    source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
-    restore_session = _extract_function(source, "restoreSession")
-    boot = source[source.rindex("renderTimeframePlaceholders(singleResult);") :]
-
-    assert re.search(r"updateRefreshButton\(\);\s*void restoreSession\(\);", boot)
-    assert "api(" not in restore_session
+def test_it_is_the_last_thing_the_page_starts() -> None:
+    code = app_code()
+    assert code.rstrip().endswith("void restoreSession();")
+    start = code.index("async function restoreSession() {")
+    assert "api(" not in code[start : code.index("\n}\n", start)], "loadSystemStatus asks"

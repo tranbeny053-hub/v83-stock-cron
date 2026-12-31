@@ -48,7 +48,7 @@ let resetCalls = 0;
 let hidden = false;
 let apiImpl = async () => ({{}});
 const loginStatus = {{ textContent: "" }};
-const workspace = {{ classList: {{ contains: (name) => name === "hidden" && hidden }} }};
+const workspace = {{ get hidden() {{ return hidden; }} }};
 async function api(path, options = {{}}) {{ return apiImpl(path, options); }}
 function resetToLoggedOut() {{
   resetCalls += 1;
@@ -164,12 +164,11 @@ def test_api_call_sites_have_explicit_session_classification() -> None:
             # require_app_session: an app-session 401 expires the normal workspace session.
             ("sessionApi", "/v1/system_status"): 1,
             ("sessionApi", "/v1/analyze"): 1,
-            ("sessionApi", "/v1/analyze/detail/${payload.run_id}"): 1,
+            ("sessionApi", "/v1/analyze/detail/${encodeURIComponent(run.run_id)}"): 1,
             ("sessionApi", "/v1/analyze/receipt/${encodeURIComponent(payload.run_id)}"): 1,
             ("sessionApi", "/v1/runs"): 2,
             ("sessionApi", "/v1/calibration"): 1,
-            ("sessionApi", "/v1/analyze_batch"): 1,
-            ("sessionApi", "/v1/watchlist"): 2,
+            ("sessionApi", "/v1/watchlist"): 3,
             ("sessionApi", "/v1/watchlist/${encodeURIComponent(symbol)}"): 1,
         }
     )

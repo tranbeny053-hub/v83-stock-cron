@@ -127,6 +127,10 @@ def test_a_saved_run_reads_the_gate_authority_its_live_analysis_read(
         rest = {key: value for key, value in saved["gates"].items() if key != "blocks"}
         assert rest == {key: value for key, value in live.items() if key != "blocks"}, facts
         assert saved["gates_note"] is None
+        # The head of the result: the live analysis's own words, or none where it has none.
+        trade = payload["first_screen"]["no_trade"]
+        assert saved["no_trade_headline"] == (trade["headline"] if trade else None), facts
+        assert (saved["no_trade_headline"] is None) == bool(facts.get("kill")), facts
         # The same-session copy (not sanitized) reads the same as the stored copy.
         held = saved_run_view.attach_saved_run_view(payload["detail_view"])
         assert held["saved_run_view"] == saved, facts
@@ -144,6 +148,7 @@ def test_a_saved_run_shows_what_its_record_holds_and_none_for_what_it_does_not(
         "schema_version",
         "gates",
         "gates_note",
+        "no_trade_headline",
         "disposition",
         "gate_action",
         "hard_blocks",
@@ -792,6 +797,7 @@ def test_a_malformed_stored_gate_result_is_never_framed_and_the_view_says_so(
     saved = read["saved_run_view"]
     assert saved["gates"] is None and saved["disposition"] is None
     assert saved["gate_action"] is None and saved["hard_blocks"] is None
+    assert saved["no_trade_headline"] is None
     assert saved["gates_note"] == (
         "No gate result can be read from this saved analysis, so no gate framing is shown."
     )
@@ -837,6 +843,7 @@ def test_a_gate_result_that_does_not_say_whether_the_gates_passed_is_not_read_as
     assert saved["gates_note"] == saved_run_view.GATES_NOT_READABLE
     assert saved["disposition"] is None, "what the record does not hold is not made up"
     assert saved["gate_action"] is None and saved["hard_blocks"] is None
+    assert saved["no_trade_headline"] is None
     assert saved["evidence"]["directional_evidence_hold"] is None
     written = json.dumps(saved)
     assert gate_kinds.NO_HARD_GATE not in written and "ELEVATED_RISK_AVOID" not in written

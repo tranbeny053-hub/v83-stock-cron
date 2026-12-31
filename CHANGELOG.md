@@ -2,6 +2,55 @@
 
 All notable changes to this project are recorded here.
 
+## 2026-12-30 - One board for all coins, the whole app in Vietnamese, and the release UCPE-PROD-TONGQUAN-20261230-A
+
+Owner rulings of 2026-12-29: build on now, not only maintenance; the drawing and its words (11 points); the age of a result and
+the last sentences (6 points). Production serves 2eea158a (UCPE-PROD-FIRSTSCREEN-20261228-A) until the owner's one deploy.
+
+Added:
+- One board: up to five coins, each in all six timeframes, for one press. A coin stands in one band: how much the next 24 hours
+  may take (4H loss line) with "App chưa kiểm chứng.", and six cells that say where it has fallen too hard before. A cell opens
+  the detail in place, without a request. Coins stand in the order entered; nothing is ranked, by order, colour or size.
+- NO_TRADE stands in the part that stays in sight, with its reason, counted from the answers, and in the detail of every
+  analysis for which the backend sends it (not in an emergency stop or where data are missing: those say so).
+- `board_display` (`detail/board_display.py`, schema `board-display.v1`), for the owner's own analyses only: 0 to 5 red
+  blocks, the sentence about the worst falls as real falls of the price, a fixed example in đồng, and the times when a figure
+  gets old and is over. Built after `analysis_hash`, never saved, never scored. A cell is red only where the gate warns.
+- The age of a result: once the next 4-hour close is due the board says in amber that its figures are old; after 24 hours the
+  loss figure and the example are gone. The page compares the backend's times with its clock and never asks again by itself.
+- The page speaks plain Vietnamese: every label, reason and error. Code and backend JSON keep their English sentences as the
+  meaning; one table in `frontend/app.js` (VI-TABLE) shows them in Vietnamese. The tab "Kỹ thuật" stays English.
+- "Dán tin RADAR vào đây": a pasted Radar message fills in its coins; its stocks and gold are offered and never chosen.
+  `#coins=STRK,HOME` in the address fills the list too. Neither starts an analysis.
+- Beside every loss figure: for a coin Radar has just named such days may come more often (counted on old prices).
+- A new look, drawn for the phone first: an arcade machine in a neon city, with a pixel font of our own (`scripts/make_font.py`,
+  kept as text), a name and a picture for the home screen. Decoration never answers a result and rests with reduced motion.
+- After a failed save the store is asked once whether it still works; if it answers, the saves that wait are sent. Nothing is
+  sent twice (`persistence/store_question.py`, the owner's word beside S8).
+
+Changed:
+- The save queue holds 36 (one press is 30). A full queue, a failed note or a snapshot that cannot be built costs only the
+  analysis concerned. A stopping app waits at most 20 s for the saves it has accepted; what is not stored by then is lost.
+- History lists the newest 300 of the owner's analyses, however many automatic ones lie between, and a record looks like a live
+  detail. Opening the history or the watchlist can no longer stop saving for 60 seconds.
+- Answers are compressed (one analysis 59 KB -> 10 KB), except /healthcheck, the sign-in and the F1 automation route.
+- New head of a result, "NO_TRADE: app không báo mua hay bán", and new title of the loss line. The old up/down chances stand in
+  a closed fold that says they are no better than a coin toss.
+
+Removed: the tabs "Single" and "Batch", the cards, the heat colours, the comparison of one timeframe. `/v1/analyze_batch` stays.
+
+Fixed (found by the hunts of 2026-12-29):
+- A small note that could not be stored made the app drop the forecast. The forecast now goes first.
+- Coins with a one-letter name (A, C, F, G, S, T, U, W) can be analysed, and their stored forecasts are scored.
+- A remembered market answer ends when its open candle closes, so two analyses around a close no longer disagree.
+- The first screen says "đã đối chiếu OKX" only when the newest candle was compared; otherwise it says which one was.
+- A news headline is tagged with a coin only by its whole ticker, and a news link is stored only for a stored article.
+- "Vì sao?" no longer makes a scrolled page jump to the top.
+
+Unchanged: score, gates, action rules, H2, NO_TRADE, the loss line's formula and conditions, the scoring rules, the database,
+`persistence/repository.py` and `config/settings.py` (pinned). For the next release, by the owner's ruling: two rare scoring cases
+(F4, F7) and the notebook "Lần trước tôi xem mã này".
+
 ## 2026-12-28 - A Vietnamese first screen, alarms, a quarterly backup, and the release UCPE-PROD-FIRSTSCREEN-20261228-A
 
 Owner ruling of 2026-12-28: the product is a market monitor with an honest risk gauge; after this bundle, maintenance.

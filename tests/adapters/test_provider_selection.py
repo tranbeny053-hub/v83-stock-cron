@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from crypto_probability_engine.adapters import provider_selection
 from crypto_probability_engine.adapters.provider_selection import (
     ProviderSelectionError,
     clear_provider_cache,
@@ -11,7 +12,7 @@ from crypto_probability_engine.adapters.symbol_universe import ProviderSymbolUni
 from crypto_probability_engine.adapters.types import MarketSnapshot, ProviderError
 from crypto_probability_engine.config.settings import Settings
 from crypto_probability_engine.normalizers.symbols import normalize_symbol
-from tests.fixtures.market_data import make_snapshot
+from tests.fixtures.market_data import FIXED_NOW, make_snapshot
 
 
 class FakeAdapter:
@@ -172,8 +173,10 @@ def test_fixture_mode_is_explicit_and_marked_demo() -> None:
     assert result.data_quality["is_live_data"] is False
 
 
-def test_live_cache_reuses_provider_snapshot_within_ttl() -> None:
+def test_live_cache_reuses_provider_snapshot_within_ttl(monkeypatch) -> None:
     clear_provider_cache()
+    # The fixture's candles end at FIXED_NOW: the clock must stand inside the candle after them.
+    monkeypatch.setattr(provider_selection, "utc_now", lambda: FIXED_NOW)
     symbol = normalize_symbol("BTC")
     adapter = FakeAdapter("binance", make_snapshot(provider="binance"))
     settings = Settings(

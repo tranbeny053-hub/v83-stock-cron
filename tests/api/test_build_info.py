@@ -44,9 +44,9 @@ def test_build_info_is_public_strict_and_no_store() -> None:
     assert response.headers["pragma"] == "no-cache"
     payload = response.json()
     assert set(payload) == EXPECTED_FIELDS
-    assert payload["release_id"] == "UCPE-PROD-FIRSTSCREEN-20261228-A"
-    assert payload["fingerprint"] == "UCPE LIVE BUILD · PROD-FIRSTSCREEN-20261228-A"
-    assert payload["source_milestone"] == "prod-firstscreen"
+    assert payload["release_id"] == "UCPE-PROD-TONGQUAN-20261230-A"
+    assert payload["fingerprint"] == "UCPE LIVE BUILD · PROD-TONGQUAN-20261230-A"
+    assert payload["source_milestone"] == "prod-tongquan"
     assert payload == build_info_payload()
     BuildInfoResponse.model_validate(payload)
     JSON_VALIDATOR.validate(payload)
@@ -98,7 +98,7 @@ def test_index_routes_are_no_store_without_disabling_asset_caching() -> None:
         response = client.get(path)
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/html")
-        assert "Ultimate Crypto Probability Engine" in response.text
+        assert "<title>UCPE</title>" in response.text
         assert "no-store" in response.headers["cache-control"]
         assert response.headers["pragma"] == "no-cache"
 

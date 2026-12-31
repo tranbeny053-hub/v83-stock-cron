@@ -44,6 +44,7 @@ from crypto_probability_engine.detail.decision_view import (
     RANGE_MEANING,
     cost_caveat,
 )
+from crypto_probability_engine.detail.first_screen import NO_TRADE_HEADLINE
 from crypto_probability_engine.detail.frontend_display import stored_liquidity_state
 from crypto_probability_engine.detail.gate_kinds import (
     ELEVATED_RISK_TOKEN,
@@ -98,6 +99,10 @@ def build_saved_run_view(detail: Mapping[str, Any]) -> dict[str, Any]:
             descriptive_reference=reference,
         ),
         "gates_note": GATES_NOT_READABLE if gate is None else None,
+        # The head of the result, as a live analysis of the same gate result has it.
+        "no_trade_headline": NO_TRADE_HEADLINE
+        if gate is not None and hard_gate_active(gate) and gate.get("action") == "NO_TRADE"
+        else None,
         "disposition": _disposition(gate, score, liquidity),
         # The stored gate result's own action and blocks, as the gates wrote them (raw tokens).
         "gate_action": None if gate is None else _token(_text(gate.get("action")), gate, liquidity),

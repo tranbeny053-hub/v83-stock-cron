@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from datetime import datetime
 
 from crypto_probability_engine.adapters.fixtures import build_fixture_snapshot
 from crypto_probability_engine.adapters.market_metrics import (
@@ -29,6 +30,8 @@ from crypto_probability_engine.adapters.types import (
 from crypto_probability_engine.api.schemas import ErrorCode
 from crypto_probability_engine.config.defaults import min_history_for
 from crypto_probability_engine.config.settings import Settings
+from crypto_probability_engine.config.unit_discipline import utc_now
+from crypto_probability_engine.normalizers.bar_time import bar_close
 from crypto_probability_engine.normalizers.symbols import NormalizedSymbol
 from crypto_probability_engine.validation.market_data import (
     DataValidationError,
@@ -63,6 +66,7 @@ class ProviderSelectionError(RuntimeError):
 @dataclass(frozen=True)
 class _CachedSnapshot:
     expires_at: float
+    candle_closes_at_utc: datetime
     snapshot: MarketSnapshot
 
 
@@ -405,14 +409,27 @@ def _fetch_with_cache(
     *,
     ttl_seconds: int,
 ) -> MarketSnapshot:
+    """One provider's answer, remembered until the TTL ends or its open candle closes.
+
+    After that close the remembered answer lacks the newest closed candle, so it is never used
+    again, however fresh it is (audit finding F5). A snapshot without candles is not remembered.
+    """
+
     cache_key = (provider.name, symbol.display, timeframe)
     now = time.monotonic()
     cached = _SNAPSHOT_CACHE.get(cache_key)
-    if ttl_seconds > 0 and cached and cached.expires_at > now:
+    if (
+        ttl_seconds > 0
+        and cached
+        and cached.expires_at > now
+        and cached.candle_closes_at_utc > utc_now()
+    ):
         return cached.snapshot
     snapshot = provider.fetch_market_snapshot(symbol, timeframe)
-    if ttl_seconds > 0:
-        _SNAPSHOT_CACHE[cache_key] = _CachedSnapshot(now + ttl_seconds, snapshot)
+    if ttl_seconds > 0 and snapshot.candles:
+        # The bar after the last closed candle opens where that candle closed.
+        candle_closes_at = bar_close(snapshot.candles[-1].close_time_utc, timeframe)
+        _SNAPSHOT_CACHE[cache_key] = _CachedSnapshot(now + ttl_seconds, candle_closes_at, snapshot)
     return snapshot
 
 

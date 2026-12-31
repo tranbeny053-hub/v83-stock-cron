@@ -5,8 +5,9 @@ reads as the uncalibrated heuristic, and under an accepted directional permissio
 The whole of app.js runs under Node on a DOM stand-in (not a browser), over real analyses the
 backend built with the governed registries patched for the test. Every text a user can read is
 scanned, not a list of known surfaces:
-- the detail panel, with the calibration diagnostics both failing and answering (review 2);
-- the timeframe card and the overview card.
+- the detail, every part of it open, with the calibration diagnostics both failing and answering
+  (review 2);
+- the analysis's cell on the board, with what a screen reader says of it.
 Three checks hold under an accepted claim:
 - No text reads as the heuristic (a denylist).
 - The legacy evidence-level copy is gone, whatever its wording.
@@ -190,7 +191,7 @@ class FakeElement {
   remove() {
     if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this);
   }
-  addEventListener() {}
+  addEventListener(type, listener) { ((this.listeners ??= {})[type] ??= []).push(listener); }
   removeEventListener() {}
   setAttribute(name, value) { this.attributes[name] = String(value); }
   getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; }
@@ -240,19 +241,7 @@ function fakeElement(tag, className = "", children = []) {
   node.append(...children);
   return node;
 }
-// index.html's overview template, as the browser parses it.
-const overviewTemplateElement = new FakeElement("template");
-overviewTemplateElement.content = fakeElement("fragment", "", [
-  fakeElement("article", "result-card", [
-    fakeElement("header", "", [
-      fakeElement("h2"),
-      fakeElement("button", "detail-button", ["Chi tiết"]),
-    ]),
-    fakeElement("dl"),
-    fakeElement("p", "news-note"),
-  ]),
-]);
-const fakeElements = new Map([["#overviewTemplate", overviewTemplateElement]]);
+const fakeElements = new Map();
 const document = {
   createElement: (tag) => new FakeElement(tag),
   querySelector(selector) {
@@ -279,6 +268,8 @@ const localStorage = storage();
 const sessionStorage = storage();
 const window = globalThis;
 window.addEventListener = () => {};
+window.scrollTo = () => {};
+window.scrollBy = () => {};
 window.location = { href: "http://localhost/", pathname: "/", search: "", hash: "" };
 // No backend behind the stand-in: every request fails, as an unreachable backend's does, except
 // the calibration diagnostics when the test gives their answer.
@@ -287,17 +278,65 @@ globalThis.fetch = (path) =>
   String(path).startsWith("/v1/calibration") && calibrationAnswer
     ? Promise.resolve({ ok: true, json: async () => structuredClone(calibrationAnswer) })
     : Promise.reject(new Error("no backend behind the DOM stand-in"));
-// The words a user can read under a node, except under the classes skipped: the raw-JSON debug
-// block prints the backend payload verbatim by design.
+// The words a user can read under a node (a sign hidden from a screen reader is none), except under
+// the classes skipped: the raw-JSON debug block prints the backend payload verbatim by design.
 function visibleTexts(node, skipped = ["raw-json"], out = []) {
   for (const child of node.children) {
     if (child instanceof FakeText) {
       if (child.textContent.trim()) out.push(child.textContent.trim());
-    } else if (!skipped.some((name) => child.classList.contains(name))) {
+    } else if (
+      !skipped.some((name) => child.classList.contains(name)) &&
+      child.getAttribute("aria-hidden") !== "true"
+    ) {
       visibleTexts(child, skipped, out);
     }
   }
   return out;
+}
+// ---- What a person sees of one analysis, drawn by app.js's own functions
+const detailPanel = fakeElement("section");
+// A closed part of a detail is built when it is opened: opens every one under a node.
+function openFolds(node) {
+  for (const fold of node.querySelectorAll("details")) {
+    fold.open = true;
+    for (const listener of fold.listeners?.toggle || []) listener();
+  }
+}
+function frameOf(payload) {
+  return payload.timeframes?.primary || payload.primary_timeframe || "1H";
+}
+// Its detail with every part open: from the board for a live analysis; as Lịch sử opens it for a
+// run read back; and for a payload with neither view (none is served), the technical part alone.
+function showDetail(payload, detailView) {
+  const live = decisionViewOf(payload);
+  detailPanel.replaceChildren(
+    ...(live
+      ? [liveDetail("BTC", frameOf(payload), payload)]
+      : savedRunViewOf(detailView)
+        ? [storedDetail(payload, detailView, () => {})]
+        : technicalSections(payload, detailView)),
+  );
+  openFolds(detailPanel);
+}
+// The board with this one analysis on it, its run over. Gives back the band's elements.
+function showOnTheBoard(payload, coin = "BTC") {
+  board = {
+    analysisMode: payload.analysis_mode,
+    ended: new Date(),
+    bands: new Map([[coin, {
+      cells: new Map([[frameOf(payload), { tile: tileOf(payload) }]]),
+      refused: null, saves: null, nodes: null,
+    }]]),
+  };
+  newBand(coin);
+  drawBoard();
+  return board.bands.get(coin).nodes;
+}
+// What the board says of it: its cell, what a screen reader says of that, and the coin's own line.
+function boardTexts(payload) {
+  const { cells, line } = showOnTheBoard(payload);
+  const cell = cells.get(frameOf(payload));
+  return [...visibleTexts(cell), cell.getAttribute("aria-label"), ...visibleTexts(line)];
 }
 // The class names under a node: how its surfaces are styled (a card muted as informational).
 function classNames(node, out = new Set()) {
@@ -322,7 +361,7 @@ _RENDER = """
       calibrationAnswer = answer;
       calibrationDiagnosticsCache = null;
       calibrationDiagnosticsCachedAt = 0;
-      renderStructuredDetail(payload, payload.detail_view || {});
+      showDetail(payload, payload.detail_view || {});
       // Let the diagnostics request settle (fail, or answer) and its result render.
       for (let tick = 0; tick < 5; tick += 1) await new Promise((done) => setTimeout(done, 0));
       texts[surface] = visibleTexts(detailPanel, skipped);
@@ -330,8 +369,7 @@ _RENDER = """
     out.cards[name] = detailPanel
       .querySelectorAll(".calibration-timeframe-card")
       .map((card) => visibleTexts(card));
-    texts.matrix = visibleTexts(fakeElement("div", "", [horizonCard(payload)]));
-    texts.overview = visibleTexts(fakeElement("div", "", [overviewCard(payload)]));
+    texts.board = boardTexts(payload);
     out.texts[name] = texts;
     out.classes[name] = [...classNames(detailPanel)];
   }
@@ -584,13 +622,22 @@ def test_accepted_evidence_never_reads_as_the_heuristic(rendered: dict) -> None:
 def test_the_accepted_state_is_shown_on_every_surface(rendered: dict, cases: dict) -> None:
     for name in ACCEPTED:
         view = cases[name]["decision_view"]
-        for surface, texts in rendered[name].items():
-            assert view["headline"] in texts, (name, surface)
+        # On the board a neutral word leads to the detail, and the headline is what a screen reader
+        # says; no word of the page's own judges a claim.
+        cell = rendered[name]["board"]
+        headline = {
+            "ACCEPTED_FORECAST_CLAIM": "Chất lượng dự báo đã được công nhận",
+            "DIRECTIONAL_PERMISSION": "Dự báo đã được công nhận, có phép nêu hướng giá",
+        }[view["state"]]
+        assert cell[1].split() == "xem chi tiết".split(), name
+        assert f": {headline}; " in cell[2] and "NO_TRADE" not in " ".join(cell), name
         detail = rendered[name]["detail"]
-        # The decision view states the accepted state: its headline, its sentence, and the
-        # Evidence level row. The view's sentence says what the percentages carry, so the view
+        # The detail opens on the accepted state: its headline and its sentence; the Evidence level
+        # row stands below. The view's sentence says what the percentages carry, so the view
         # carries no explanation of the uncalibrated heuristic beside it.
-        assert detail[:3] == ["Decision view", view["headline"], view["detail"]], name
+        at = detail.index("Kết quả kiểm tra") + 1
+        assert detail[at : at + 2] == [view["headline"], view["detail"]], name
+        assert detail[:at].count(view["headline"]) == 0 and at < 6, name
         assert _value(detail, "Evidence level") == view["headline"], name
         assert view["range"]["explanation"] is None and PROBABILITY_EXPLANATION not in detail
         assert "Calibration diagnostics unavailable." in detail, name
@@ -630,7 +677,8 @@ def test_the_legacy_evidence_copy_never_survives_an_accepted_claim(
         }
         assert view["gates"]["framing"] == ACCEPTED_CLAIM_FRAMING
         run_ids = {payload["run_id"], cases[today]["run_id"]}
-        for surface, texts in rendered[claim].items():
+        for surface in ("detail", "detail_diagnostics"):
+            texts = rendered[claim][surface]
             shown, before = set(texts) - run_ids, set(rendered[today][surface]) - run_ids
             assert shown - before <= accepted, (claim, surface, shown - before - accepted)
             stayed = {text for text in shown & before if EVIDENCE_WORDING.search(text)}
@@ -679,10 +727,12 @@ def test_a_permission_is_shown_without_a_market_call_and_stays_non_advisory(
     for name in PERMISSION:
         for surface, texts in rendered[name].items():
             assert not any("not a market call" in text.lower() for text in texts), (name, surface)
-            assert any("not financial advice" in text.lower() for text in texts), (name, surface)
+        detail = rendered[name]["detail"]
+        advice = [text for text in detail if "not financial advice" in text.lower()]
+        assert advice, name
     # An accepted forecast claim carries no directional permission: still never a market call.
     for name in (name for name in ACCEPTED if name not in PERMISSION):
-        assert "Gate disposition (not a market call)" in rendered[name]["overview"], name
+        assert "Gate disposition (not a market call)" in rendered[name]["detail"], name
 
 
 def test_without_an_accepted_claim_every_surface_reads_as_before(

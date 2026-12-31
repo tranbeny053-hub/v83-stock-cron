@@ -203,7 +203,8 @@ def test_default_identity_path_is_byte_stable_under_frozen_inputs(monkeypatch) -
     monkeypatch.setattr(analysis_service, "uuid4", lambda: UUID(int=73))
 
     payload = _analyze(monkeypatch)
-    # Both presentation blocks postdate the frozen response.
+    # The three presentation blocks postdate the frozen response.
+    assert payload.pop("board_display")["schema"] == "board-display.v1"
     assert payload.pop("first_screen")["schema"] == "first-screen.v1"
     assert payload.pop("risk_line")["schema"] == "risk-line.v1"
 
@@ -238,6 +239,7 @@ def test_deterministic_identity_matches_exact_vector_and_aliases(monkeypatch) ->
     alias_prediction = _prediction_row(alias)
 
     assert "first_screen" not in btc and "first_screen" not in alias
+    assert "board_display" not in btc and "board_display" not in alias
     assert btc["run_id"] == alias["run_id"] == EXPECTED_CADENCE_RUN_ID
     assert re.fullmatch(r"cadence-[0-9a-f]{32}", btc["run_id"])
     assert btc_prediction["prediction_id"] == alias_prediction["prediction_id"]

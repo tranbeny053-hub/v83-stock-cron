@@ -106,7 +106,7 @@ HISTORY = (
 )
 # Pinned as a saved run only (the evidence-only analysis as an older run stores it).
 SAVED_BEFORE = "saved_before_this_change"
-FILES = len(SCENARIOS) * 3 + len(HISTORY) + 1
+FILES = len(SCENARIOS) * 2 + len(HISTORY) + 1
 
 
 def _explain(found: list[str]) -> str:
@@ -181,11 +181,11 @@ def test_every_scenario_and_surface_has_a_golden_and_no_file_is_stray(raw: dict)
     # The builder's tables are the ones listed here: a scenario cannot be dropped in one place.
     assert list(goldens.SCENARIOS) == list(SCENARIOS)
     assert goldens.HISTORY == HISTORY
-    assert goldens.SURFACES == ("single", "batch", "detail")
+    assert goldens.SURFACES == ("board", "detail")
     assert goldens.SAVED_BEFORE == SAVED_BEFORE
     expected = goldens.expected_names()
-    # 15 scenarios on 3 surfaces, 10 of them as a saved run read back, and one older saved run.
-    assert len(expected) == len(set(expected)) == 15 * 3 + 10 + 1 == FILES == 56
+    # 15 scenarios on 2 surfaces, 10 of them as a saved run read back, and one older saved run.
+    assert len(expected) == len(set(expected)) == 15 * 2 + 10 + 1 == FILES == 41
     for scenario in SCENARIOS:
         surfaces = (*goldens.SURFACES, *(("history",) if scenario in HISTORY else ()))
         assert list(raw[scenario]) == list(surfaces), scenario
@@ -265,10 +265,10 @@ def test_the_scenarios_are_what_their_names_say(cases: dict[str, dict]) -> None:
 
 
 def test_two_builds_in_a_row_are_identical(raw: dict, built: dict) -> None:
-    """New analyses, and app.js told another time (a year on) in another time zone: the same
-    goldens, byte for byte."""
+    """New analyses, and app.js told another time (months on) in another time zone: the same
+    goldens, byte for byte. (In another year the page adds the year to a time: test_board.py.)"""
 
-    again = goldens.render_screens(clock=FIXED_NOW + timedelta(days=366), zone="Pacific/Kiritimati")
+    again = goldens.render_screens(clock=FIXED_NOW + timedelta(days=200), zone="Pacific/Kiritimati")
     assert again != raw, "every build draws new run ids: without normalizing, no two are equal"
     assert goldens.golden_files(again) == built
 
@@ -411,25 +411,30 @@ def test_a_last_digit_of_the_platforms_maths_does_not_change_a_golden(
     )
 
 
-# A UTC instant as the backend sends it, or the Vietnam rendering of one (app.js's
-# formatVietnamTime): the whole rendered string is matched, so a time derived from anything but a
-# fixture instant still fails this test.
+# A UTC instant as the backend sends it, or one of the two Vietnam renderings of it (app.js's
+# formatVietnamTime and vietnamMoment): the whole rendered string is matched, so a time derived from
+# anything but a fixture instant still fails this test.
 _TIME = re.compile(
     r"\d{4}-\d{2}-\d{2}(?:\s\d{2}:\d{2}:\d{2}\s\(UTC[+-]\d{2}(?::\d{2})?\)|[0-9T:.Z+-]*)"
+    r"|\d{2}:\d{2} ngày \d{1,2}/\d{1,2}(?:/\d{4})?"
 )
 _HASH = re.compile(r"[0-9a-f]{32,}")
 _VIETNAM = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
-def _vietnam(instant: str) -> str:
-    """The instant as app.js's formatVietnamTime renders it, computed here independently."""
+def _vietnam(instant: str) -> set[str]:
+    """The instant as app.js's formatVietnamTime and vietnamMoment render it, computed here
+    independently."""
 
     moment = datetime.strptime(instant, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     local = moment.astimezone(_VIETNAM)
     offset = local.utcoffset()
     hours, minutes = divmod(int(offset.total_seconds()) // 60, 60)
     suffix = f"UTC+{hours:02d}" + (f":{minutes:02d}" if minutes else "")
-    return f"{local:%Y-%m-%d %H:%M:%S} ({suffix})"
+    return {
+        f"{local:%Y-%m-%d %H:%M:%S} ({suffix})",
+        f"{local:%H:%M} ngày {local.day}/{local.month}",
+    }
 
 
 def test_every_time_on_a_screen_is_the_fixtures_and_no_screen_prints_a_hash(
@@ -443,10 +448,11 @@ def test_every_time_on_a_screen_is_the_fixtures_and_no_screen_prints_a_hash(
         assert case["as_of_utc"] == fixed, scenario
         allowed = {fixed, time["horizon_end_utc"]}
         # The same instants as the screens now also show them, in Vietnam time.
-        allowed |= {_vietnam(instant) for instant in tuple(allowed)}
+        allowed |= set().union(*(_vietnam(instant) for instant in tuple(allowed)))
         for surface, texts in surfaces.items():
             shown = {found for text in texts for found in _TIME.findall(text)}
-            assert shown and shown <= allowed, (scenario, surface, shown - allowed)
+            assert shown <= allowed, (scenario, surface, shown - allowed)
+            assert bool(shown) is (surface != "board"), (scenario, surface)
             for text in texts:
                 assert not _HASH.search(goldens.RUN_ID.sub("", text)), (scenario, surface, text)
                 assert case["analysis_hash"] not in text, (scenario, surface)
@@ -487,35 +493,28 @@ def test_app_js_is_told_the_time_and_locale_text_cannot_reach_a_golden(cases: di
         goldens.render({"evidence_only": marked}, {})
 
 
-def test_the_storage_rows_are_what_storage_said_at_request_time(raw: dict, built: dict) -> None:
-    """No save receipt is answered in a golden. The three storage scenarios differ from each
-    other in the storage rows only. Both cards use Vietnamese and Detail retains English."""
+def test_the_storage_row_is_what_storage_said_at_request_time(raw: dict, built: dict) -> None:
+    """No walk over the saves runs in a golden. The three storage scenarios differ from each other
+    in one row of the technical part only, whose label says of when it speaks."""
 
-    said: dict[str, set[str]] = {status: set() for status in goldens.STORAGE_STATUSES}
-    cards = {status: set() for status in goldens.STORAGE_STATUSES}
-    for surface, rows in (("single", 1), ("batch", 1), ("detail", 2)):
-        screens = [raw[f"storage_{status}"][surface] for status in goldens.STORAGE_STATUSES]
-        assert len({len(screen) for screen in screens}) == 1, surface
-        differing = [
-            index
-            for index, texts in enumerate(zip(*screens, strict=True))
-            if len({goldens.RUN_ID.sub("", text) for text in texts}) > 1
-        ]
-        assert len(differing) == rows, f"{surface}: only the storage rows differ"
-        for status, screen in zip(goldens.STORAGE_STATUSES, screens, strict=True):
-            wording = said if surface == "detail" else cards
-            wording[status] |= {screen[index] for index in differing}
-    # One text per status in each language, and no two statuses read alike.
-    assert all(len(texts) == 1 for texts in cards.values()), cards
-    assert len(set().union(*cards.values())) == len(goldens.STORAGE_STATUSES)
-    assert all(len(texts) == 1 for texts in said.values()), said
-    assert len(set().union(*said.values())) == len(goldens.STORAGE_STATUSES)
+    screens = [raw[f"storage_{status}"]["detail"] for status in goldens.STORAGE_STATUSES]
+    assert len({len(screen) for screen in screens}) == 1
+    differing = [
+        index
+        for index, texts in enumerate(zip(*screens, strict=True))
+        if len({goldens.RUN_ID.sub("", text) for text in texts}) > 1
+    ]
+    assert len(differing) == 1, "only that row differs"
+    said = [screen[differing[0]] for screen in screens]
+    assert len(set(said)) == 3, "no two statuses read alike"
+    assert {screen[differing[0] - 1] for screen in screens} == {"Storage when requested"}
+    # On the board nothing differs: it speaks of the saves in one line of its own.
+    assert len({tuple(raw[f"storage_{one}"]["board"]) for one in goldens.STORAGE_STATUSES}) == 1
     # The analysis function's own default is STATELESS: the first scenario is that analysis.
     for surface in goldens.SURFACES:
         assert built[f"storage_STATELESS.{surface}.txt"] == built[f"evidence_only.{surface}.txt"]
     # A saved run read back states the same thing storage said when it was asked.
-    (available,) = said["OK"]
-    assert raw["storage_OK"]["history"].count(available) == 1
+    assert raw["storage_OK"]["history"].count(said[0]) == 1
 
 
 def test_the_one_block_the_goldens_leave_out_is_the_payload_verbatim(
@@ -583,20 +582,20 @@ def test_the_builder_reports_missing_stray_and_stale_files(tmp_path: Path, built
     goldens.write(built, directory)
     assert goldens.differences(built, directory) == []
     assert goldens.committed(directory) == built
-    (directory / "evidence_only.single.txt").write_text("BLOCK\n", encoding="utf-8")
-    (directory / "evidence_only.batch.txt").unlink()
+    (directory / "evidence_only.board.txt").write_text("BLOCK\n", encoding="utf-8")
+    (directory / "risk_and_evidence.board.txt").unlink()
     (directory / "left_over.detail.txt").write_text("x\n", encoding="utf-8")
     assert goldens.differences(built, directory) == [
-        "missing: evidence_only.batch.txt",
+        "missing: risk_and_evidence.board.txt",
         "stray: left_over.detail.txt",
-        "stale: evidence_only.single.txt",
+        "stale: evidence_only.board.txt",
     ]
     goldens.write(built, directory)
     assert goldens.differences(built, directory) == []
     assert not (directory / "left_over.detail.txt").exists()
 
 
-@pytest.mark.parametrize("name", ["evidence_only.single.txt", "risk_and_evidence.history.txt"])
+@pytest.mark.parametrize("name", ["evidence_only.detail.txt", "risk_and_evidence.history.txt"])
 def test_a_reordered_line_and_an_added_line_each_fail_the_pin(
     tmp_path: Path, built: dict, name: str
 ) -> None:
@@ -632,14 +631,14 @@ def test_the_check_command_fails_on_a_stale_golden_and_names_the_regenerate_comm
 ) -> None:
     directory = tmp_path / "fullscreen"
     goldens.write(
-        {**built, "evidence_only.single.txt": built["evidence_only.batch.txt"]}, directory
+        {**built, "evidence_only.board.txt": built["risk_and_evidence.board.txt"]}, directory
     )
     (directory / "left_over.detail.txt").write_text("x\n", encoding="utf-8")
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(goldens, "build", lambda: built)  # the screens of this very build
         assert goldens.main(["--check"], directory=directory) == 1
         failed = capsys.readouterr()
-        assert "stale: evidence_only.single.txt" in failed.err
+        assert "stale: evidence_only.board.txt" in failed.err
         assert "stray: left_over.detail.txt" in failed.err
         assert goldens.REGENERATE in failed.err
         assert goldens.main(["--write"], directory=directory) == 0

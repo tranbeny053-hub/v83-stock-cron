@@ -9,9 +9,9 @@ watchlist's answer says UNAVAILABLE, the export of a run made before says OK, an
 not read for the badge.
 
 A run's detail (GET /v1/analyze/detail/{run_id}) is a stored record too, and the screen asks for it
-far more often: from a row of Recent Analysis, from the watchlist's latest analysis, from any Detail
-button. It carries the run's own status as well, but at its top level (`debug_lite`), where the
-reader does not look. That is pinned here: opening an earlier run's detail leaves the badge alone.
+far more often, from every row of the history. It carries the run's own status as well, but at its
+top level (`debug_lite`), where the reader does not look. That is pinned here: opening an earlier
+run's detail leaves the badge alone.
 
 The answers that matter are the real backend's own (the app, through its test client, with Dev Mode
 on and a repository whose reported status the test changes after the run is made): the run, the
@@ -82,8 +82,8 @@ const exportAfterTheWatchlist = async (answers) => {
   };
 };
 
-// The watchlist says what storage is now; then an earlier run's detail is opened: from the run's
-// own card (`from` is the answer the run was shown from), or from its row in Recent Analysis.
+// The watchlist says what storage is now; then an earlier run's record is opened (`from` is what
+// names the run: its row in the history, or the answer it was made by).
 const detailAfterTheWatchlist = async (answers, from) => {
   backend = async (path) => {
     if (path === "/v1/watchlist") return answers.watchlist;
@@ -99,13 +99,18 @@ const detailAfterTheWatchlist = async (answers, from) => {
   const now = badgeState();
   badgeWrites.length = 0;
   requests.length = 0;
-  await openDetail(from);
+  // As its row in Lịch sử opens it, every closed part of the record opened too.
+  const row = fakeElement("li");
+  const button = fakeElement("button");
+  row.append(button);
+  await openRun(from, row, button);
+  openFolds(row);
   await settle();
   return {
     now,
     after: badgeState(),
     writes: [...badgeWrites],
-    panel: visibleTexts(detailPanel),
+    panel: visibleTexts(row),
     asked: requests.map((item) => `${item.method} ${item.path}`),
   };
 };

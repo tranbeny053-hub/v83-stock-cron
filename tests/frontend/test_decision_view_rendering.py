@@ -3,7 +3,7 @@
 The real app.js functions run under Node on a view the backend built, so what a user reads is
 checked, not only the source: the plan's order, the honest DEGRADED, the band-first probabilities
 at their evidence level, a gate disposition that is never presented as a market call, and every
-legacy surface (each card's banner, the detail's probability rows) deferring to the view.
+legacy surface (the detail's probability rows) deferring to the view.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app_source import app_code
 
 from crypto_probability_engine.api.analysis_service import METHODOLOGY_VERSION
 from crypto_probability_engine.detail import decision_view
@@ -33,11 +34,8 @@ FUNCTIONS = (
     "formatPct",
     "formatFractionPct",
     "persistenceStatusText",
-    "dataBannerText",
     "decisionViewOf",
-    "decisionDataBanner",
     "decisionDataText",
-    "dataBannerFor",
     "notAssessedByView",
     "legacyProbabilityRows",
     "decisionEvidenceText",
@@ -160,8 +158,8 @@ def _node(body: str, **values: Any) -> Any:
     return json.loads(done.stdout)
 
 
-def _render(view: dict) -> tuple[str, list[list[str]], bool]:
-    """The banner and the rows app.js renders for a view, and whether it refuses the same view
+def _render(view: dict) -> tuple[list[list[str]], bool]:
+    """The rows app.js renders for a view, and whether it refuses the same view
     under another schema version: the one before (a v1 view carries no gate authority, so it is
     never rendered as if it did) and one it does not know yet."""
 
@@ -170,7 +168,6 @@ def _render(view: dict) -> tuple[str, list[list[str]], bool]:
 const view = decisionViewOf(payload);
 const stamped = (version) => ({...payload, decision_view: {...view, schema_version: version}});
 console.log(JSON.stringify({
-  banner: decisionDataBanner(view.data),
   rows: decisionViewRows(payload, view),
   refusesUnknown: ["decision_view.v1", "decision_view.v3", "", null].every(
     (version) => decisionViewOf(stamped(version)) === null,
@@ -179,12 +176,12 @@ console.log(JSON.stringify({
 """,
         payload=_payload(view),
     )
-    return rendered["banner"], rendered["rows"], rendered["refusesUnknown"]
+    return rendered["rows"], rendered["refusesUnknown"]
 
 
 def test_the_rows_a_user_reads() -> None:
     view = _view()
-    banner, ordered, refuses_unknown = _render(view)
+    ordered, refuses_unknown = _render(view)
     rows = dict(ordered)
     assert [label for label, _ in ordered][:7] == [
         "Asset · venue",
@@ -195,7 +192,6 @@ def test_the_rows_a_user_reads() -> None:
         "Data",
         "Storage",
     ]
-    assert banner == "DEGRADED DATA - OKX_PUBLIC"
     assert rows["Data"].startswith("DEGRADED: Live data, degraded. The configured primary venue")
     assert rows["Asset · venue"] == "BTC/USDT · okx"
     assert rows["In band (inside the decision band)"] == "25.00% (band ±0.36%)"
@@ -214,56 +210,6 @@ def test_the_rows_a_user_reads() -> None:
     assert labels.index("Horizon end (Vietnam)") + 1 == labels.index("Horizon end (UTC)")
     assert rows["Reference close (UTC)"] != view["time"]["as_of_utc"]
     assert refuses_unknown, "a view of an unknown schema version is never rendered"
-
-
-def test_overview_card_renders_reference_label_with_decision_view_and_no_heat() -> None:
-    assert NODE is not None, "node is required to run the real app.js"
-    source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
-    card = _extract_function(source, "overviewCard")
-    script = "\n".join(
-        [
-            "const inserted = []; const classes = []; const styles = {};",
-            "const fakeNode = {classList:{add:(x)=>classes.push(x)},dataset:{},",
-            "style:{setProperty:(k,v)=>styles[k]=v},",
-            "querySelector:(s)=>s==='h2'?{}:s==='.news-note'?{set textContent(v){}}:",
-            "s==='.detail-button'?{addEventListener(){}}:{},",
-            "insertBefore:(child)=>inserted.push(child),addEventListener(){}};",
-            "const overviewTemplate={content:{firstElementChild:{cloneNode:()=>fakeNode}}};",
-            "const document={createElement:()=>({className:'',textContent:'',dataset:{}})};",
-            "const backendText=(v)=>typeof v==='string'&&v.length?v:null;",
-            "const decisionViewOf=(p)=>p.decision_view;",
-            "const decisionDataBanner=()=> 'data'; const dataBannerText=()=> 'data';",
-            "const gateViewOf=()=>({}); const gateFramingBlocks=()=>[];",
-            "const getScoreHeatBand=()=>({className:'heat-hot',mainColor:'#dc2626',level:'HOT'});",
-            "const notAssessedByView=()=>false; const decisionViewRows=()=>[];",
-            "const appendDefinitionRows=()=>{}; const formatPct=(v)=>String(v);",
-            "const dispositionLabel=()=> 'Disposition'; const firstReason=()=> '';",
-            "const openDetail=()=>{}; const modelReadinessCopy='';",
-            card,
-            "const payload={normalized_symbol:'BTC/USDT',timeframes:{primary:'4H'},run_id:'r1',",
-            "frontend_display:{total_score:92,horizon_approx_label:'4H'},",
-            "decision_brief:{probability_type:",
-            "'DESCRIPTIVE_REFERENCE_6BAR_INSIDE_BAND_FREQUENCY',",
-            "uncalibrated_banner:",
-            "'Historical-frequency reference · Descriptive estimate — not validated.'},",
-            "decision_view:{state:'NO_ACCEPTED_CLAIM',headline:'No claim',",
-            "detail:'No claim detail',data:{}},",
-            "news_addon_state:{status:'OK'}};",
-            "overviewCard(payload);",
-            "console.log(JSON.stringify({label:inserted.find((x)=>x.textContent&&x.textContent.startsWith('Historical-frequency'))?.textContent||null,classes,styles}));",
-        ]
-    )
-    completed = subprocess.run(  # noqa: S603 - node receives the local cut-out test script
-        [NODE, "-e", script], capture_output=True, text=True, check=False, timeout=30
-    )
-    assert completed.returncode == 0, completed.stderr
-    rendered = json.loads(completed.stdout)
-    assert rendered["label"] == (
-        "Historical-frequency reference · Descriptive estimate — not validated."
-    )
-    assert "heat-hot" not in rendered["classes"]
-    assert "--heat-main" not in rendered["styles"]
-    assert "--heat-border" not in rendered["styles"]
 
 
 @pytest.mark.parametrize(
@@ -339,16 +285,15 @@ def _formatted_vietnam(value: str) -> str:
 
 
 def test_the_data_row_carries_freshness_and_a_readable_venue() -> None:
-    _, ordered, _ = _render(_view(active="cross_provider", age_seconds=42))
+    ordered, _ = _render(_view(active="cross_provider", age_seconds=42))
     rows = dict(ordered)
     assert rows["Data"].endswith("Latest candle 42s old.")
     assert rows["Asset · venue"] == "BTC/USDT · cross-checked venues"
 
 
 def test_unavailable_data_shows_no_percentages() -> None:
-    banner, ordered, _ = _render(_view(hard_blocks=("PROVIDER_DEGRADED",)))
+    ordered, _ = _render(_view(hard_blocks=("PROVIDER_DEGRADED",)))
     rows = dict(ordered)
-    assert banner == "DATA UNAVAILABLE - OKX_PUBLIC"
     assert rows["Data"].startswith("UNAVAILABLE: Data unavailable.")
     assert rows["In band (inside the decision band)"].startswith("Not assessed")
     assert rows["Up (above the band)"] == rows["Down (below the band)"] == "Not assessed"
@@ -356,27 +301,8 @@ def test_unavailable_data_shows_no_percentages() -> None:
 
 
 def test_the_hold_reads_as_under_review_not_as_a_verdict() -> None:
-    _, ordered, _ = _render(_view(hold={"active": True, "hold_reason": "H2"}))
+    ordered, _ = _render(_view(hold={"active": True, "hold_reason": "H2"}))
     assert dict(ordered)["Evidence"] == "Directional evidence under review (the hold is active)"
-
-
-def test_every_card_banner_follows_the_view() -> None:
-    """The Single, Watchlist and Batch cards share one banner rule: the view's data state when
-    there is a view (never LIVE when it is not OK), and the legacy banner only without one."""
-
-    banners = _node(
-        "console.log(JSON.stringify(payloads.map((payload) => dataBannerFor(payload))));",
-        payloads=[
-            _payload(_view()),
-            _payload(_view(hard_blocks=("PROVIDER_DEGRADED",))),
-            _payload(None),
-        ],
-    )
-    assert banners == [
-        "DEGRADED DATA - OKX_PUBLIC",
-        "DATA UNAVAILABLE - OKX_PUBLIC",
-        "LIVE DATA - OKX_PUBLIC",
-    ]
 
 
 def test_legacy_probability_rows_defer_to_the_view() -> None:
@@ -404,7 +330,7 @@ def test_the_gate_framing_is_the_backends_sentence_for_what_the_view_allows(
     """Review finding D3: app.js worded the gate framing of each state itself. The view words it
     now (detail/gate_kinds.py), for every state, and app.js has no such sentence left."""
 
-    source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
+    source = app_code()
     assert "function gateFramingNote" not in source
     for sentence in ("\"The gates' disposition", "no reason to act or to avoid acting"):
         assert sentence not in source, sentence
@@ -450,7 +376,7 @@ def test_accepted_states_read_as_accepted_and_a_permission_stays_non_advisory(
     )
     view = _view(hard_blocks)
     assert view["state"] == state
-    _, ordered, _ = _render(view)
+    ordered, _ = _render(view)
     rows = dict(ordered)
     assert rows["Evidence level"] == STATE_COPY[state][0]
     labels = [label for label, _ in ordered]
@@ -463,5 +389,5 @@ def test_accepted_states_read_as_accepted_and_a_permission_stays_non_advisory(
 
 
 def test_without_an_accepted_claim_the_evidence_level_is_unchanged() -> None:
-    _, ordered, _ = _render(_view())
+    ordered, _ = _render(_view())
     assert dict(ordered)["Evidence level"] == "Model readiness: Heuristic (uncalibrated)"

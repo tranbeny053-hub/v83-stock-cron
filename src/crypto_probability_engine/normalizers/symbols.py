@@ -20,7 +20,9 @@ class SymbolNormalizationError(ValueError):
 
 
 SUPPORTED_QUOTES = ("USDT",)
-SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,12}([/-]?[A-Z0-9]{2,12})?$")
+# Binance lists coins with a one-letter name (audit finding F3): a base is 1 to 12 characters.
+BASE_MAX_LENGTH = 12
+SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,12}([/-]?[A-Z0-9]{2,12})?$")
 
 
 def normalize_symbol(raw_symbol: str, *, default_quote: str = "USDT") -> NormalizedSymbol:
@@ -43,6 +45,10 @@ def normalize_symbol(raw_symbol: str, *, default_quote: str = "USDT") -> Normali
         else:
             base = cleaned
             quote = default_quote
+        # Without a separator the pattern alone lets a longer base through. Its display name would
+        # then be refused when it is read again, and its forecast would never be scored.
+        if len(base) > BASE_MAX_LENGTH:
+            raise SymbolNormalizationError("Invalid crypto symbol format.")
 
     if quote not in SUPPORTED_QUOTES or base == quote:
         raise SymbolNormalizationError("Unsupported crypto symbol.")

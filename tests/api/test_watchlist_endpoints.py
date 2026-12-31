@@ -54,6 +54,19 @@ def test_watchlist_crud_uses_in_memory_fallback_and_normalizer() -> None:
     assert removed.json()["symbols"] == []
 
 
+def test_a_one_letter_coin_can_be_added_and_removed_by_its_stored_name() -> None:
+    """Audit finding F3: typed as SUSDT it was stored as S/USDT, which the removal then refused."""
+
+    client = make_client()
+    login(client)
+    created = client.post("/v1/watchlist", json={"symbol": "SUSDT"})
+    assert created.json()["symbols"] == ["S/USDT"]
+    assert client.post("/v1/watchlist", json={"symbol": "S"}).json()["symbols"] == ["S/USDT"]
+    removed = client.delete("/v1/watchlist/S/USDT")
+    assert removed.status_code == 200
+    assert removed.json()["symbols"] == []
+
+
 def test_watchlist_rejects_invalid_symbol() -> None:
     client = make_client()
     login(client)

@@ -198,6 +198,68 @@
         }
       }
     },
+    "board_display": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["schema", "falls", "example", "loss_note", "age"],
+      "properties": {
+        "schema": { "const": "board-display.v1" },
+        "falls": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["blocks", "averaged", "span", "fall", "level", "line"],
+          "properties": {
+            "blocks": { "type": "integer", "minimum": 0, "maximum": 5 },
+            "averaged": { "type": "integer", "minimum": 1 },
+            "span": { "type": "string", "pattern": "^[0-9]+ (ngày|tháng|năm)$" },
+            "fall": {
+              "type": ["string", "null"], "pattern": "^((chưa tới|hơn) )?[0-9]{1,2},[0-9]%$"
+            },
+            "level": { "type": "string", "pattern": "^[0-9]{1,2},[0-9]%$" },
+            "line": { "type": "string" }
+          },
+          "if": { "properties": { "fall": { "type": "null" } }, "required": ["fall"] },
+          "then": { "properties": { "blocks": { "const": 0 } } }
+        },
+        "example": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["amount_vnd", "loss_over_vnd", "line"],
+          "properties": {
+            "amount_vnd": { "const": 1000000 },
+            "loss_over_vnd": {
+              "type": "integer", "minimum": 1000, "exclusiveMaximum": 1000000, "multipleOf": 1000
+            },
+            "line": { "type": "string" }
+          }
+        },
+        "loss_note": { "type": ["string", "null"] },
+        "age": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["from_utc", "old_from_utc", "over_from_utc"],
+          "properties": {
+            "from_utc": {
+              "type": "string", "format": "date-time",
+              "pattern":
+          "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3])(:[0-5][0-9]){2}Z$"
+            },
+            "old_from_utc": {
+              "type": "string", "format": "date-time",
+              "pattern":
+          "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3])(:[0-5][0-9]){2}Z$"
+            },
+            "over_from_utc": {
+              "type": "string", "format": "date-time",
+              "pattern":
+          "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3])(:[0-5][0-9]){2}Z$"
+            }
+          }
+        }
+      },
+      "if": { "properties": { "example": { "type": "null" } }, "required": ["example"] },
+      "then": { "properties": { "loss_note": { "type": "null" } } },
+      "else": {
+        "properties": { "loss_note": { "type": "string" }, "age": { "type": "object" } }
+      }
+    },
     "first_screen": {
       "type": ["object", "null"],
       "additionalProperties": false,

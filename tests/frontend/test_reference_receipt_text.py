@@ -6,7 +6,7 @@ import json
 import shutil
 import subprocess
 
-from tests.frontend.test_decision_view_rendering import ROOT, _extract_constant, _extract_function
+from tests.frontend.test_decision_view_rendering import ROOT, _extract_function
 
 NODE = shutil.which("node")
 SAVED_REFERENCE_LINE = "Saved as an analysis run. Held in session memory (test line)."
@@ -22,19 +22,20 @@ def _receipt_texts() -> dict:
     source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
     script = "\n".join(
         [
-            _extract_constant(source, "SAVE_RECEIPT_SCHEMA_VERSION"),
             _object_constant(source, "SAVE_RECEIPT_TEXT"),
-            _extract_function(source, "saveReceiptText"),
+            _extract_function(source, "backendText"),
+            _extract_function(source, "referenceHistoryLine"),
+            _extract_function(source, "saveStateText"),
             f"const line = {json.dumps(SAVED_REFERENCE_LINE)};",
             """
-const receipt = (state) => ({schema_version: SAVE_RECEIPT_SCHEMA_VERSION, run_id: "r1", state});
 const served = {reference_state: {status: "SERVED", display: {history_line: line}}};
 const fallback = {reference_state: {status: "UNAVAILABLE", display: {history_line: line}}};
 console.log(JSON.stringify({
-  servedSaved: saveReceiptText(receipt("SAVED"), "r1", served),
-  servedFailed: saveReceiptText(receipt("FAILED"), "r1", served),
-  heuristicSaved: saveReceiptText(receipt("SAVED"), "r1", {}),
-  fallbackSaved: saveReceiptText(receipt("SAVED"), "r1", fallback),
+  servedSaved: saveStateText("SAVED", served),
+  servedSession: saveStateText("SESSION", served),
+  servedFailed: saveStateText("FAILED", served),
+  heuristicSaved: saveStateText("SAVED", {}),
+  fallbackSaved: saveStateText("SAVED", fallback),
   generic: SAVE_RECEIPT_TEXT,
 }));
 """,
@@ -48,7 +49,8 @@ console.log(JSON.stringify({
 
 def test_a_saved_served_reference_shows_the_backend_history_line() -> None:
     texts = _receipt_texts()
-    assert texts["servedSaved"] == SAVED_REFERENCE_LINE
+    # The one walk calls the save of a served reference SESSION: it lasts as long as the app.
+    assert texts["servedSaved"] == texts["servedSession"] == SAVED_REFERENCE_LINE
 
 
 def test_other_states_and_runs_keep_the_generic_receipt_text() -> None:

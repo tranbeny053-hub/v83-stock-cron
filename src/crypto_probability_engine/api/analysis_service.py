@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import wait as wait_for_futures
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -26,6 +28,7 @@ from crypto_probability_engine.api.schemas import (
     AnalysisRequest,
     AnalysisResponse,
     AssetClass,
+    BoardDisplay,
     ErrorCode,
     FirstScreen,
     RiskLine,
@@ -51,6 +54,7 @@ from crypto_probability_engine.derivatives_intel.schemas import (
     METHODOLOGY_VERSION_V0,
     METHODOLOGY_VERSION_V1,
 )
+from crypto_probability_engine.detail.board_display import build_board_display
 from crypto_probability_engine.detail.builder import build_detail_view
 from crypto_probability_engine.detail.decision_brief import (
     HEURISTIC_METHOD,
@@ -80,6 +84,7 @@ from crypto_probability_engine.persistence.derivatives_snapshot import (
     build_derivatives_snapshot,
 )
 from crypto_probability_engine.persistence.feature_snapshot import build_feature_snapshot
+from crypto_probability_engine.persistence.note_writes import NOTE_TABLES, send_notes
 from crypto_probability_engine.persistence.prediction_origin import (
     DEFAULT_PREDICTION_ORIGIN,
     PredictionOrigin,
@@ -91,8 +96,10 @@ from crypto_probability_engine.persistence.repository import (
     PersistenceRepository,
     PredictionBundleWrite,
     PredictionWriteStatus,
+    SupabaseRestRepository,
 )
 from crypto_probability_engine.persistence.run_store import InMemoryRunStore
+from crypto_probability_engine.persistence.store_question import ask_after_a_failure
 from crypto_probability_engine.quant.pipeline import run_quant_pipeline, stable_hash
 from crypto_probability_engine.quant_ng.pipeline_ng import run_pipeline_ng, run_pipeline_reference
 from crypto_probability_engine.quant_ng.reference_pooled import (
@@ -135,8 +142,17 @@ def _ensure_exclusive_pipeline_switches(ng_enabled: bool, lean_reference_enabled
 
 _ensure_exclusive_pipeline_switches(NG_PIPELINE_ENABLED, LEAN_REFERENCE_ENABLED)
 NG_EMPTY_REGISTRY = {"schema": SCHEMA_ID, "slot_policy": SLOT_POLICY, "cells": []}
-_MAX_IN_FLIGHT_PERSISTENCE_JOBS = 8
+# One whole overview (5 coins x 6 timeframes) and one more coin: with fewer places, the answers of
+# one press came faster than two workers could save them, and the rest was refused.
+_MAX_IN_FLIGHT_PERSISTENCE_JOBS = 36
 _PERSISTENCE_ADMISSION = threading.BoundedSemaphore(_MAX_IN_FLIGHT_PERSISTENCE_JOBS)
+# How long a stopping app waits for the saves it has accepted (finish_waiting_saves).
+SAVE_FINISH_SECONDS = 20.0
+# The accepted saves that have not finished, each with its repository; and the repositories whose
+# app is stopping: the id of each, and how many analyses have lost notes to the stop.
+_UNFINISHED_SAVES: dict[Future, PersistenceRepository] = {}
+_STOPPING_REPOSITORIES: dict[int, int] = {}
+_UNFINISHED_SAVES_LOCK = threading.Lock()
 _PENDING_PREDICTION_ROWS: dict[str, dict] = {}
 _PENDING_FEATURE_SNAPSHOT_ROWS: dict[str, dict | None] = {}
 _PENDING_DERIVATIVES_SNAPSHOT_ROWS: dict[str, dict | None] = {}
@@ -188,6 +204,8 @@ class _PersistenceConfirmation:
     # (None when it has no bundle), with the reason when it is not SAVED.
     receipt: str | None = None
     receipt_reason: str | None = None
+    # The table of the first small note that was not kept. For the event only.
+    missing_note: str | None = None
 
     def public_result(self) -> dict[str, object]:
         return {
@@ -721,12 +739,32 @@ def _analyze(
                 providers=provider_state.get("providers") or {},
                 action=frontend_display["disposition"],
                 probability_type=decision_brief["probability_type"],
+                cross_provider_checks=provider_state.get("cross_provider_checks") or (),
+                last_closed_utc=(
+                    snapshot.candles[-1].close_time_utc if snapshot.candles else None
+                ),
             )
             if screen is not None:
                 response["first_screen"] = FirstScreen.model_validate(screen)
         except Exception:
             # This optional presentation must never prevent delivery of the analysis.
             response.pop("first_screen", None)
+        try:
+            response["board_display"] = BoardDisplay.model_validate(
+                build_board_display(
+                    candles=snapshot.candles,
+                    timeframe=request.timeframe,
+                    tail_risk_state=quant_result["tail_risk_state"],
+                    hard_blocks=quant_result["gate_result"]["hard_blocks"],
+                    epistemic_action=quant_result["epistemic_sufficiency_state"].get("action"),
+                    is_live_data=data_quality.get("is_live_data"),
+                    # Only a 4H analysis has a loss line, and only an available one a figure.
+                    loss_pct_1dp=getattr(response.get("risk_line"), "loss_pct_1dp", None),
+                )
+            )
+        except Exception:
+            # Nor must this one.
+            response.pop("board_display", None)
     validated = AnalysisResponse.model_validate(response).model_dump(mode="json")
     if "decision_view" not in response:
         # No view, no key: the automation analysis and OOS arms carry no decision_view at all.
@@ -739,6 +777,8 @@ def _analyze(
         validated.pop("risk_line", None)
     if "first_screen" not in response:
         validated.pop("first_screen", None)
+    if "board_display" not in response:
+        validated.pop("board_display", None)
     derivatives_block = validated["derivatives_intelligence"]
     derivatives_snapshot_required = derivatives_block["block_status"] in {
         "ACTIVE",
@@ -1004,26 +1044,82 @@ def _settle_save_receipt(work: PersistenceWork, state: str) -> None:
 
 def _submit_persistence_work(repository: PersistenceRepository, work: PersistenceWork) -> None:
     admission = _PERSISTENCE_ADMISSION
-    if not admission.acquire(blocking=False):
-        _mark_repository_unavailable(repository)
-        # Never sent: the save queue is full.
+    if id(repository) in _STOPPING_REPOSITORIES or not admission.acquire(blocking=False):
+        # Never sent: the save queue is full, or the app is stopping. That says nothing about the
+        # store, so its status is left alone: marking it unavailable made the saves already waiting
+        # fail as well.
         _settle_save_receipt(work, _save_receipt.FAILED)
         _emit_persistence_event("persistence_admission_refused", work, repository)
         return
     try:
-        _PERSISTENCE_EXECUTOR.submit(
+        submitted = _PERSISTENCE_EXECUTOR.submit(
             _run_persistence_work_with_permit,
             work,
             repository,
             admission,
         )
+        if isinstance(submitted, Future):
+            with _UNFINISHED_SAVES_LOCK:
+                _UNFINISHED_SAVES[submitted] = repository
+            submitted.add_done_callback(_forget_save)
     except Exception as exc:
+        # This process could not start the save. Again nothing about the store: see above.
         admission.release()
-        _mark_repository_unavailable(repository)
         _settle_save_receipt(work, _save_receipt.FAILED)
         _emit_persistence_event(
             "persistence_submit_failed", work, repository, error_class=type(exc).__name__
         )
+
+
+def _forget_save(finished: Future) -> None:
+    with _UNFINISHED_SAVES_LOCK:
+        _UNFINISHED_SAVES.pop(finished, None)
+
+
+async def finish_waiting_saves(
+    repository: PersistenceRepository, timeout_seconds: float = SAVE_FINISH_SECONDS
+) -> None:
+    """Before an app closes its store: take no new save for it, and let the accepted ones finish.
+
+    Without it, a restart just after a press loses every analysis that still waits. The price: from
+    now on no note is sent, so the analyses that still wait are stored without their notes. Their
+    run, detail and forecast are what the time is for, and with news 30 notes stand before each.
+
+    It waits in a thread, so the event loop goes on, and not at all when nothing waits. What is left
+    after the time meets a closed store and fails at once, with its receipt. It holds no place in
+    the queue, and the stop ends with it: another app in this process saves as before. Never raises.
+    """
+
+    _STOPPING_REPOSITORIES[id(repository)] = 0
+    try:
+        with _UNFINISHED_SAVES_LOCK:
+            waiting = [save for save, store in _UNFINISHED_SAVES.items() if store is repository]
+        if not waiting:
+            return
+        started = time.perf_counter()
+        _done, left = await asyncio.to_thread(wait_for_futures, waiting, timeout_seconds)
+        emit(
+            "persistence_shutdown",
+            repository=type(repository).__name__,
+            saves_waited_for=len(waiting),
+            saves_left=len(left),
+            saves_without_notes=_STOPPING_REPOSITORIES[id(repository)],
+            duration_ms=(time.perf_counter() - started) * 1000,
+        )
+    except Exception:
+        return
+    finally:
+        _STOPPING_REPOSITORIES.pop(id(repository), None)
+
+
+def _stop_cuts_notes(repository: PersistenceRepository) -> bool:
+    """Whether the app of this repository is stopping. Counts the analysis that asks, once."""
+
+    with _UNFINISHED_SAVES_LOCK:
+        if id(repository) not in _STOPPING_REPOSITORIES:
+            return False
+        _STOPPING_REPOSITORIES[id(repository)] += 1
+        return True
 
 
 def _run_persistence_work_with_permit(
@@ -1032,9 +1128,29 @@ def _run_persistence_work_with_permit(
     admission: threading.BoundedSemaphore,
 ) -> str:
     try:
+        _ask_the_store(work, repository)
         return _best_effort_persist(work, repository)
     finally:
         admission.release()
+
+
+def _ask_the_store(work: PersistenceWork, repository: PersistenceRepository) -> None:
+    """Before a waiting save would be refused by an open circuit: persistence/store_question.py.
+
+    Also while the app is stopping. It can lengthen the stop, by one read for each failure, but only
+    inside the time that the stop has anyway, and that time is there for the saves that wait.
+    """
+
+    started = time.perf_counter()
+    answered = ask_after_a_failure(repository)
+    if answered is not None:
+        _emit_persistence_event(
+            "persistence_store_asked",
+            work,
+            repository,
+            store_answered=answered,
+            duration_ms=(time.perf_counter() - started) * 1000,
+        )
 
 
 def _best_effort_persist(
@@ -1063,7 +1179,10 @@ def _best_effort_persist(
 
 # WB3's R-1a: the unknown commits awaiting one strict read. Identities only, never a payload, so
 # nothing here pretends durability (§8.1); what the process does not live to read stays
-# COMMIT_UNKNOWN, honestly. S8 (the owner's Option 1): a NOT_SAVED is never retried.
+# COMMIT_UNKNOWN, honestly. S8, the owner's Option 1: "honest NOT_SAVED during the
+# open-circuit/outage window; no payload retry, no durable outbox, no new HF dataset/secret."
+# Beside it stands the owner's word of 2026-12-29 (persistence/store_question.py): after a failure
+# the store is asked ONCE whether it still works; if so, the saves that wait are sent, none twice.
 _UNKNOWN_COMMITS = _reconciliation.UnknownCommits()
 _UNKNOWN_COMMITS_LOCK = threading.Lock()
 
@@ -1073,10 +1192,11 @@ def _reconcile_unknown_commits(
 ) -> None:
     """R-1a (WB3): reconcile COMMIT_UNKNOWN by one strict read. Never raises; changes no status.
 
-    A COMMIT_UNKNOWN joins the bounded list. After a SAVED receipt (the store answers), each
-    pending identity is read with the repository's read_core_strict, oldest first: only the
-    database's answer decides it, and an unreadable store ends the round. Each final decision is
-    a persistence_reconciled event. A repository without read_core_strict never takes part.
+    A COMMIT_UNKNOWN joins the bounded list. After a SAVED receipt (the store answers, and its
+    circuit is not open), each pending identity is read with the repository's read_core_strict,
+    oldest first: only the database's answer decides it, and an unreadable store ends the round.
+    Each final decision is a persistence_reconciled event. A repository without read_core_strict
+    never takes part.
     """
 
     read = getattr(repository, "read_core_strict", None)
@@ -1096,7 +1216,8 @@ def _reconcile_unknown_commits(
                 )
                 _emit_reconciled(evicted, repository, expired, reads=0)
             return
-        if receipt != RECEIPT_SAVED:
+        if receipt != RECEIPT_SAVED or _circuit_open(repository):
+            # The circuit may have opened since this core was saved: it would send no read at all.
             return
         with _UNKNOWN_COMMITS_LOCK:
             due = _UNKNOWN_COMMITS.due()
@@ -1185,6 +1306,7 @@ def _emit_persistence_receipt(
             derivatives_snapshot=confirmation.derivatives_snapshot if confirmation else None,
             receipt=confirmation.receipt if confirmation else unconfirmed[0],
             receipt_reason=confirmation.receipt_reason if confirmation else unconfirmed[1],
+            missing_note=confirmation.missing_note if confirmation else None,
             duration_ms=(time.perf_counter() - started) * 1000,
             error_class=error_class,
         )
@@ -1241,7 +1363,8 @@ def persist_analysis_now(
     except OOSArmIdentityConflict:
         raise
     except Exception:
-        _mark_repository_unavailable(repository)
+        # This analysis could not be prepared for its save. What the store does is answered, and
+        # marked where it must be, inside _persist_work_confirmed.
         return unavailable
 
 
@@ -1265,6 +1388,8 @@ def _persist_work_confirmed(
     # started and its receipt is not yet known, so a failure there can only be COMMIT_UNKNOWN.
     receipts: list[tuple[str, str | None]] = []
     unsettled = False
+    # The notes follow the core whatever became of it, unless the run write itself raised.
+    notes_due = False
     run_confirmation: str | None = None
     detail_confirmation: str | None = None
     # W-A (plan §8.1, migration 0017): with the forecast bundle function, the run identity and
@@ -1280,19 +1405,7 @@ def _persist_work_confirmed(
         if not forecast:
             run_confirmation = _status_text(repository.save_run(work.run_summary))
             statuses.append(run_confirmation)
-        statuses.append(_status_text(repository.save_timeframe_result(work.timeframe_result)))
-        statuses.extend(
-            _status_text(repository.save_provider_observation(row))
-            for row in work.provider_observations
-        )
-        statuses.extend(_status_text(repository.save_news_item(row)) for row in work.news_items)
-        statuses.extend(
-            _status_text(repository.save_news_cluster(row)) for row in work.news_clusters
-        )
-        statuses.extend(
-            _status_text(repository.save_news_evidence_link(row))
-            for row in work.news_evidence_links
-        )
+        notes_due = True
         if work.run_detail_row is not None and not forecast:
             # Before the bundle, so a stored forecast is never left without its detail by ordering.
             # An open circuit means it would not be sent: it is known not stored.
@@ -1446,6 +1559,7 @@ def _persist_work_confirmed(
         if derivatives_snapshot_rows:
             derivatives_snapshot_issue = True
     except OOSArmIdentityConflict:
+        _save_notes(work, repository)
         raise
     except Exception:
         unexpected_failure = True
@@ -1454,6 +1568,12 @@ def _persist_work_confirmed(
         statuses = []
         if unsettled:
             receipts.append((RECEIPT_COMMIT_UNKNOWN, "UNCONFIRMED_EXCEPTION"))
+    missing_note: str | None = None
+    if notes_due:
+        note_statuses, note_raised, missing_note = _save_notes(work, repository)
+        statuses.extend(note_statuses)
+        # It fails the save as a whole, never a receipt that the core has already earned.
+        unexpected_failure = unexpected_failure or note_raised
     auxiliary_unavailable = any(status == "UNAVAILABLE" for status in statuses)
     persistence_unavailable = (
         unexpected_failure
@@ -1462,10 +1582,12 @@ def _persist_work_confirmed(
         or derivatives_snapshot_issue
     )
     if persistence_unavailable:
-        if unexpected_failure or (
-            not auxiliary_unavailable
-            and (snapshot_issue or derivatives_snapshot_issue)
-        ):
+        if unexpected_failure:
+            # An exception came out of a store call. A writer answers its store's failures with
+            # UNAVAILABLE and has marked itself then; what still escapes may be an answer that it
+            # could not read, so the store cannot be called well. A snapshot that was not built, or
+            # that conflicts, says nothing about the store: it is told by this analysis's status,
+            # receipt and event, and the analyses that wait are saved.
             _mark_repository_unavailable(repository)
         background_status = "UNAVAILABLE"
     else:
@@ -1516,7 +1638,52 @@ def _persist_work_confirmed(
             detail=detail_confirmation,
             detail_required=work.run_detail_row is not None,
         ),
+        missing_note=missing_note,
     )
+
+
+def _save_notes(
+    work: PersistenceWork, repository: PersistenceRepository
+) -> tuple[list[str | None], bool, str | None]:
+    """Send the small notes of one analysis, in their order: their statuses, whether one raised, and
+    the table of the first one that was not kept.
+
+    They are sent after the core (the run, the detail and every forecast bundle), so a note that
+    fails never costs the forecast (audit finding F2, 2026-12-29). The REST writer sends them beside
+    its circuit, so it never costs the analyses that wait either (persistence/note_writes.py). With
+    the circuit already open no note is sent, so none is counted: what failed in the core speaks for
+    the save. The first one is still named: the circuit may have opened after a core that was saved.
+    A stopping app sends no more notes (finish_waiting_saves). Never raises.
+    """
+
+    statuses: list[str | None] = []
+    raised = False
+    notes = [
+        ("save_timeframe_result", work.timeframe_result),
+        *(("save_provider_observation", row) for row in work.provider_observations),
+        *(("save_news_item", row) for row in work.news_items),
+        *(("save_news_cluster", row) for row in work.news_clusters),
+        *(("save_news_evidence_link", row) for row in work.news_evidence_links),
+    ]
+    if _circuit_open(repository):
+        return statuses, raised, NOTE_TABLES[notes[0][0]]
+    if isinstance(repository, SupabaseRestRepository):
+        statuses.extend(send_notes(repository, notes, lambda: _stop_cuts_notes(repository)))
+    else:
+        try:
+            for method, row in notes:
+                if _stop_cuts_notes(repository):
+                    statuses.append("UNAVAILABLE")
+                    break
+                statuses.append(_status_text(getattr(repository, method)(row)))
+        except Exception:
+            raised = True
+    # One status for each note, in order. A note that raised has none, and is the next one.
+    ends = [*statuses, "UNAVAILABLE"] if raised else statuses
+    for (method, _row), status in zip(notes, ends, strict=False):
+        if status == "UNAVAILABLE":
+            return statuses, raised, NOTE_TABLES[method]
+    return statuses, raised, None
 
 
 def _status_text(status: object) -> str | None:
@@ -2089,6 +2256,14 @@ def _news_cluster_rows(payload: dict) -> list[dict]:
 
 
 def _news_evidence_link_rows(payload: dict) -> list[dict]:
+    """The links between the articles and the groups that are stored for this analysis.
+
+    An analysis stores fewer articles and groups than it links, and a link to a row that is not
+    stored can never be read back (audit finding F8).
+    """
+
+    item_ids = {row["item_id"] for row in _news_item_rows(payload)}
+    cluster_ids = {row["cluster_id"] for row in _news_cluster_rows(payload)}
     run_id = payload.get("run_id")
     links = payload.get("news_evidence", {}).get("links", [])
     rows: list[dict] = []
@@ -2107,5 +2282,7 @@ def _news_evidence_link_rows(payload: dict) -> list[dict]:
             }
         )
     return [
-        row for row in rows if row.get("run_id") and row.get("cluster_id") and row.get("item_id")
+        row
+        for row in rows
+        if row.get("run_id") and row["cluster_id"] in cluster_ids and row["item_id"] in item_ids
     ]

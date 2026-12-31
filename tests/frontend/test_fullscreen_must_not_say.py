@@ -64,10 +64,6 @@ ALLOWED_RISK_LINES = {
     "Evidence: tail_risk_state.status, tail_risk_state.cvar_loss": (
         "the fields that check read (a raw field path; showing those is the owner's deferred call)"
     ),
-    "Signal heat (not risk)": (
-        "the cards' heat row label, which says it is not risk (the heat row is the owner's "
-        "deferred call)"
-    ),
     "risk arbiter": (
         "the backend field name heading the raw risk-arbiter values in the kept Gates section"
     ),
@@ -134,10 +130,10 @@ def test_every_scenario_is_read_as_one_kind_or_the_other() -> None:
     assert set(WITHOUT_A_RISK_FINDING) | set(WITH_A_RISK_FINDING) == set(SCREENS)
     assert not set(WITHOUT_A_RISK_FINDING) & set(WITH_A_RISK_FINDING)
     assert set(SCREENS) == {*goldens.SCENARIOS, goldens.SAVED_BEFORE}
-    # Every surface of every such scenario is read: 13 scenarios, 44 screens.
-    assert len(CELLS) == sum(len(SCREENS[name]) for name in WITHOUT_A_RISK_FINDING) == 44
+    # Every surface of every such scenario is read: 13 scenarios, 32 screens.
+    assert len(CELLS) == sum(len(SCREENS[name]) for name in WITHOUT_A_RISK_FINDING) == 32
     for name in WITHOUT_A_RISK_FINDING:
-        assert set(SCREENS[name]) >= ({"history"} if name == goldens.SAVED_BEFORE else {"single"})
+        assert set(SCREENS[name]) >= ({"history"} if name == goldens.SAVED_BEFORE else {"board"})
 
 
 @pytest.mark.parametrize(("scenario", "surface"), CELLS)
@@ -145,7 +141,7 @@ def test_no_line_of_a_screen_without_a_risk_finding_says_what_it_must_not(
     scenario: str, surface: str
 ) -> None:
     texts = SCREENS[scenario][surface]
-    assert len(texts) > 20, "a whole screen"
+    assert len(texts) > (2 if surface == "board" else 20), "a whole screen"
     found = {text: why for text in texts if (why := forbidden(text))}
     assert found == {}, (
         f"{scenario}.{surface} ({WITHOUT_A_RISK_FINDING[scenario]}) says what it must not:\n"
@@ -164,7 +160,7 @@ def test_the_allow_lists_are_short_exact_and_in_use() -> None:
         for texts in SCREENS[name].values()
         for text in texts
     }
-    assert len(ALLOWED_RISK_LINES) == 7 and len(ALLOWED_INSTRUCTION_LINES) == 2
+    assert len(ALLOWED_RISK_LINES) == 6 and len(ALLOWED_INSTRUCTION_LINES) == 2
     for lines, pattern in ((ALLOWED_RISK_LINES, RISK), (ALLOWED_INSTRUCTION_LINES, INSTRUCTION)):
         for line, reason in lines.items():
             assert line in shown, f"no screen shows this any more: {line!r}"
@@ -244,18 +240,21 @@ def test_a_screen_with_a_risk_finding_names_it_and_still_instructs_nothing() -> 
 
     for scenario in WITH_A_RISK_FINDING:
         for surface, texts in SCREENS[scenario].items():
-            if surface in ("single", "batch"):
-                reason = (
+            wide = scenario == "wide_spread_and_evidence"
+            if surface == "board":
+                warned = "có cảnh báo chi phí" if wide else "có cảnh báo biến động cực mạnh"
+                assert any(warned in text for text in texts), scenario
+            if surface == "detail":
+                assert (
                     "Lý do: chi phí mua bán ước tính vượt mức cho phép."
-                    if scenario == "wide_spread_and_evidence"
+                    if wide
                     else "Lý do: nguy cơ giá biến động cực mạnh vượt mức cho phép."
-                )
-                assert reason in texts, (scenario, surface)
+                ) in texts, scenario
                 assert (
                     "Đây là nhận định về thị trường hoặc chi phí mua bán, chỉ để phân tích, "
                     "không phải lệnh hay lời khuyên."
                 ) in texts
-            else:
+            if surface != "board":
                 assert any(text.startswith("A risk gate is active: ") for text in texts), (
                     scenario,
                     surface,

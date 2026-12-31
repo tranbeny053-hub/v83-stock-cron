@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -340,9 +341,12 @@ def test_no_screen_prints_an_object_as_text(screens: dict[str, list[str]]) -> No
 
 
 def test_a_rows_json_reads_from_the_left() -> None:
-    """The value column is right-aligned; the JSON a row shows whole is not, so its indentation
-    reads as JSON (frontend/styles.css)."""
+    """No table of the technical part is right-aligned, so the JSON a row shows whole reads as JSON
+    by its indentation (frontend/styles.css)."""
 
     css = (harness.ROOT / "frontend" / "styles.css").read_text(encoding="utf-8")
-    rule = css.split(".detail-kv dd pre {", 1)[1].split("}", 1)[0]
-    assert "text-align: left;" in rule
+    rules = re.findall(r"([^{}]*(?:\.detail-kv|\bpre\b)[^{}]*)\{([^{}]*)\}", css)
+    assert len(rules) >= 3
+    for selector, body in rules:
+        assert "text-align" not in body, selector.strip()
+    assert any("white-space: pre-wrap" in body for _, body in rules)

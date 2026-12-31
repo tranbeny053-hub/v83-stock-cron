@@ -161,7 +161,8 @@ def test_off_matches_frozen_golden(
     _setup(monkeypatch, timeframe, maker, provider_status)
     monkeypatch.setattr(service, "NG_PIPELINE_ENABLED", False)
     response, prediction = _analyze(methodology, timeframe=timeframe)
-    # The goldens predate both presentation blocks.
+    # The goldens predate the three presentation blocks.
+    assert response.pop("board_display")["schema"] == "board-display.v1"
     assert response.pop("first_screen")["schema"] == "first-screen.v1"
     if timeframe == "4H":
         line = response.pop("risk_line")
@@ -301,7 +302,11 @@ M53_RESPONSE_SCHEMA_SHA256 = "3b74a5ade30b0ae3db69f8ef7735470912ec7c8d084a3b7981
 
 def test_response_schema_keeps_prior_contract_outside_ng_and_reference_additions() -> None:
     current = json.loads((ROOT / "schemas/response.schema.json").read_text())
-    # Pin both optional displays separately and retain the exact M53 contract below.
+    # Pin the three optional displays separately and retain the exact M53 contract below.
+    assert "board_display" not in current["required"]
+    assert _canonical_sha(current["properties"].pop("board_display")) == (
+        "9f02580e4a24868b2d266082e084191d63f13ade10dde3a5b4134f04a55102d5"
+    )
     assert "first_screen" not in current["required"]
     assert _canonical_sha(current["properties"].pop("first_screen")) == (
         "bc9a0911296a8f8fe85ef210ad8968bc790943df1063ee100cf86c66b2dc3821"

@@ -66,10 +66,11 @@ ROOT = Path(__file__).resolve().parents[2]
 ACCESS_CODE = "operator-test-code"
 FAILED = "Watchlist persistence: WRITE FAILED. "
 NOT_SAVED = "The watchlist change could not be saved. Try again shortly."
-# The watchlist's message for each failure, as before this change (watchlistFailureMessage).
+# The watchlist's message for each failure (watchlistFailureMessage).
 MESSAGES = {
-    "rejectedSymbol": NOT_SAVED,
-    "fullList": NOT_SAVED,
+    # A 400 is the backend's own sentence: it says what is wrong with the entry.
+    "rejectedSymbol": "Invalid or unsupported symbol.",
+    "fullList": "Watchlist limit is 20 symbols.",
     "malformedRequest": "The watchlist change was not accepted. Check the entry and try again.",
     "rateLimit": "Too many watchlist changes were requested. Wait a moment and try again.",
     "rateLimitWithoutABody": (
@@ -95,7 +96,8 @@ CLASSES = {
 FALLBACK = "Watchlist persistence: UNAVAILABLE. Browser fallback is active."
 NOT_JSON = "Response was not valid JSON."
 LOAD_TITLES = {
-    "networkError": "Failed to fetch",
+    # The page's own words, never the browser's ("Failed to fetch").
+    "networkError": "Unable to reach the service. Check your connection and try again.",
     "serverError": "Request failed",
     "rateLimit": "Too many attempts.",
     "rateLimitWithoutABody": NOT_JSON,
@@ -112,6 +114,14 @@ NOT_A_STATUS: dict[str, Any] = {
     "AnObject": {"a": 1},
     "AList": ["OK"],
 }
+
+
+def _row(coin: str) -> list[str]:
+    """What a followed coin's row shows: its name and its two buttons."""
+
+    return [coin, "Phân tích 6 khung", "Remove"]
+
+
 CHANGES_WITHOUT_A_STATUS = [
     "answerWithoutAStatus",
     *(f"answerWhoseStatusIs{name}" for name in NOT_A_STATUS),
@@ -314,14 +324,14 @@ const attempt = async (lastChecked, reply, change, history = noRuns) => {
   // twice: its history request too.
   out.sessionExpired = {};
   for (const [change, reply] of Object.entries(data.sessionExpired)) {
-    workspace.classList.remove("hidden");
+    workspace.hidden = false;
     const outcome = await (change === "load"
       ? load("OK", reply, data.signedOutHistory)
       : attempt("OK", reply, change));
     out.sessionExpired[change] = {
       ...outcome,
       login: loginStatus.textContent,
-      workspaceHidden: workspace.classList.contains("hidden"),
+      workspaceHidden: workspace.hidden,
     };
   }
   process.stdout.write(JSON.stringify(out), () => process.exit(0));
@@ -646,7 +656,7 @@ def test_an_accepted_watchlist_change_shows_the_storage_status_it_carries(
         ), change
         assert outcome["title"] == "", f"{change}: an earlier failure's tooltip is gone"
         assert outcome["list"] == (
-            ["BTC/USDT", "Remove"] if change == "add" else ["No symbols yet."]
+            _row("BTC") if change == "add" else ["No symbols yet."]
         )
 
 
@@ -685,7 +695,8 @@ def test_a_watchlist_change_answered_without_a_status_leaves_the_badge_as_it_was
         assert outcome["title"] == "", name
         kept = added if change == "add" else ["ETH/USDT"]
         assert outcome["kept"] == kept, f"{name}: the browser's own list"
-        assert outcome["list"] == [text for symbol in kept for text in (symbol, "Remove")], name
+        coins = [symbol.split("/")[0] for symbol in kept]
+        assert outcome["list"] == [text for coin in coins for text in _row(coin)], name
         asked = "POST /v1/watchlist" if change == "add" else "DELETE /v1/watchlist/BTC%2FUSDT"
         assert outcome["asked"] == [asked], f"{name}: asked once, never again"
 
@@ -713,7 +724,7 @@ def test_the_failure_handler_names_no_storage_status() -> None:
     called where a status is at hand (a 200 answer, a session reset), never with a made-up one."""
 
     source = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
-    start = source.index("function renderWatchlistMutationFailure(status) {")
+    start = source.index("function renderWatchlistMutationFailure(status, payload) {")
     handler = source[start : source.index("\n}\n", start)]
     assert "updatePersistenceStatus" not in handler and "persistenceStatusBadge" not in handler
     assert handler.count(".textContent = ") == 1 and "target.textContent = " in handler
@@ -721,7 +732,8 @@ def test_the_failure_handler_names_no_storage_status() -> None:
     for change in ("addWatchlistSymbol", "removeWatchlistSymbol"):
         begin = source.index(f"async function {change}(")
         body = source[begin : source.index("\n}\n", begin)]
-        assert body.count("renderWatchlistMutationFailure(failure?.status);") == 1, change
+        called = "renderWatchlistMutationFailure(failure?.status, failure?.payload);"
+        assert body.count(called) == 1, change
         assert "updatePersistenceStatus" not in body, change
         # The status handed on is the answer's own, or none: never a made-up one.
         assert '"UNAVAILABLE"' not in body and "persistenceStatusBadge" not in body, change
@@ -799,7 +811,7 @@ def test_an_answered_watchlist_load_shows_the_storage_status_it_carries(
             assert outcome["message"] == (
                 f"Watchlist persistence: {status}. Browser fallback is active."
             )
-            assert outcome["list"] == ["ETH/USDT", "Remove", *history]
+            assert outcome["list"] == [*_row("ETH"), *history]
         assert outcome["asked"] == ["GET /v1/runs", "GET /v1/watchlist"]
 
 
@@ -822,7 +834,7 @@ def test_a_failed_watchlist_load_leaves_the_badge_as_it_was(run: dict, failure: 
         assert outcome["message"] == FALLBACK, name
         assert outcome["title"] == LOAD_TITLES[failure], name
         # The browser's own list. The history is not drawn under it after a failed load.
-        assert outcome["list"] == ["ETH/USDT", "Remove"], name
+        assert outcome["list"] == _row("ETH"), name
         assert outcome["asked"] == ["GET /v1/runs", "GET /v1/watchlist"], f"{name}: asked once"
 
 
@@ -838,7 +850,7 @@ def test_a_watchlist_load_answered_without_a_status_leaves_the_badge_as_it_was(r
         assert outcome["after"] == outcome["before"] == _reads(last_checked)
         assert outcome["message"] == FALLBACK, last_checked
         assert outcome["title"] == "", "the answer was read: no error to show"
-        assert outcome["list"] == ["ETH/USDT", "Remove", "No recent analysis found."]
+        assert outcome["list"] == [*_row("ETH"), "No recent analysis found."]
         assert outcome["asked"] == ["GET /v1/runs", "GET /v1/watchlist"], last_checked
 
 
@@ -865,7 +877,7 @@ def test_a_watchlist_load_whose_status_is_not_one_leaves_the_badge_as_it_was(
             assert outcome["after"] == outcome["before"] == _reads(last_checked)
             assert outcome["message"] == FALLBACK, last_checked
             assert outcome["title"] == "", last_checked
-            assert outcome["list"] == ["ETH/USDT", "Remove", *history], last_checked
+            assert outcome["list"] == [*_row("ETH"), *history], last_checked
             assert outcome["asked"] == ["GET /v1/runs", "GET /v1/watchlist"], last_checked
 
 
