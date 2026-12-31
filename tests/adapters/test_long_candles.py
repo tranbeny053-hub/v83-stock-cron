@@ -4,7 +4,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -305,6 +305,102 @@ def test_surplus_requests_get_no_worker_and_a_finished_slot_is_reused(use_pool) 
     assert all(job.result() is not None for job in workers)
     assert start().result() is not None
     assert len(seen) == 16
+
+
+def _until_now(timeframe: str, count: int) -> list[list]:
+    """Binance's rows whose newest is the candle that is still open."""
+    step = {"15m": 900, "1H": 3600, "4H": 14_400}[timeframe]
+    newest = int(time.time()) // step * step
+    opens = [(newest - i * step) * 1000 for i in range(count - 1, -1, -1)]
+    return [[o, "10", "11", "9", "10", "0", o + step * 1000 - 1] for o in opens]
+
+
+class _Clock:
+    """The kept answers' clock, moved by hand."""
+
+    ahead = timedelta()
+
+    @classmethod
+    def now(cls, zone):
+        return datetime.now(zone) + cls.ahead
+
+
+def test_a_whole_answer_is_kept_until_the_next_close(use_pool, monkeypatch) -> None:
+    seen = use_pool(lambda _: httpx.Response(200, json=_until_now("4H", 100)))
+    monkeypatch.setattr(_Clock, "ahead", timedelta())
+    monkeypatch.setattr(long_candles, "datetime", _Clock)
+
+    def ask(symbol=BTC, timeframe="4H"):
+        return start_long_candles(symbol, timeframe, provider="binance", settings=SETTINGS)
+
+    first = ask().result()
+    again = ask()
+    assert again._done.is_set() and again.result() == first and len(seen) == 1
+    # Another coin and another timeframe have answers of their own.
+    ask(normalize_symbol("ETH")).result()
+    assert len(seen) == 2
+    ask(timeframe="1H").result()
+    assert len(seen) == 3
+    # From the next close on a newer candle exists.
+    monkeypatch.setattr(_Clock, "ahead", _after_the_next_close(first) - datetime.now(UTC))
+    ask().result()
+    assert len(seen) == 4
+
+
+def _after_the_next_close(answer) -> datetime:
+    return answer.candles[-1].close_time_utc + timedelta(hours=4, seconds=1)
+
+
+def test_an_answer_cut_short_is_not_kept(use_pool) -> None:
+    def answers(count):
+        # The hourly part comes, the finer one of a young coin does not.
+        return httpx.Response(200, json=_until_now("1H", 21)) if count % 2 else httpx.Response(500)
+
+    seen = use_pool(answers)
+    for wanted in (2, 4):
+        pending = start_long_candles(BTC, "1H", provider="binance", settings=SETTINGS)
+        assert pending._done.wait(1.0)
+        assert len(pending.result().candles) == 20 and len(seen) == wanted
+
+
+def test_an_answer_without_the_newest_close_is_not_kept(use_pool) -> None:
+    # Rows of 2023: the pair stopped trading, or the exchange answers late.
+    seen = use_pool(lambda _: httpx.Response(200, json=_binance_rows(range(21))))
+    for wanted in (1, 2):
+        pending = start_long_candles(BTC, "15m", provider="binance", settings=SETTINGS)
+        assert len(pending.result().candles) == 20 and len(seen) == wanted
+
+
+def test_a_kept_answer_leaves_okx_room_for_the_next_coin(use_pool) -> None:
+    rows = [[str(r[0]), *r[1:5], "0", "0", "0", "1"] for r in _until_now("4H", 100)[:-1]]
+    seen = use_pool(lambda _: _okx_page(rows[::-1]))
+
+    def ask(name):
+        return start_long_candles(
+            normalize_symbol(name), "4H", provider="okx", settings=SETTINGS
+        ).result()
+
+    assert all(ask(name) for name in ("BTC", "ETH", "SOL"))
+    assert ask("XRP") is None and len(seen) == 3
+    long_candles._OKX_STARTS.clear()
+    assert all(ask(name) for name in ("BTC", "ETH", "SOL", "XRP")) and len(seen) == 4
+
+
+def test_only_the_newest_answers_are_kept(use_pool, monkeypatch) -> None:
+    monkeypatch.setattr(long_candles, "_KEPT_ANSWERS", 2)
+    seen = use_pool(lambda _: httpx.Response(200, json=_until_now("4H", 30)))
+
+    def ask(name):
+        job = start_long_candles(
+            normalize_symbol(name), "4H", provider="binance", settings=SETTINGS
+        )
+        assert job._done.wait(1.0)
+
+    for name in ("BTC", "ETH", "BTC", "SOL", "BTC"):
+        ask(name)
+    assert len(seen) == 3
+    ask("ETH")
+    assert len(seen) == 4
 
 
 def test_process_exits_without_joining_an_in_flight_request() -> None:

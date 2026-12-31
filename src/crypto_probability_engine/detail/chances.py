@@ -31,6 +31,10 @@ _FRAMES = {
 _UNTRIED = frozenset("BTC ETH SOL BNB XRP ADA DOGE WBTC WBETH BETH BNSOL".split())
 # Up to here the two prices of the still line may be called close to each other.
 _NARROW_BAND = 0.01
+# Under this price in dollars a dollar token no longer keeps its value.
+_OFF_THE_DOLLAR = Decimal("0.99")
+# A day further back than this is named with its year.
+_NEEDS_A_YEAR = timedelta(days=180)
 _VIETNAM = timezone(timedelta(hours=7))
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _NO_JUDGEMENT = "Phần kiểm tra ở trên cần đủ dữ liệu của chính coin này, nên chưa đánh giá được."
@@ -82,7 +86,14 @@ def build_chances(
     span_over = still_line = age = None
     if result.start_price is not None:
         span, span_over, still_line = _price_lines(
-            result, span, horizon, start, end, dollar_token=request.pegged, timeframe=timeframe
+            result,
+            span,
+            horizon,
+            start,
+            end,
+            now=_EPOCH + timedelta(milliseconds=request.request_time_ms),
+            dollar_token=request.pegged,
+            timeframe=timeframe,
         )
         age = {
             "from_utc": _utc(start),
@@ -96,9 +107,7 @@ def build_chances(
     if base_asset in _UNTRIED:
         notices.append("Cách tính này chưa được kiểm tra trên coin này.")
     if request.pegged:
-        notices.append(
-            "Coin này được thiết kế để giữ giá gần 1 đô. Nó vẫn có thể mất neo và giảm mạnh."
-        )
+        notices.append(_dollar_notice(result.start_price, request.request_price))
 
     figures = tuple(
         figure.replace(".", ",")
@@ -175,38 +184,63 @@ def _price_lines(
     start: datetime,
     end: datetime,
     *,
+    now: datetime,
     dollar_token: bool,
     timeframe: str,
 ) -> tuple[str, str, str]:
     start_price = result.start_price
     if start_price is None or result.still_low is None or result.still_high is None:
         raise ValueError("the price band needs a starting price and both edges")
-    first, last = _local(start), _local(end)
+    year = now - start > _NEEDS_A_YEAR
+    first, last = _local(start, year=year), _local(end, year=year)
     begin = format_price(start_price, start_price=start_price)
     low = format_price(result.still_low, start_price=start_price)
     high = format_price(result.still_high, start_price=start_price)
     span += f": từ {first} đến {last}. Lên hay xuống là so với giá lúc bắt đầu, {begin} đô."
     move = result.move_since_close
     if move is not None:
+        span += f" Đến lúc phân tích, {_local(now)}, giá "
         if abs(move) < 0.0005:
-            movement = "gần như chưa đổi"
+            span += "gần như chưa đổi."
         else:
             direction = "tăng" if move > 0 else "giảm"
             with localcontext() as context:
                 context.rounding = ROUND_HALF_UP
                 percent = abs(Decimal(str(move))) * 100
                 movement = f"{direction} {percent:.1f}%".replace(".", ",")
-        span += f" Đến lúc phân tích, giá đã {movement}."
-    over = (
-        f"Đã qua, không dùng nữa. Ba số này nói về khoảng từ {first} (giá {begin} đô) đến {last}. "
-        "Phân tích lại để có số mới."
-    )
+            span += (
+                f"đã {movement}. Ba số dưới đây tính từ trước khi giá đổi như vậy; "
+                "từ giờ giá đi hướng nào thì app không biết."
+            )
+    over = f"Đã qua, không dùng nữa. Ba số này nói về khoảng từ {first} (giá {begin} đô) đến {last}"
+    if now < end:
+        over += ". Phân tích lại để có số mới."
+    else:
+        # Over already at the request: asking once more gives the same.
+        over += (
+            ", vì app không lấy được giá nào mới hơn. "
+            "Có thể coin này đã ngừng giao dịch ở nơi app lấy giá. "
+            "Phân tích lại ngay cũng chưa chắc có số mới."
+        )
     still = f"Tính là gần như đứng yên nếu lúc {last} giá nằm giữa {low} và {high}."
     if timeframe in LONG_TIMEFRAMES or dollar_token or result.band > _NARROW_BAND:
         still += f" Trong {horizon} đó giá vẫn có thể đi rất xa rồi quay về."
     else:
         still += " Khoảng đó rất hẹp, nên nhìn càng xa thì số đứng yên càng nhỏ."
     return span, over, still
+
+
+def _dollar_notice(start: Decimal | None, now: Decimal | float | str | None) -> str:
+    """What a dollar token is, or that it has left its dollar: at the start, or at the request."""
+    price = None if now is None else Decimal(str(now))
+    if all(known is None or known >= _OFF_THE_DOLLAR for known in (start, price)):
+        return "Coin này được thiết kế để giữ giá gần 1 đô. Nó vẫn có thể mất neo và giảm mạnh."
+    when = "đang" if price is None or price < _OFF_THE_DOLLAR else "vừa"
+    return (
+        f"Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó {when} thấp hơn hẳn mức đó. "
+        "Cách tính này dành cho lúc nó còn giữ được giá, nên số đứng yên dưới đây có thể quá cao "
+        "và số xuống quá thấp. Nó có thể còn giảm mạnh."
+    )
 
 
 def _dollar_peers(result: SharesResult) -> bool:
@@ -286,9 +320,10 @@ def _count_span(milliseconds: int) -> str:
     return f"{value.to_integral_value(rounding=ROUND_HALF_UP)} {unit}"
 
 
-def _local(moment: datetime) -> str:
+def _local(moment: datetime, *, year: bool = False) -> str:
     local = moment.astimezone(_VIETNAM)
-    return f"{local:%H:%M} ngày {local.day}/{local.month}"
+    day = f"{local.day}/{local.month}"
+    return f"{local:%H:%M} ngày {day}/{local.year}" if year else f"{local:%H:%M} ngày {day}"
 
 
 def _utc(moment: datetime) -> str:

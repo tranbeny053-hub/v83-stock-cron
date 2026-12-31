@@ -1791,8 +1791,8 @@ function storedDetail(run, stored, close) {
     return detailFrame(runTitle(run), null, close, parts, []);
   }
   const without =
-    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại sẽ cho kết quả " +
-    "mới, không khôi phục số cũ.";
+    "Bản đã lưu không kèm vạch đỏ, ba khả năng (lên, đứng yên, xuống) và mức có thể mất trong " +
+    "24 giờ. Phân tích lại sẽ cho kết quả mới, không khôi phục số cũ.";
   const when = vietnamMoment(run.as_of_utc);
   const reference = storedReferencePart(run, saved);
   const old = reference ? null : storedFormulaFold(run, stored, saved);
@@ -3833,8 +3833,9 @@ const BOARD_WORDS = {
     "Not validated by UCPE (UCPE chưa kiểm chứng).",
   legendRadar:
     "Dòng về Radar đứng cạnh mọi coin, vì app không biết chắc Radar có vừa nêu coin đó không. " +
-    "Kết quả đếm lấy từ giá cũ của những coin được chọn gần giống cách Radar chọn, không phải " +
-    "từ tin nhắn Radar thật; không ai biết sắp tới ngày như vậy đến thường xuyên cỡ nào.",
+    "Chữ “thường xuyên hơn” lấy từ một lần đếm trên giá cũ của những coin được chọn gần giống " +
+    "cách Radar chọn, không phải từ tin nhắn Radar thật; không ai biết sắp tới ngày như vậy đến " +
+    "thường xuyên cỡ nào.",
   legendOrder:
     "Số nhỏ, ít vạch vẫn chưa chắc an toàn. Mỗi số tính riêng cho một coin. Nhiều coin có thể " +
     "cùng giảm mạnh trong một ngày; bảng này không tính mức lỗ của tất cả cộng lại. Xếp theo " +

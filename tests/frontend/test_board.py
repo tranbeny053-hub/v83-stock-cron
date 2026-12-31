@@ -44,9 +44,10 @@ OLD_NOTE = (
 # On a line of its own under every figure, and what the legend says of it (council, round 13).
 RADAR_LINE = "Nếu Radar vừa nêu coin này, ngày như vậy có thể đến thường xuyên hơn."
 RADAR_LEGEND = (
-    "Dòng về Radar đứng cạnh mọi coin, vì app không biết chắc Radar có vừa nêu coin đó không. Kết "
-    "quả đếm lấy từ giá cũ của những coin được chọn gần giống cách Radar chọn, không phải từ tin "
-    "nhắn Radar thật; không ai biết sắp tới ngày như vậy đến thường xuyên cỡ nào."
+    "Dòng về Radar đứng cạnh mọi coin, vì app không biết chắc Radar có vừa nêu coin đó không. Chữ "
+    "“thường xuyên hơn” lấy từ một lần đếm trên giá cũ của những coin được chọn gần giống cách "
+    "Radar chọn, không phải từ tin nhắn Radar thật; không ai biết sắp tới ngày như vậy đến thường "
+    "xuyên cỡ nào."
 )
 TAP = "Bấm khung giờ để xem kỹ"
 DATA = "Thanh khoản, chi phí, dữ liệu"

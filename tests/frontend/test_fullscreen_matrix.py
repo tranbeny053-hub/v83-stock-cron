@@ -81,8 +81,8 @@ SURFACES = ("board", "detail", "history")
 TECHNICAL_FOLD = "Thông tin khác (kỹ thuật)"
 OLD_FORMULA = "Công thức cũ: chỉ dùng cho các cổng an toàn và phần chấm điểm"
 NOT_WITH_A_RECORD = (
-    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại sẽ cho kết quả "
-    "mới, không khôi phục số cũ."
+    "Bản đã lưu không kèm vạch đỏ, ba khả năng (lên, đứng yên, xuống) và mức có thể mất trong "
+    "24 giờ. Phân tích lại sẽ cho kết quả mới, không khôi phục số cũ."
 )
 # The titles of a detail's three open parts, on a timeframe that has no loss line of its own.
 PARTS = ("Kết quả kiểm tra", "24 giờ tới", "Thanh khoản, chi phí, dữ liệu")

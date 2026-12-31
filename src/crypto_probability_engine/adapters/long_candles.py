@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from crypto_probability_engine.adapters.http_client import PROVIDER_COALESCING, PublicHttpClient
@@ -29,6 +29,7 @@ from crypto_probability_engine.adapters.mappers import (
 )
 from crypto_probability_engine.adapters.types import MarketCandle
 from crypto_probability_engine.config.settings import Settings
+from crypto_probability_engine.normalizers.bar_time import bar_close
 from crypto_probability_engine.normalizers.symbols import NormalizedSymbol
 from crypto_probability_engine.telemetry.events import CURRENT_PROVIDER_STATS
 
@@ -45,6 +46,12 @@ _OKX_PAGE_SIZE = 300
 _OKX_STARTS: deque[float] = deque(maxlen=3)
 _OKX_STARTS_SECONDS = 4.0
 _OKX_LOCK = threading.Lock()
+# Whole answers are kept until their timeframe's next close, because till then the same request can
+# bring nothing new. A second press then waits for nothing and gets the same numbers, and on OKX the
+# next coins get their turn. Four boards of five coins, three timeframes each.
+_KEPT_ANSWERS = 60
+_KEPT: OrderedDict[tuple[str, str, str], LongCandles] = OrderedDict()
+_KEPT_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -88,6 +95,7 @@ def start_long_candles(
         provider not in {"binance", "okx"}
         or timeframe not in LONG_TIMEFRAMES
         or limit_seconds <= 0
+        or _from_kept(pending, (provider, symbol.display, timeframe))
         or (provider == "okx" and not _okx_has_room())
         or not _PLACES.acquire(blocking=False)
     ):
@@ -114,6 +122,29 @@ def start_long_candles(
     return pending
 
 
+def _from_kept(pending: PendingLongCandles, key: tuple[str, str, str]) -> bool:
+    with _KEPT_LOCK:
+        answer = _KEPT.get(key)
+        if answer is None:
+            return False
+        if datetime.now(UTC) >= bar_close(answer.candles[-1].close_time_utc, answer.timeframe):
+            del _KEPT[key]
+            return False
+        _KEPT.move_to_end(key)
+    pending._publish(answer)
+    return True
+
+
+def _keep(symbol: NormalizedSymbol, answer: LongCandles) -> None:
+    if not answer.candles:
+        return
+    with _KEPT_LOCK:
+        _KEPT[answer.provider, symbol.display, answer.timeframe] = answer
+        _KEPT.move_to_end((answer.provider, symbol.display, answer.timeframe))
+        if len(_KEPT) > _KEPT_ANSWERS:
+            _KEPT.popitem(last=False)
+
+
 def _okx_has_room() -> bool:
     now = time.monotonic()
     with _OKX_LOCK:
@@ -136,11 +167,14 @@ def _collect(
     fetch = _binance_candles if provider == "binance" else _okx_candles
     try:
         candles = fetch(client, symbol, timeframe, deadline)
-        pending._publish(LongCandles(provider, timeframe, candles, {}))
+        answer = LongCandles(provider, timeframe, candles, {})
+        pending._publish(answer)
         # The estimator asks for them below 30 hourly returns; a jump or a halt takes some away.
         if timeframe == "1H" and len(candles) < 60:
             finer = fetch(client, symbol, "15m", deadline)
-            pending._publish(LongCandles(provider, timeframe, candles, {"15m": finer}))
+            answer = LongCandles(provider, timeframe, candles, {"15m": finer})
+            pending._publish(answer)
+        _keep(symbol, answer)
     finally:
         if client.client is not None:
             client.client.close()

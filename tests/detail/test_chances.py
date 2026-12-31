@@ -41,6 +41,11 @@ ANCHORS = {
 DAY_MS = 86_400_000
 
 
+BEFORE_THE_MOVE = (
+    "Ba số dưới đây tính từ trước khi giá đổi như vậy; từ giờ giá đi hướng nào thì app không biết."
+)
+
+
 def made_up_input(timeframe="4H", *, count=210, start="13.48", price="13.52044", pegged=False):
     anchor = ANCHORS[timeframe]
     rows = []
@@ -136,13 +141,16 @@ def test_periods_and_common_sentences(timeframe, frame, horizon, first, last, ol
     request = made_up_input(timeframe)
     result = estimate_shares(request, CONSTANTS)
     block = build(request)
+    asked = first.replace(":00 ", ":01 ")
     assert block["schema"] == "chances.v1"
     assert block["timeframe"] == timeframe
     assert block["title"] == f"Khả năng giá sau {horizon}"
     assert block["title_over"] == f"Khả năng giá sau {horizon}: đã qua"
     assert block["span_line"] == (
         f"Ở khung {frame}, app nhìn xa {horizon}: từ {first} đến {last}. "
-        "Lên hay xuống là so với giá lúc bắt đầu, 13,48 đô. Đến lúc phân tích, giá đã tăng 0,3%."
+        f"Lên hay xuống là so với giá lúc bắt đầu, 13,48 đô. Đến lúc phân tích, {asked}, giá đã "
+        "tăng 0,3%. Ba số dưới đây tính từ trước khi giá đổi như vậy; từ giờ giá đi hướng nào thì "
+        "app không biết."
     )
     assert block["span_line_over"] == (
         f"Đã qua, không dùng nữa. Ba số này nói về khoảng từ {first} (giá 13,48 đô) đến {last}. "
@@ -228,14 +236,18 @@ def test_price_words(start, value, wanted):
 @pytest.mark.parametrize(
     "price,line",
     [
-        ("13.43956", " Đến lúc phân tích, giá đã giảm 0,3%."),
-        ("13.48672652", " Đến lúc phân tích, giá đã gần như chưa đổi."),
-        ("13.48674", " Đến lúc phân tích, giá đã tăng 0,1%."),
-        (None, ""),
+        ("13.43956", f"đã giảm 0,3%. {BEFORE_THE_MOVE}"),
+        ("13.48672652", "gần như chưa đổi."),
+        ("13.48674", f"đã tăng 0,1%. {BEFORE_THE_MOVE}"),
+        (None, None),
     ],
 )
 def test_move_words(price, line):
-    assert build(made_up_input(price=price))["span_line"].endswith(f"13,48 đô.{line}")
+    span = build(made_up_input(price=price))["span_line"]
+    asked = (ANCHORS["4H"] + timedelta(hours=7, minutes=1)).strftime("%H:%M")
+    day = ANCHORS["4H"] + timedelta(hours=7)
+    wanted = f" Đến lúc phân tích, {asked} ngày {day.day}/{day.month}, giá {line}" if line else ""
+    assert span.endswith(f"13,48 đô.{wanted}")
 
 
 @pytest.mark.parametrize(
@@ -438,6 +450,39 @@ def test_dollar_notice_and_still_caveat_after_depeg(price, flag):
 
 
 @pytest.mark.parametrize(
+    "start,price,when",
+    [
+        ("0.9899", "0.9899", "đang"),
+        ("1", "0.66", "đang"),
+        ("0.9899", None, "đang"),
+        ("0.9899", "0.99", "vừa"),
+        ("0.99", "0.99", None),
+        ("0.99", None, None),
+    ],
+)
+def test_a_dollar_token_off_its_dollar_says_that_the_still_share_may_be_too_high(
+    start, price, when
+):
+    block = build(made_up_input(pegged=True, start=start, price=price), base="USDC")
+    [notice] = block["notices"]
+    if when is None:
+        assert notice.endswith("Nó vẫn có thể mất neo và giảm mạnh.")
+    else:
+        assert notice == (
+            "Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó "
+            f"{when} thấp hơn hẳn mức đó. Cách tính này dành cho lúc nó còn giữ được giá, nên số "
+            "đứng yên dưới đây có thể quá cao và số xuống quá thấp. Nó có thể còn giảm mạnh."
+        )
+    # Another coin at the same price is no dollar token.
+    assert build(made_up_input(start=start, price=price))["notices"] == []
+
+
+def test_a_dollar_token_without_a_start_is_judged_by_the_price_now():
+    request = made_up_input(count=0, pegged=True, price="0.66")
+    assert "đang thấp hơn hẳn mức đó" in build(request, base="USDC")["notices"][0]
+
+
+@pytest.mark.parametrize(
     "pegged,wanted", [(False, "mượn từ coin khác"), (True, "mượn từ đồng đô la khác")]
 )
 def test_borrowed_board_title(pegged, wanted):
@@ -473,9 +518,24 @@ def test_over_at_request_still_has_three_numbers_and_past_copy():
     block = build(replace(request, request_time_ms=request.request_time_ms + 2 * DAY_MS))
     assert "STALE" in block["raw"]["flags"]
     assert block["title_over"] == "Khả năng giá sau 24 giờ: đã qua"
-    assert block["span_line_over"].startswith("Đã qua, không dùng nữa.")
+    first, last = "07:00 ngày 29/12", "07:00 ngày 30/12"
+    assert block["span_line_over"] == (
+        f"Đã qua, không dùng nữa. Ba số này nói về khoảng từ {first} (giá 13,48 đô) đến {last}, "
+        "vì app không lấy được giá nào mới hơn. Có thể coin này đã ngừng giao dịch ở nơi app lấy "
+        "giá. Phân tích lại ngay cũng chưa chắc có số mới."
+    )
     assert block["age"]["over_from_utc"] == block["board"]["over_from_utc"]
     assert len(block["tiles"]) == 3
+
+
+@pytest.mark.parametrize("days,year", [(180, ""), (181, "/2026")])
+def test_a_start_long_ago_carries_its_year(days, year):
+    request = made_up_input()
+    now = request.request_time_ms - 60_000 + days * DAY_MS
+    block = build(replace(request, request_time_ms=now))
+    assert f"từ 07:00 ngày 29/12{year} đến 07:00 ngày 30/12{year}." in block["span_line"]
+    assert f"nếu lúc 07:00 ngày 30/12{year} giá" in block["still_line"]
+    assert f"từ 07:00 ngày 29/12{year} (giá" in block["span_line_over"]
 
 
 def test_named_dollar_tokens_only_differ_from_risk_line_as_specified():

@@ -16,10 +16,12 @@ Added:
   that the page shows, where the numbers come from (this coin, other coins, or both), and the time when they are over. Built
   after the analysis, never saved, never scored. If it cannot be built the answer is as before, without it.
 - A longer price history (up to 800 candles on 15m, 1H and 4H) read beside the analysis. The analysis itself keeps its own
-  candles. Nobody waits more than two seconds for it; OKX gets at most three such requests in four seconds.
+  candles. Nobody waits more than two seconds for it; OKX gets at most three such requests in four seconds. A whole answer is
+  kept in memory until that timeframe's next close, so a second press gets the same numbers at once.
 - On the board a bar in three parts beside each coin, for 24 hours. It leaves with the loss figure. In a detail the figures
   stay after their time, grey, under a title that says they are over.
-- Eleven coins on which this way was never tested, BTC, ETH and SOL among them, carry a sentence that says so.
+- Eleven coins on which this way was never tested, BTC, ETH and SOL among them, carry a sentence that says so. So does a dollar
+  token below 0.99 dollar: its still share may be far too high.
 
 Changed:
 - The older formula still feeds the gates, the stored forecasts and the scoring, unchanged. Its figures, "Directional edge" and

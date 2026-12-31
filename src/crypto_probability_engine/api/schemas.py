@@ -70,13 +70,6 @@ class ErrorEnvelope(BaseModel):
     system_status_snapshot: JsonObject = Field(default_factory=dict)
 
 
-class ErrorResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    error: ErrorEnvelope
-    chances: Chances | None = None
-
-
 class BuildInfoResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1026,6 +1019,13 @@ class Chances(BaseModel):
         elif self.board is not None:
             raise ValueError("chances board is only available for 4H")
         return self
+
+
+class ErrorResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    error: ErrorEnvelope
+    chances: Chances | None = None
 
 
 class AnalysisResponse(BaseModel):

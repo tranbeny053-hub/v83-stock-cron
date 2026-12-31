@@ -588,8 +588,8 @@ _HISTORY = """
   const records_ = () => $("#recentList").querySelectorAll(".detail");
 """
 WITHOUT = (
-    "Bản đã lưu không kèm vạch đỏ và mức có thể mất trong 24 giờ. Phân tích lại sẽ cho kết quả "
-    "mới, không khôi phục số cũ."
+    "Bản đã lưu không kèm vạch đỏ, ba khả năng (lên, đứng yên, xuống) và mức có thể mất trong "
+    "24 giờ. Phân tích lại sẽ cho kết quả mới, không khôi phục số cũ."
 )
 
 
