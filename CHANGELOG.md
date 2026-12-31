@@ -23,7 +23,7 @@ Added:
   loss figure says so, names its start ("Số cũ từ …"). It leaves with the loss figure. In a detail the figures stay after their
   time, grey, under a title that says they are over.
 - Eleven coins on which this way was never tested, BTC, ETH and SOL among them, carry a sentence that says so. So does a dollar
-  token below 0.99 dollar, on the board too: its still share may be far too high.
+  token below 0.99 dollar, on the board too: its numbers may be far off.
 
 Changed:
 - The older formula still feeds the gates, the stored forecasts and the scoring, unchanged. Its figures, "Directional edge" and

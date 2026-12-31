@@ -479,9 +479,8 @@ def test_a_dollar_token_off_its_dollar_says_that_the_numbers_may_be_far_off(star
         "back": "có thể sai nhiều: giá vừa rớt xa khỏi 1 đô rồi về lại",
     }[when]
     assert (block["board"]["title"] == "Khả năng sau 24 giờ, ") == (when is not None)
-    far_off = (
-        "nên ba số dưới đây có thể sai nhiều: số đứng yên quá cao, hai số kia quá thấp. Nó có thể"
-    )
+    # Not in which direction: on 4 hours the still share is too high, on 15 minutes it is not.
+    far_off = "nên ba số dưới đây có thể sai nhiều. Nó có thể"
     assert notice == {
         None: "Coin này được thiết kế để giữ giá gần 1 đô. Nó vẫn có thể mất neo và giảm mạnh.",
         "now": "Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó đang thấp hơn hẳn mức "
@@ -745,6 +744,7 @@ def test_models_reject_extra_fields_and_inconsistent_layout():
         (("board",), "caution", "có thể sai"),
         (("board",), "over_from_utc", None),
         (("source",), "before_tiles", "false"),
+        (("source",), "before_tiles", True),
         (("tiles", 0), "key", "down"),
         (("tiles", 0), "extra", "no"),
         (("age",), "extra", "no"),

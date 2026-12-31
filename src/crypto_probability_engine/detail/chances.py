@@ -41,14 +41,13 @@ _DOLLAR_NOTICES = {
     None: "Coin này được thiết kế để giữ giá gần 1 đô. Nó vẫn có thể mất neo và giảm mạnh.",
     "NOW": (
         "Coin này được thiết kế để giữ giá gần 1 đô, nhưng giá của nó đang thấp hơn hẳn mức đó. "
-        "Cách tính này dành cho lúc nó còn giữ được giá, nên ba số dưới đây có thể sai nhiều: "
-        "số đứng yên quá cao, hai số kia quá thấp. Nó có thể còn giảm mạnh."
+        "Cách tính này dành cho lúc nó còn giữ được giá, nên ba số dưới đây có thể sai nhiều. "
+        "Nó có thể còn giảm mạnh."
     ),
     "BACK": (
         "Coin này được thiết kế để giữ giá gần 1 đô. Lúc bắt đầu tính, giá của nó thấp hơn hẳn "
         "mức đó; đến lúc phân tích đã về gần 1 đô. Cách tính này dành cho lúc nó giữ được giá, "
-        "nên ba số dưới đây có thể sai nhiều: số đứng yên quá cao, hai số kia quá thấp. "
-        "Nó có thể lại giảm mạnh."
+        "nên ba số dưới đây có thể sai nhiều. Nó có thể lại giảm mạnh."
     ),
 }
 # A day further back than this is named with its year.
