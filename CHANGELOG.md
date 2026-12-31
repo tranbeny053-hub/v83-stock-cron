@@ -12,14 +12,15 @@ Added:
   refused for want of data. Only the still share is estimated: from how often this coin came back to its start before, joined
   with other coins, with constants fitted on spot prices up to 2026-06-30. The rest is halved, because the app does not know
   the direction, and the page says so. It is no accuracy claim: whether the still share fits coming prices is not known yet.
-- `chances` (`detail/chances.py`, schema `chances.v1`), for the owner's own analyses only: every sentence, figure and width
-  that the page shows, where the numbers come from (this coin, other coins, or both), and the time when they are over. Built
+- `chances` (`detail/chances.py`, schema `chances.v1`), for the owner's own analyses only: every figure and width and the
+  sentences about them, where the numbers come from (this coin, other coins, or both), and the time when they are over. Built
   after the analysis, never saved, never scored. If it cannot be built the answer is as before, without it.
 - A longer price history (up to 800 candles on 15m, 1H and 4H) read beside the analysis. The analysis itself keeps its own
   candles. Nobody waits more than two seconds for it; OKX gets at most three such requests in four seconds. A whole answer is
   kept in memory until that timeframe's next close, so a second press gets the same numbers at once.
-- On the board a bar in three parts beside each coin, for 24 hours. It leaves with the loss figure. In a detail the figures
-  stay after their time, grey, under a title that says they are over.
+- On the board a bar in three parts beside each coin, for 24 hours. Once the next 4-hour close is due it turns grey and, where no
+  loss figure says so, names its start ("Số cũ từ …"). It leaves with the loss figure. In a detail the figures stay after their
+  time, grey, under a title that says they are over.
 - Eleven coins on which this way was never tested, BTC, ETH and SOL among them, carry a sentence that says so. So does a dollar
   token below 0.99 dollar: its still share may be far too high.
 
@@ -27,15 +28,16 @@ Changed:
 - The older formula still feeds the gates, the stored forecasts and the scoring, unchanged. Its figures, "Directional edge" and
   the score left the open part of a detail: they stand in the technical part, the raw data and Lịch sử, under the name of the
   stored method. For BTC, ETH and SOL the counted reference moved there too; what is stored for them is the same.
-- A refused analysis that has percentages opens on a press, says first why it was refused, and can be tried again there.
+- A refused analysis that has percentages opens on a press, says first why it was refused, and can be tried again there, except
+  where the exchange has too few candles.
 
 Fixed:
 - Scoring, live as soon as this is merged because the hourly job reads `main`. A coin that stopped trading is scored: its last
   candle counts as closed 72 hours after the forecast's end when no candle follows it (F4). A price exactly on the edge of
   the band is no clear move: the label compares the stored numbers as exact decimals (F7). New outcomes say resolver-v2c;
   stored ones are never touched.
-- OKX's "too many requests" (50011) was read as an unknown coin. It is now a trouble of the exchange; the automation route
-  answers UPSTREAM_UNAVAILABLE for it instead of UNSUPPORTED_SYMBOL.
+- OKX's "too many requests" (50011) was read as an unknown coin where it came with HTTP status 200. It is now a trouble of the
+  exchange, as with status 429; the automation route answers UPSTREAM_UNAVAILABLE for it instead of UNSUPPORTED_SYMBOL.
 
 Unchanged: score, gates, action rules, H2, NO_TRADE, the 24-hour loss line, the database, `persistence/repository.py` and
 `config/settings.py` (pinned).

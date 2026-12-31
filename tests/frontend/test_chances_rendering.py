@@ -580,6 +580,40 @@ def test_a_failure_with_shares_opens_and_is_asked_for_again_in_its_detail(payloa
     assert result[9:] == [2, 0]
 
 
+def test_new_shares_of_a_failure_have_their_own_time_in_the_line_of_state(payloads: dict) -> None:
+    """A second refusal with shares brings new numbers, so it moves the time of the results. One
+    without shares brings nothing new."""
+
+    block = _block("FET", no_judgement=True)
+    result = _run(
+        """
+  await run("AA", { AA: { "1H": { refused: ["DATA_STALE", block] },
+    "1D": { refused: ["DATA_STALE", null] } } });
+  const times = () => $("#boardSaid").parent.textContent
+    .match(/Kết quả lúc [0-9:]+( đến [0-9:]+)?/)[0];
+  const out = [times()];
+  await advance(64 * 60000);
+  void fire(cell("AA", "1D"), "click");
+  await settle();
+  await reply(from({ AA: { "1D": { refused: ["DATA_STALE", null] } } }));
+  await advance(1000);
+  out.push(times());
+  await fire(cell("AA", "1H"), "click");
+  void fire(details()[0].querySelector(".retry"), "click");
+  await settle();
+  await reply(from({ AA: { "1H": { refused: ["DATA_STALE", block] } } }));
+  await advance(1000);
+  out.push(times());
+  return out;
+""",
+        payloads,
+        block=block,
+    )
+    first, unmoved, moved = result
+    assert unmoved == first and " đến " not in first
+    assert moved.startswith(f"{first} đến ")
+
+
 def test_nothing_is_asked_for_again_while_an_analysis_runs(payloads: dict) -> None:
     """The shares of a refused analysis can be read all the while. The button in its detail and the
     cells that ask by themselves wait for the end of the run, and are free again after it."""
