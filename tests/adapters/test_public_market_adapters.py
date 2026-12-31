@@ -490,6 +490,13 @@ def test_okx_invalid_payload_maps_to_typed_error() -> None:
     assert excinfo.value.code == "INVALID_SYMBOL"
 
 
+def test_okx_rate_limit_is_not_an_unknown_symbol() -> None:
+    # 50011 is "too many requests": the page would tell the owner that the coin does not exist.
+    with pytest.raises(ProviderError) as limited:
+        parse_okx_candles({"code": "50011", "data": []}, timeframe="4H")
+    assert limited.value.code == "PROVIDER_DEGRADED"
+
+
 def test_binance_requests_trading_spot_universe_and_filters_usdt() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/api/v3/exchangeInfo"

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -37,6 +38,12 @@ LONG_LIMIT_SECONDS = 2.0
 
 _PLACES = threading.BoundedSemaphore(15)
 _OKX_PAGE_SIZE = 300
+# OKX counts about 40 candle requests in two seconds for one address, and the analyses of a press
+# need up to 30 of them. Three long requests of three pages, one coin's worth, are what is left:
+# a request sends its pages within two seconds, so any two seconds see those of the last four.
+_OKX_STARTS: deque[float] = deque(maxlen=3)
+_OKX_STARTS_SECONDS = 4.0
+_OKX_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -81,6 +88,7 @@ def start_long_candles(
         provider not in {"binance", "okx"}
         or timeframe not in LONG_TIMEFRAMES
         or limit_seconds <= 0
+        or (provider == "okx" and not _okx_has_room())
         or not _PLACES.acquire(blocking=False)
     ):
         pending._done.set()
@@ -106,6 +114,15 @@ def start_long_candles(
     return pending
 
 
+def _okx_has_room() -> bool:
+    now = time.monotonic()
+    with _OKX_LOCK:
+        if len(_OKX_STARTS) == 3 and now - _OKX_STARTS[0] < _OKX_STARTS_SECONDS:
+            return False
+        _OKX_STARTS.append(now)
+        return True
+
+
 def _collect(
     pending: PendingLongCandles,
     symbol: NormalizedSymbol,
@@ -120,7 +137,8 @@ def _collect(
     try:
         candles = fetch(client, symbol, timeframe, deadline)
         pending._publish(LongCandles(provider, timeframe, candles, {}))
-        if timeframe == "1H" and len(candles) < 31:
+        # The estimator asks for them below 30 hourly returns; a jump or a halt takes some away.
+        if timeframe == "1H" and len(candles) < 60:
             finer = fetch(client, symbol, "15m", deadline)
             pending._publish(LongCandles(provider, timeframe, candles, {"15m": finer}))
     finally:

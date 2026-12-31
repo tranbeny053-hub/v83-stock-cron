@@ -26,7 +26,7 @@ from crypto_probability_engine.quant.shares_constants import (
     load_shares_constants,
 )
 from crypto_probability_engine.quant.shares_estimator import SharesInput, estimate_shares
-from tests.fixtures.market_data import make_candles, make_snapshot
+from tests.fixtures.market_data import make_candles, make_order_book, make_snapshot
 
 CONSTANTS = load_shares_constants()
 assert CONSTANTS is not None
@@ -321,7 +321,7 @@ def test_count_span(milliseconds, words):
             False,
             True,
             "Lần này app không lấy đủ giá cũ của coin này. Ba số dưới đây lấy mức biến "
-            "động của chính nó, rồi ghép với số liệu của các đồng đô la khác.",
+            "động của chính nó, rồi ghép với số liệu của các coin khác.",
             None,
         ),
         (
@@ -361,10 +361,41 @@ def test_count_span(milliseconds, words):
             "1M",
             {},
             "0.8%",
+            True,
+            False,
+            False,
+            "Số đứng yên này tính chung từ mọi coin, không phải của riêng coin này.",
+            None,
+        ),
+        (
+            "1M",
+            {"missing": 1},
+            "0.8%",
             False,
             False,
             False,
             "Số đứng yên này tính chung từ mọi coin, không phải của riêng coin này.",
+            "Phần kiểm tra ở trên cần đủ dữ liệu của chính coin này, nên chưa đánh giá được.",
+        ),
+        (
+            "1M",
+            {},
+            "0.8%",
+            False,
+            True,
+            False,
+            "Số đứng yên này tính chung từ mọi coin, không phải của riêng coin này.",
+            "Phần kiểm tra ở trên dừng lại vì giá đã cũ.",
+        ),
+        (
+            "4H",
+            {"flags": ("SHORT_REQUEST",)},
+            "6%",
+            False,
+            True,
+            True,
+            "Phần kiểm tra ở trên dừng lại vì giá đã cũ. "
+            "Ba số dưới đây mượn từ các coin khác, chưa phải của riêng nó.",
             None,
         ),
         (
@@ -576,12 +607,38 @@ def test_a_close_between_the_two_requests_loses_no_candle():
     assert "SHORT_REQUEST" not in same["raw"]["flags"]
 
 
-def test_a_crossed_book_counts_as_no_book():
+@pytest.mark.parametrize("bid,ask", [(121.0, 120.9), (120.0, 120.0), (1.0, 120.0), (0.0, 120.0)])
+def test_a_book_without_a_usable_spread_counts_as_no_book(bid, ask):
     whole = make_snapshot(provider="binance", count=210, timeframe="4H")
-    book = whole.order_book
-    crossed = replace(whole, order_book=replace(book, bids=book.asks, asks=book.bids))
-    block = _built(crossed, LongCandles("binance", "4H", whole.candles, {}))
+    odd = replace(whole, order_book=make_order_book(bid=bid, ask=ask))
+    block = _built(odd, LongCandles("binance", "4H", whole.candles, {}))
     assert block["raw"]["band"] == 0.002 and "NO_SPREAD" in block["raw"]["flags"]
+    assert "Đến lúc phân tích" not in block["span_line"]
+
+
+def test_a_ticker_of_zero_gives_way_to_the_middle_of_the_book():
+    whole = make_snapshot(provider="binance", count=210, timeframe="4H")
+    zero = MarketTicker("binance", 0.0, None, None, None, None, whole.as_of_utc)
+    assert _built(replace(whole, ticker=zero), None) == _built(whole, None)
+
+
+@pytest.mark.parametrize("timeframe", ["15m", "1H", "4H"])
+def test_a_dollar_token_borrows_from_dollar_tokens_only_where_the_number_does(timeframe):
+    young = made_up_input(timeframe, count=50, start="1", price="1", pegged=True)
+    own = made_up_input(timeframe, count=800, start="1", price="1")
+    for request in (young, replace(own, pegged=True)):
+        with_list = build(request, base="USDC")
+        without = build(replace(request, pegged=False), base="USDC")
+        same_number = with_list["raw"]["shares"] == without["raw"]["shares"]
+        assert ("đồng đô la khác" in with_list["source"]["line"]) != same_number
+        assert same_number == (timeframe != "4H")
+
+
+@pytest.mark.parametrize("band,narrow", [("0.0021", True), ("0.01", True), ("0.052", False)])
+def test_a_wide_band_is_not_called_narrow(band, narrow):
+    line = build(replace(made_up_input("1D"), band=band))["still_line"]
+    assert ("Khoảng đó rất hẹp" in line) == narrow
+    assert ("Trong 6 ngày đó giá vẫn có thể đi rất xa rồi quay về." in line) != narrow
 
 
 def test_models_reject_extra_fields_and_inconsistent_layout():

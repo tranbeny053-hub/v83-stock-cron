@@ -5,11 +5,12 @@ import sys
 import threading
 import time
 from datetime import timedelta
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from crypto_probability_engine.adapters import http_client
+from crypto_probability_engine.adapters import http_client, long_candles
 from crypto_probability_engine.adapters.long_candles import start_long_candles
 from crypto_probability_engine.config.settings import Settings
 from crypto_probability_engine.normalizers.symbols import normalize_symbol
@@ -38,6 +39,11 @@ def _okx_rows(indices, *, unconfirmed: int | None = None) -> list[list[str]]:
 
 def _okx_page(rows: list) -> httpx.Response:
     return httpx.Response(200, json={"code": "0", "data": rows})
+
+
+@pytest.fixture(autouse=True)
+def nothing_asked_of_okx_yet():
+    long_candles._OKX_STARTS.clear()
 
 
 @pytest.fixture
@@ -155,7 +161,28 @@ def test_okx_discards_the_whole_answer_when_a_later_page_fails(use_pool, failure
     assert len(seen) == 2
 
 
-@pytest.mark.parametrize("count, finer_status", [(20, 200), (20, 503), (31, 200)])
+def test_okx_gets_three_long_requests_in_four_seconds_and_binance_all(
+    use_pool, monkeypatch
+) -> None:
+    seen = use_pool(lambda _: _okx_page(_okx_rows(range(5, 0, -1))))
+    clock = [100.0]
+    monkeypatch.setattr(long_candles, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    def start(provider="okx"):
+        pending = start_long_candles(BTC, "4H", provider=provider, settings=SETTINGS)
+        assert pending._done.wait(1.0)
+        return pending.result()
+
+    assert all(start() is not None for _ in range(3))
+    assert start() is None and len(seen) == 3
+    clock[0] += 3.9
+    assert start() is None and len(seen) == 3
+    clock[0] += 0.2
+    assert start() is not None and len(seen) == 4
+    assert [start("binance") for _ in range(5)] == [None] * 5 and len(seen) == 9
+
+
+@pytest.mark.parametrize("count, finer_status", [(20, 200), (20, 503), (59, 200), (60, 200)])
 def test_young_hourly_history_uses_the_same_budget_for_15m(use_pool, count, finer_status) -> None:
     rows = _binance_rows(range(count + 1))
     finer_rows = _binance_rows(range(801))
@@ -171,10 +198,10 @@ def test_young_hourly_history_uses_the_same_budget_for_15m(use_pool, count, fine
     assert result is not None
     assert len(result.candles) == count
     assert seen[0][2] == {"symbol": "BTCUSDT", "interval": "1h", "limit": "801"}
-    if count == 20:
+    if count < 60:
         assert seen[1][2] == {"symbol": "BTCUSDT", "interval": "15m", "limit": "801"}
-    assert len(seen) == (2 if count == 20 else 1)
-    assert len(result.finer.get("15m", ())) == (800 if count == 20 and finer_status == 200 else 0)
+    assert len(seen) == (2 if count < 60 else 1)
+    assert len(result.finer.get("15m", ())) == (800 if count < 60 and finer_status == 200 else 0)
 
 
 def test_worker_uses_the_pool_without_retries_stats_or_single_flight(use_pool, monkeypatch) -> None:

@@ -29,9 +29,12 @@ _FRAMES = {
     "1M": ("1 tháng", "6 tháng"),
 }
 _UNTRIED = frozenset("BTC ETH SOL BNB XRP ADA DOGE WBTC WBETH BETH BNSOL".split())
+# Up to here the two prices of the still line may be called close to each other.
+_NARROW_BAND = 0.01
 _VIETNAM = timezone(timedelta(hours=7))
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _NO_JUDGEMENT = "Phần kiểm tra ở trên cần đủ dữ liệu của chính coin này, nên chưa đánh giá được."
+_OLD_PRICES = "Phần kiểm tra ở trên dừng lại vì giá đã cũ."
 _NO_COUNT = "App chưa đếm được riêng coin này."
 _SHORT_REQUEST = "Lần này app không lấy đủ giá cũ của coin này."
 _HALF_LINE = (
@@ -121,7 +124,7 @@ def build_chances(
     if timeframe == "4H":
         lender = None
         if borrowed:
-            lender = "mượn từ đồng đô la khác" if "PEGGED" in result.flags else "mượn từ coin khác"
+            lender = "mượn từ đồng đô la khác" if _dollar_peers(result) else "mượn từ coin khác"
         board_title = (
             "Khả năng sau 24 giờ, " if borrowed else "Khả năng sau 24 giờ (cộng lại là 100%)"
         )
@@ -199,11 +202,16 @@ def _price_lines(
         "Phân tích lại để có số mới."
     )
     still = f"Tính là gần như đứng yên nếu lúc {last} giá nằm giữa {low} và {high}."
-    if timeframe in LONG_TIMEFRAMES or dollar_token:
+    if timeframe in LONG_TIMEFRAMES or dollar_token or result.band > _NARROW_BAND:
         still += f" Trong {horizon} đó giá vẫn có thể đi rất xa rồi quay về."
     else:
         still += " Khoảng đó rất hẹp, nên nhìn càng xa thì số đứng yên càng nhỏ."
     return span, over, still
+
+
+def _dollar_peers(result: SharesResult) -> bool:
+    """Only the flat table has a row of the dollar tokens; the curves know one kind of coin."""
+    return "PEGGED" in result.flags and result.rung == "FLAT"
 
 
 def _source_lines(
@@ -216,16 +224,17 @@ def _source_lines(
     stale: bool,
     broken: bool,
 ) -> tuple[str, str | None]:
-    pegged = "PEGGED" in result.flags
+    pegged = _dollar_peers(result)
     peers = "các đồng đô la khác" if pegged else "các coin khác"
     if timeframe == "1M":
         all_coins = "các đồng đô la" if pegged else "mọi coin"
-        return f"Số đứng yên này tính chung từ {all_coins}, không phải của riêng coin này.", None
+        reason = (_OLD_PRICES if stale else _NO_JUDGEMENT) if no_judgement else None
+        return f"Số đứng yên này tính chung từ {all_coins}, không phải của riêng coin này.", reason
 
     if result.K_used == 0:
         first = _NO_COUNT
         if no_judgement:
-            first = _NO_JUDGEMENT
+            first = _OLD_PRICES if stale else _NO_JUDGEMENT
         elif "SHORT_REQUEST" in result.flags:
             first = _SHORT_REQUEST
         if timeframe in {"15m", "1H"} and (
@@ -257,7 +266,7 @@ def _source_lines(
 
     join = None
     if no_judgement and stale:
-        join = "Phần kiểm tra ở trên dừng lại vì giá đã cũ."
+        join = _OLD_PRICES
     elif no_judgement and broken and result.missing > 0:
         join = (
             "Phần kiểm tra ở trên dừng lại vì thiếu một đoạn giá. "
@@ -327,20 +336,17 @@ def build_snapshot_chances(
         candles = candles[-(28 if timeframe == "1M" else 204) :]
 
     book = snapshot.order_book
-    no_spread = (
-        book is None
-        or not book.bids
-        or not book.asks
-        or not 0 < book.bids[0].price < book.asks[0].price
-    )
-    band = round_trip_cost_frac
-    if no_spread:
-        band = 0.002
-    elif band is None:
-        band = compute_execution_realism(compute_liquidity_depth(book))["round_trip_cost_frac"]
+    costs = None
+    if book is not None and book.bids and book.asks:
+        if 0 < book.bids[0].price < book.asks[0].price:
+            costs = compute_execution_realism(compute_liquidity_depth(book))
+    no_spread = costs is None or costs["status"] != "OK"
+    band = 0.002 if no_spread else round_trip_cost_frac
+    if band is None:
+        band = costs["round_trip_cost_frac"]
 
     request_price = snapshot.ticker.last_price if snapshot.ticker is not None else None
-    if request_price is None and book is not None and not no_spread:
+    if not request_price and not no_spread:
         request_price = (book.bids[0].price + book.asks[0].price) / 2
 
     return build_chances(

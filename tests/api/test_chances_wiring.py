@@ -64,6 +64,13 @@ def market(monkeypatch):
     return snapshot
 
 
+def only_binance_answers(monkeypatch, answer):
+    def start(_symbol, _timeframe, *, provider, settings):
+        return SimpleNamespace(result=lambda: answer if provider == "binance" else None)
+
+    monkeypatch.setattr(service, "start_long_candles", start)
+
+
 @pytest.mark.parametrize("shape", ["ordinary", "thin", "okx", "stale_snapshot"])
 def test_switch_keeps_the_hash_forecast_and_gate(monkeypatch, market, shape):
     selected = service.select_market_data
@@ -113,6 +120,8 @@ def test_switch_keeps_the_hash_forecast_and_gate(monkeypatch, market, shape):
         ("both", True),
         ("binance_empty", True),
         ("okx", True),
+        ("okx_with_a_hole", True),
+        ("no_book_anywhere", True),
         ("listed", True),
         ("unknown", False),
         ("invalid", False),
@@ -153,10 +162,20 @@ def test_refusals_keep_status_code_message_and_batch_detail(
         availability = "OKX_ONLY"
         snapshots = (replace(market, provider="okx", order_book=None),)
         provider_failures = {"okx": "STALE_CANDLES: Latest candle is stale."}
-        pending = Mock()
-        monkeypatch.setattr(service, "start_long_candles", Mock(return_value=pending))
+        only_binance_answers(monkeypatch, None)
+    elif scenario == "okx_with_a_hole":
+        availability = "OKX_ONLY"
+        with_gap = replace(
+            market, provider="okx", candles=market.candles[:10] + market.candles[11:]
+        )
+        snapshots = (with_gap,)
+        provider_failures = {"okx": "SCHEMA_VALIDATION_FAILED: Candles must be exactly adjacent."}
+    elif scenario == "no_book_anywhere":
+        snapshots, availability = (), "TO_VERIFY"
+        only_binance_answers(monkeypatch, LongCandles("binance", "4H", market.candles, {}))
     elif scenario in {"listed", "unknown", "invalid", "unsupported"}:
         snapshots = ()
+        only_binance_answers(monkeypatch, None)
         availability = {
             "listed": "BINANCE_ONLY",
             "unknown": "TO_VERIFY",
@@ -219,9 +238,15 @@ def test_refusals_keep_status_code_message_and_batch_detail(
         assert block["join_line"] == "Phần kiểm tra ở trên dừng lại vì giá đã cũ."
         assert block["title_over"].endswith(": đã qua")
     elif scenario == "okx":
-        pending.result.assert_not_called()
         assert block["raw"]["provider"] == "okx"
         assert {"NO_SPREAD", "OTHER_VENUE", "SHORT_REQUEST"} <= set(block["raw"]["flags"])
+    elif scenario == "okx_with_a_hole":
+        assert block["raw"]["provider"] == "okx" and block["raw"]["K_used"] > 0
+        assert "SHORT_REQUEST" not in block["raw"]["flags"]
+    elif scenario == "no_book_anywhere":
+        assert block["raw"]["K_used"] > 0 and block["age"] is not None
+        assert block["raw"]["band"] == 0.002 and "NO_SPREAD" in block["raw"]["flags"]
+        assert "Đến lúc phân tích" not in block["span_line"]
     elif scenario == "listed":
         assert "GENERAL" in block["raw"]["flags"]
         assert block["span_line"] == "Ở khung 4 giờ, app nhìn xa 24 giờ."

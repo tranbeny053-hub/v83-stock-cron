@@ -26,6 +26,7 @@ from crypto_probability_engine.adapters.provider_selection import (
     select_market_data,
 )
 from crypto_probability_engine.adapters.public_market import BinancePublicAdapter
+from crypto_probability_engine.adapters.types import MarketSnapshot
 from crypto_probability_engine.api import commit_reconciliation as _reconciliation
 from crypto_probability_engine.api import save_receipt as _save_receipt
 from crypto_probability_engine.api.errors import api_error
@@ -429,7 +430,12 @@ def _analyze(
             if chances_constants is not None and exc.code != ErrorCode.INVALID_SYMBOL:
                 try:
                     chances = _refused_chances(
-                        exc, symbol, request.timeframe, chances_constants, pending_long_candles
+                        exc,
+                        symbol,
+                        request.timeframe,
+                        chances_constants,
+                        pending_long_candles,
+                        settings,
                     )
                 except Exception:
                     # The optional display must never change the refusal.
@@ -970,6 +976,7 @@ def _refused_chances(
     timeframe: str,
     constants: dict,
     pending_long_candles: PendingLongCandles | None,
+    settings: Settings,
 ) -> Chances | None:
     availability = exc.data_quality.get("symbol_availability") or exc.provider_state.get(
         "symbol_availability"
@@ -983,16 +990,27 @@ def _refused_chances(
         key=lambda refused: (bool(refused.candles), refused.provider == "binance"),
         default=None,
     )
+    if snapshot is not None and snapshot.provider == "okx" and snapshot.candles:
+        pending_long_candles = start_long_candles(
+            symbol, timeframe, provider="okx", settings=settings
+        )
+    long = pending_long_candles.result() if pending_long_candles else None
+    if long is not None and long.candles and (snapshot is None or not snapshot.candles):
+        # The candles came, another part of the exchange's answer (its order book) did not.
+        snapshot = MarketSnapshot(
+            provider=long.provider,
+            normalized_symbol=symbol.display,
+            timeframe=timeframe,
+            candles=long.candles,
+            order_book=None,
+            as_of_utc=_stamp_clock(),
+        )
     if snapshot is not None and (snapshot.candles or listed):
         failure = (exc.data_quality.get("provider_failures") or {}).get(snapshot.provider, "")
         stale = exc.code == ErrorCode.STALE_CANDLES or failure.partition(":")[0] == "STALE_CANDLES"
         block = build_snapshot_chances(
             snapshot=snapshot,
-            long_candles=(
-                pending_long_candles.result()
-                if pending_long_candles and snapshot.provider == "binance" and snapshot.candles
-                else None
-            ),
+            long_candles=long,
             constants=constants,
             base_asset=symbol.base,
             no_judgement=True,
