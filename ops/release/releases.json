@@ -229,6 +229,12 @@
       "deployed_over": "bdd5a9625ec71cd5dc47b3b2fda4c988760ff383",
       "h2_hold": true,
       "release_id": "UCPE-PROD-FIRSTSCREEN-20261228-A"
+    },
+    {
+      "commit": "e9cbeb3e2b85db623a097842613c45b6a97e98e0",
+      "deployed_over": "2eea158a526486ea003c3fff1b6a1067738fba05",
+      "h2_hold": true,
+      "release_id": "UCPE-PROD-TONGQUAN-20261230-A"
     }
   ],
   "schema_version": "ucpe-release-registry.v1"
