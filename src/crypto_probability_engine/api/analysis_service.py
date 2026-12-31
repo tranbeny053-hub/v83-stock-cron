@@ -16,6 +16,7 @@ from uuid import uuid4
 from fastapi import BackgroundTasks
 
 from crypto_probability_engine.adapters.http_client import PROVIDER_COALESCING
+from crypto_probability_engine.adapters.long_candles import LONG_TIMEFRAMES, start_long_candles
 from crypto_probability_engine.adapters.provider_selection import (
     ProviderSelectionError,
     select_market_data,
@@ -71,7 +72,11 @@ from crypto_probability_engine.detail.risk_line import build_risk_line, unavaila
 from crypto_probability_engine.gates.composite import apply_skill_gate
 from crypto_probability_engine.news.contract import build_news_blocks
 from crypto_probability_engine.normalizers.bar_time import horizon_end
-from crypto_probability_engine.normalizers.symbols import SymbolNormalizationError, normalize_symbol
+from crypto_probability_engine.normalizers.symbols import (
+    NormalizedSymbol,
+    SymbolNormalizationError,
+    normalize_symbol,
+)
 from crypto_probability_engine.oos.pair_context import (
     OOS_PREDICTION_ORIGIN,
     OOSArm,
@@ -133,6 +138,8 @@ NG_PIPELINE_ENABLED = False
 LEAN_REFERENCE_ENABLED = True
 # Display only, after hashing and forecast construction.
 RISK_LINE_ENABLED = True
+# Display only, after hashing and forecast construction.
+CHANCES_ENABLED = True
 
 
 def _ensure_exclusive_pipeline_switches(ng_enabled: bool, lean_reference_enabled: bool) -> None:
@@ -284,6 +291,10 @@ def analyze_request_isolated(
         PROVIDER_COALESCING.reset(coalescing)
 
 
+def _is_owner_usdt_spot_analysis(symbol: NormalizedSymbol, *, user_spot_request: bool) -> bool:
+    return user_spot_request and symbol.quote == "USDT"
+
+
 def _analyze(
     request: AnalysisRequest,
     *,
@@ -367,6 +378,21 @@ def _analyze(
     except SymbolNormalizationError as exc:
         raise api_error(400, ErrorCode.INVALID_SYMBOL, "Invalid or unsupported symbol.") from exc
     clock = _StageClock()
+    user_spot_request = (
+        record_prediction
+        and prediction_origin == PredictionOrigin.USER_REQUESTED.value
+        and arm_context is None
+        and pair_context is None
+        and not deterministic_identity
+        and request.asset_class == AssetClass.CRYPTO_SPOT
+    )
+    use_long_candles = (
+        CHANCES_ENABLED
+        and _is_owner_usdt_spot_analysis(symbol, user_spot_request=user_spot_request)
+        and settings.data_mode != "fixture"
+        and request.timeframe in LONG_TIMEFRAMES
+    )
+    _pending_long_candles = None
 
     if arm_context is not None:
         if (
@@ -382,6 +408,10 @@ def _analyze(
         provider_state = arm_context.provider_state
         data_quality = arm_context.data_quality
     else:
+        if use_long_candles and settings.provider_priority[:1] == ("binance",):
+            _pending_long_candles = start_long_candles(
+                symbol, request.timeframe, provider="binance", settings=settings
+            )
         try:
             selection = select_market_data(symbol, request.timeframe, settings=settings)
         except ProviderSelectionError as exc:
@@ -398,6 +428,10 @@ def _analyze(
         snapshot = selection.snapshot
         provider_state = selection.provider_state
         data_quality = selection.data_quality
+        if use_long_candles and snapshot.provider != "binance":
+            _pending_long_candles = start_long_candles(
+                symbol, request.timeframe, provider=snapshot.provider, settings=settings
+            )
     clock.lap("provider_ms")
     deterministic_run_id = (
         _deterministic_cadence_run_id(
@@ -412,14 +446,6 @@ def _analyze(
     reference_state = None
     use_ng_pipeline = (
         NG_PIPELINE_ENABLED and record_prediction and arm_context is None and pair_context is None
-    )
-    user_spot_request = (
-        record_prediction
-        and prediction_origin == PredictionOrigin.USER_REQUESTED.value
-        and arm_context is None
-        and pair_context is None
-        and not deterministic_identity
-        and request.asset_class == AssetClass.CRYPTO_SPOT
     )
     attempt_reference = (
         LEAN_REFERENCE_ENABLED and user_spot_request and methodology_version == METHODOLOGY_VERSION

@@ -1,0 +1,285 @@
+from __future__ import annotations
+
+import subprocess
+import sys
+import threading
+import time
+from datetime import timedelta
+
+import httpx
+import pytest
+
+from crypto_probability_engine.adapters import http_client
+from crypto_probability_engine.adapters.long_candles import start_long_candles
+from crypto_probability_engine.config.settings import Settings
+from crypto_probability_engine.normalizers.symbols import normalize_symbol
+from crypto_probability_engine.telemetry.events import CURRENT_PROVIDER_STATS, new_provider_stats
+
+BTC = normalize_symbol("BTC")
+SETTINGS = Settings(provider_max_retries=3)
+START_MS = 1_700_000_000_000
+STEP_MS = 900_000
+
+
+def _open(index: int) -> int:
+    return START_MS + index * STEP_MS
+
+
+def _binance_rows(indices) -> list[list]:
+    return [[_open(i), "10", "11", "9", "10", "0", _open(i + 1) - 1] for i in indices]
+
+
+def _okx_rows(indices, *, unconfirmed: int | None = None) -> list[list[str]]:
+    return [
+        [str(_open(i)), "10", "11", "9", "10", "0", "0", "0", "0" if i == unconfirmed else "1"]
+        for i in indices
+    ]
+
+
+def _okx_page(rows: list) -> httpx.Response:
+    return httpx.Response(200, json={"code": "0", "data": rows})
+
+
+@pytest.fixture
+def use_pool(monkeypatch):
+    monkeypatch.setattr(http_client, "_POOL", None)
+    monkeypatch.setattr(http_client, "_environment_proxies", lambda: {})
+
+    def install(handler):
+        seen = []
+
+        def record(request):
+            seen.append((request.url.host, request.url.path, dict(request.url.params)))
+            return handler(len(seen))
+
+        monkeypatch.setattr(http_client, "_POOL_FACTORY", lambda: httpx.MockTransport(record))
+        return seen
+
+    yield install
+    http_client.close_pool()
+
+
+def test_binance_requests_801_once_and_keeps_holes_and_zero_volume(use_pool) -> None:
+    rows = _binance_rows(i for i in range(802) if i != 3)
+    seen = use_pool(lambda _: httpx.Response(200, json=rows))
+
+    result = start_long_candles(BTC, "15m", provider="binance", settings=SETTINGS).result()
+
+    assert seen == [
+        (
+            "data-api.binance.vision",
+            "/api/v3/klines",
+            {
+                "symbol": "BTCUSDT",
+                "interval": "15m",
+                "limit": "801",
+            },
+        ),
+    ]
+    assert result is not None
+    assert (result.provider, result.timeframe, result.finer) == ("binance", "15m", {})
+    assert len(result.candles) == 800
+    assert result.candles[-1].open_time_utc.timestamp() * 1000 == _open(800)
+    assert result.candles[3].open_time_utc - result.candles[2].open_time_utc == timedelta(
+        minutes=30
+    )
+    assert all(candle.volume == 0 for candle in result.candles)
+
+
+def test_okx_requests_three_strictly_older_pages_and_keeps_the_latest_800(use_pool) -> None:
+    pages = [
+        _okx_rows(range(899, 599, -1), unconfirmed=899),
+        _okx_rows(range(599, 299, -1)),
+        _okx_rows(range(299, -1, -1)),
+    ]
+    seen = use_pool(lambda count: _okx_page(pages[count - 1]))
+
+    result = start_long_candles(BTC, "15m", provider="okx", settings=SETTINGS).result()
+
+    params = {"instId": "BTC-USDT", "bar": "15m", "limit": "300"}
+    url = ("www.okx.com", "/api/v5/market/candles")
+    assert seen == [
+        (*url, params),
+        (*url, {**params, "after": str(_open(600))}),
+        (*url, {**params, "after": str(_open(300))}),
+    ]
+    assert result is not None
+    assert [candle.open_time_utc.timestamp() * 1000 for candle in result.candles] == [
+        _open(index) for index in range(99, 899)
+    ]
+
+
+@pytest.mark.parametrize("count", [0, 5])
+def test_okx_short_or_empty_first_page_is_a_complete_answer(use_pool, count) -> None:
+    seen = use_pool(lambda _: _okx_page(_okx_rows(range(count * 2, 0, -2))))
+
+    result = start_long_candles(BTC, "15m", provider="okx", settings=SETTINGS).result()
+
+    assert len(seen) == 1
+    assert result is not None
+    assert len(result.candles) == count
+    if count:
+        assert result.candles[0].volume == 0
+        assert result.candles[1].open_time_utc - result.candles[0].open_time_utc == timedelta(
+            minutes=30
+        )
+
+
+@pytest.mark.parametrize("count", [0, 5])
+def test_okx_stops_if_a_later_page_marks_the_beginning(use_pool, count) -> None:
+    first = _okx_rows(range(399, 99, -1))
+    last = _okx_rows(range(99, 99 - count, -1))
+    seen = use_pool(lambda page: _okx_page(first if page == 1 else last))
+
+    result = start_long_candles(BTC, "15m", provider="okx", settings=SETTINGS).result()
+
+    assert len(seen) == 2
+    assert result is not None
+    assert len(result.candles) == 300 + count
+
+
+@pytest.mark.parametrize("failure", ["http", "refused", "same_page", "disagree"])
+def test_okx_discards_the_whole_answer_when_a_later_page_fails(use_pool, failure) -> None:
+    first = _okx_rows(range(399, 99, -1))
+    overlapping = _okx_rows(range(100, -1, -1))
+    overlapping[0][4] = "10.5"
+    later = {
+        "http": httpx.Response(503),
+        "refused": httpx.Response(200, json={"code": "51001", "data": []}),
+        "same_page": _okx_page(first),
+        "disagree": _okx_page(overlapping),
+    }
+    seen = use_pool(lambda count: _okx_page(first) if count == 1 else later[failure])
+
+    assert start_long_candles(BTC, "15m", provider="okx", settings=SETTINGS).result() is None
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize("count, finer_status", [(20, 200), (20, 503), (31, 200)])
+def test_young_hourly_history_uses_the_same_budget_for_15m(use_pool, count, finer_status) -> None:
+    rows = _binance_rows(range(count + 1))
+    finer_rows = _binance_rows(range(801))
+    seen = use_pool(
+        lambda page: httpx.Response(
+            200 if page == 1 else finer_status,
+            json=rows if page == 1 else finer_rows,
+        )
+    )
+
+    result = start_long_candles(BTC, "1H", provider="binance", settings=SETTINGS).result()
+
+    assert result is not None
+    assert len(result.candles) == count
+    assert seen[0][2] == {"symbol": "BTCUSDT", "interval": "1h", "limit": "801"}
+    if count == 20:
+        assert seen[1][2] == {"symbol": "BTCUSDT", "interval": "15m", "limit": "801"}
+    assert len(seen) == (2 if count == 20 else 1)
+    assert len(result.finer.get("15m", ())) == (800 if count == 20 and finer_status == 200 else 0)
+
+
+def test_worker_uses_the_pool_without_retries_stats_or_single_flight(use_pool, monkeypatch) -> None:
+    seen = use_pool(lambda _: httpx.Response(503))
+
+    def unexpected(*args):
+        pytest.fail("Long candles entered single-flight")
+
+    monkeypatch.setattr(http_client._SINGLE_FLIGHT, "run", unexpected)
+    stats = new_provider_stats()
+    stats_token = CURRENT_PROVIDER_STATS.set(stats)
+    coalescing_token = http_client.PROVIDER_COALESCING.set(True)
+    try:
+        result = start_long_candles(BTC, "4H", provider="binance", settings=SETTINGS).result()
+        assert CURRENT_PROVIDER_STATS.get() is stats
+        assert http_client.PROVIDER_COALESCING.get() is True
+    finally:
+        http_client.PROVIDER_COALESCING.reset(coalescing_token)
+        CURRENT_PROVIDER_STATS.reset(stats_token)
+
+    assert result is None
+    assert len(seen) == 1
+    assert stats == new_provider_stats()
+
+
+@pytest.mark.parametrize(("provider", "timeframe"), [("other", "15m"), ("binance", "1D")])
+def test_unsupported_requests_never_use_a_worker(use_pool, provider, timeframe) -> None:
+    seen = use_pool(lambda _: httpx.Response(503))
+    assert start_long_candles(BTC, timeframe, provider=provider, settings=SETTINGS).result() is None
+    assert seen == []
+
+
+@pytest.mark.parametrize("timeframe", ["15m", "1H"])
+def test_deadline_is_from_start_and_late_answers_are_discarded(use_pool, timeframe) -> None:
+    entered = threading.Event()
+
+    def slow(count):
+        if timeframe == "15m" or count == 2:
+            entered.set()
+            time.sleep(0.55)
+        return httpx.Response(200, json=_binance_rows(range(21)))
+
+    use_pool(slow)
+    limit = 0.15
+    started = time.monotonic()
+    pending = start_long_candles(
+        BTC, timeframe, provider="binance", settings=SETTINGS, limit_seconds=limit
+    )
+    assert entered.wait(0.5)
+    time.sleep(limit + 0.03)
+    reading = time.monotonic()
+    result = pending.result()
+
+    assert time.monotonic() - reading < 0.1
+    assert time.monotonic() - started < limit + 0.2
+    assert not pending._done.is_set()
+    if timeframe == "1H":
+        assert result is not None and len(result.candles) == 20 and result.finer == {}
+    else:
+        assert result is None
+    assert pending._done.wait(1.0)
+    assert pending.result() is result
+
+
+def test_surplus_requests_get_no_worker_and_a_finished_slot_is_reused(use_pool) -> None:
+    release = threading.Event()
+
+    def block(_):
+        release.wait(2.0)
+        return httpx.Response(200, json=_binance_rows(range(6)))
+
+    seen = use_pool(block)
+
+    def start():
+        return start_long_candles(BTC, "4H", provider="binance", settings=SETTINGS)
+
+    workers = [start() for _ in range(15)]
+    try:
+        surplus = start()
+        assert surplus._done.is_set()
+        assert surplus.result() is None
+    finally:
+        release.set()
+        assert all(job._done.wait(1.0) for job in workers)
+
+    assert len(seen) == 15
+    assert all(job.result() is not None for job in workers)
+    assert start().result() is not None
+    assert len(seen) == 16
+
+
+def test_process_exits_without_joining_an_in_flight_request() -> None:
+    program = """
+import sys
+import threading
+sys.path.insert(0, 'src')
+from crypto_probability_engine.adapters.long_candles import PublicHttpClient, start_long_candles
+from crypto_probability_engine.config.settings import Settings
+from crypto_probability_engine.normalizers.symbols import normalize_symbol
+entered = threading.Event()
+def block(self, **kwargs):
+    entered.set()
+    threading.Event().wait(30)
+PublicHttpClient.get_json = block
+start_long_candles(normalize_symbol('BTC'), '4H', provider='binance', settings=Settings())
+assert entered.wait(1)
+"""
+    subprocess.run([sys.executable, "-c", program], check=True, timeout=5)

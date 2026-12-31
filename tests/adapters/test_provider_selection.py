@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import timedelta
+
 import pytest
 
 from crypto_probability_engine.adapters import provider_selection
@@ -114,6 +117,56 @@ def test_both_providers_fail_returns_unavailable_without_fixture() -> None:
     assert excinfo.value.data_quality["data_source"] == "UNAVAILABLE"
     assert excinfo.value.data_quality["is_live_data"] is False
     assert "FIXTURE_DEMO" not in str(excinfo.value.data_quality)
+    error = excinfo.value
+    assert error.refused == ()
+    assert error == ProviderSelectionError(
+        error.code, error.message, error.provider_state, error.data_quality
+    )
+    assert str(error) == "No live public provider produced valid data."
+
+
+@pytest.mark.parametrize(
+    ("refusal", "reason"),
+    [
+        ("short", "INSUFFICIENT_DATA"),
+        ("hole", "SCHEMA_VALIDATION_FAILED"),
+        ("stale", "STALE_CANDLES"),
+    ],
+)
+def test_snapshot_is_kept_when_the_ordinary_check_refuses_it(refusal, reason) -> None:
+    snapshot = make_snapshot(provider="binance")
+    if refusal == "short":
+        snapshot = replace(snapshot, candles=snapshot.candles[-5:])
+    elif refusal == "hole":
+        snapshot = replace(snapshot, candles=(*snapshot.candles[:-2], snapshot.candles[-1]))
+    else:
+        snapshot = replace(snapshot, as_of_utc=snapshot.as_of_utc + timedelta(days=2))
+
+    with pytest.raises(ProviderSelectionError) as excinfo:
+        select_market_data(
+            normalize_symbol("BTC"),
+            "4H",
+            settings=live_settings(priority=("binance",)),
+            providers=[FakeAdapter("binance", snapshot)],
+        )
+
+    assert reason in excinfo.value.data_quality["provider_failures"]["binance"]
+    assert excinfo.value.refused == (snapshot,)
+
+
+@pytest.mark.parametrize("valid_binance", [False, True])
+def test_unused_snapshots_follow_provider_priority(valid_binance) -> None:
+    binance = make_snapshot(provider="binance", count=210 if valid_binance else 5)
+    okx = make_snapshot(provider="okx", count=5)
+    with pytest.raises(ProviderSelectionError) as excinfo:
+        select_market_data(
+            normalize_symbol("BTC"),
+            "4H",
+            settings=live_settings(cross_provider_required=True),
+            providers=[FakeAdapter("okx", okx), FakeAdapter("binance", binance)],
+        )
+
+    assert excinfo.value.refused == (binance, okx)
 
 
 def test_provider_disagreement_uses_single_live_provider_when_optional() -> None:
@@ -144,14 +197,16 @@ def test_provider_disagreement_uses_single_live_provider_when_optional() -> None
 
 def test_provider_disagreement_blocks_when_cross_provider_required() -> None:
     symbol = normalize_symbol("BTC")
+    binance = make_snapshot(provider="binance")
+    okx = make_snapshot(provider="okx", close_shift=10.0)
     with pytest.raises(ProviderSelectionError) as excinfo:
         select_market_data(
             symbol,
             "4H",
             settings=live_settings(cross_provider_required=True),
             providers=[
-                FakeAdapter("binance", make_snapshot(provider="binance")),
-                FakeAdapter("okx", make_snapshot(provider="okx", close_shift=10.0)),
+                FakeAdapter("binance", binance),
+                FakeAdapter("okx", okx),
             ],
         )
 
@@ -159,6 +214,7 @@ def test_provider_disagreement_blocks_when_cross_provider_required() -> None:
     assert excinfo.value.data_quality["data_source"] == "DEGRADED"
     assert excinfo.value.data_quality["is_live_data"] is False
     assert excinfo.value.provider_state["fallback_to_single_provider"] is False
+    assert excinfo.value.refused == (binance, okx)
 
 
 def test_fixture_mode_is_explicit_and_marked_demo() -> None:
