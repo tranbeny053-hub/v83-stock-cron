@@ -4290,14 +4290,25 @@ function sharesOf(coin) {
   return Date.now() < Date.parse(shares.over_from_utc) ? shares : null;
 }
 
+// Whether the shares that stand beside a coin are old: as its loss figure is, by the same times.
+function sharesOld(coin) {
+  const stage = ageStage(agedTile(board.bands.get(coin).cells.get("4H")));
+  return Boolean(stage) && stage !== "fresh" && Boolean(sharesOf(coin));
+}
+
 // One bar in three parts, as wide as the backend says, over its three labels: a share of a bar was
-// read as a chance, "lên 47%" alone as a rise of 47%.
+// read as a chance, "lên 47%" alone as a rise of 47%. Old shares are grey, and say so themselves
+// where no loss figure stands over them that does.
 function drawShares(coin) {
-  const place = board.bands.get(coin).nodes.shares;
+  const band = board.bands.get(coin);
+  const place = band.nodes.shares;
   const shares = sharesOf(coin);
+  const answer = band.cells.get("4H");
+  const old = sharesOld(coin);
+  band.sharesOld = old;
   place.hidden = !shares;
   const borrowed = backendText(shares?.borrowed);
-  place.classList.toggle("lent", Boolean(borrowed));
+  place.classList.toggle("lent", Boolean(borrowed) || old);
   if (!shares) {
     place.replaceChildren();
     return;
@@ -4310,8 +4321,16 @@ function drawShares(coin) {
   const cut = make("span", "cut", ...parts);
   cut.setAttribute("role", "img");
   cut.setAttribute("aria-label", shares.labels.join(", "));
+  const since = old && !answer.tile?.risk_line?.figure ? oldWords(agedTile(answer)) : null;
   place.replaceChildren(
-    make("em", "", shares.title, borrowed && textBlock("strong", borrowed, "borrowed")),
+    make(
+      "em",
+      "",
+      shares.title,
+      borrowed && textBlock("strong", borrowed, "borrowed"),
+      since && ". ",
+      since && textBlock("strong", `${since}.`, "borrowed"),
+    ),
     cut,
     ...shares.labels.map((label) => {
       const at = label.lastIndexOf(" ") + 1;
@@ -4387,8 +4406,10 @@ function checkLossAge() {
     }
     if (ageStage(tile)) times.push(...Object.values(lossTimes(tile)));
     const shares = sharesOf(coin);
-    if (shares) times.push(Date.parse(shares.over_from_utc));
-    else if (!band.nodes.shares.hidden) {
+    if (shares) {
+      times.push(Date.parse(shares.over_from_utc));
+      if (sharesOld(coin) !== band.sharesOld) drawShares(coin);
+    } else if (!band.nodes.shares.hidden) {
       drawShares(coin);
       gone = true;
     }

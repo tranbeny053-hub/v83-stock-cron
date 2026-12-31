@@ -149,6 +149,14 @@ def _bar(block: dict) -> dict:
     }
 
 
+def _old_bar(block: dict, hour: str) -> dict:
+    """The same once it is old. No loss figure stands over it to say so: it says so itself."""
+
+    new, since = _bar(block), f"Số cũ từ {hour}."
+    texts = [f"{new['texts'][0]}. {since}", *new["texts"][1:]]
+    return {**new, "texts": texts, "lent": True, "amber": [*new["amber"], since]}
+
+
 def _part(block: dict, *, over: bool = False) -> dict:
     """The part of a detail: every sentence of the block, once, in the order of the owner's text."""
 
@@ -329,9 +337,10 @@ def test_the_bar_leaves_with_the_loss_figure_and_by_itself_without_one(payloads:
     assert fresh == [f"24 giờ tới có thể mất hơn {figure}", own_bar, NO_FIGURE, coins, *with_bar,
                      rest]
     assert old[0] == fresh
-    # Only old: the figure says from when it is, and the bar stays beside it.
+    # Only old: the figure says from when it is, and the bar stays beside it, as grey as it is.
     hour = _moment(payloads["dated"]["board_display"]["age"]["from_utc"]).split(" ")[0]
-    stale = [f"Số cũ từ {hour}: có thể mất hơn {figure}", *fresh[1:]]
+    grey, coins = {**own_bar, "lent": True}, _old_bar(late["chances"], hour)
+    stale = [f"Số cũ từ {hour}: có thể mất hơn {figure}", grey, NO_FIGURE, coins, *with_bar, rest]
     assert old[1] == over[0] == stale
     assert over[1] == own[0] == ["", [0, True], NO_FIGURE, coins, *with_bar, rest]
     assert own[1] == ["", [0, True], NO_FIGURE, [0, True], INTRO, False, rest]
@@ -522,7 +531,8 @@ def test_a_refused_analysis_gives_its_reason_first_and_then_its_shares(payloads:
     # No block: the reason, and no word about it.
     assert result["1D"][:3] == [TOO_YOUNG, None, 2]
     aged, bar = result["old"]
-    assert aged.startswith("Các số này tính từ 19:00 ngày 6/6, nay đã cũ.") and bar == _bar(block)
+    assert aged.startswith("Các số này tính từ 19:00 ngày 6/6, nay đã cũ.")
+    assert bar == _old_bar(block, "19:00")
     bar, drawn, figure, aged = result["over"]
     assert bar == [0, True] and _said(drawn) == _part(block, over=True)
     assert figure == result["figure"] and aged == "", "nothing old is left on the board"

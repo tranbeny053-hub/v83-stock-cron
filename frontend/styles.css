@@ -291,7 +291,7 @@ input, textarea { width: 100%; border: 0; border-radius: 0; background: none; ou
 /* The three shares: one quiet bar cut in three, and what each part is. A bar is read as a chance; a percentage alone was read as a rise. */
 .odds { grid-area: odds; display: flex; flex-wrap: wrap; gap: 3px 4px; margin-top: 6px; padding-inline: 3px; font-size: 13px; line-height: 1.35; }
 .odds em { flex: 0 0 100%; font-style: normal; }
-.odds strong { font-weight: 600; }
+.odds strong { display: inline-block; font-weight: 600; }
 .odds span { flex: 1 1 0; min-width: max-content; }
 .odds .cut + span + span { flex-grow: 0; flex-basis: auto; }
 .odds span:last-child { text-align: right; }
