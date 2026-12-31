@@ -61,7 +61,10 @@ from crypto_probability_engine.derivatives_intel.schemas import (
     METHODOLOGY_VERSION_V0,
     METHODOLOGY_VERSION_V1,
 )
-from crypto_probability_engine.detail.board_display import build_board_display
+from crypto_probability_engine.detail.board_display import (
+    OLD_AFTER_THE_NEXT_CLOSE,
+    build_board_display,
+)
 from crypto_probability_engine.detail.builder import build_detail_view
 from crypto_probability_engine.detail.chances import build_chances, build_snapshot_chances
 from crypto_probability_engine.detail.decision_brief import (
@@ -78,7 +81,7 @@ from crypto_probability_engine.detail.frontend_display import build_frontend_dis
 from crypto_probability_engine.detail.risk_line import build_risk_line, unavailable_risk_line
 from crypto_probability_engine.gates.composite import apply_skill_gate
 from crypto_probability_engine.news.contract import build_news_blocks
-from crypto_probability_engine.normalizers.bar_time import horizon_end
+from crypto_probability_engine.normalizers.bar_time import bar_close, horizon_end
 from crypto_probability_engine.normalizers.symbols import (
     NormalizedSymbol,
     SymbolNormalizationError,
@@ -996,15 +999,20 @@ def _refused_chances(
         )
     long = pending_long_candles.result() if pending_long_candles else None
     if long is not None and long.candles and (snapshot is None or not snapshot.candles):
-        # The candles came, another part of the exchange's answer (its order book) did not.
-        snapshot = MarketSnapshot(
-            provider=long.provider,
-            normalized_symbol=symbol.display,
-            timeframe=timeframe,
-            candles=long.candles,
-            order_book=None,
-            as_of_utc=_stamp_clock(),
-        )
+        # The candles came, another part of the exchange's answer (its order book) did not. Not
+        # those of a pair that stopped trading: the coin may go on at another price elsewhere.
+        now = _stamp_clock()
+        next_close = bar_close(long.candles[-1].close_time_utc, timeframe)
+        if now < next_close + OLD_AFTER_THE_NEXT_CLOSE:
+            snapshot = MarketSnapshot(
+                provider=long.provider,
+                normalized_symbol=symbol.display,
+                timeframe=timeframe,
+                # Only the end of the window: the check above met no hole in these candles.
+                candles=long.candles[-1:],
+                order_book=None,
+                as_of_utc=now,
+            )
     if snapshot is not None and (snapshot.candles or listed):
         failure = (exc.data_quality.get("provider_failures") or {}).get(snapshot.provider, "")
         stale = exc.code == ErrorCode.STALE_CANDLES or failure.partition(":")[0] == "STALE_CANDLES"

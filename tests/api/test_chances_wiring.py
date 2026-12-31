@@ -122,6 +122,7 @@ def test_switch_keeps_the_hash_forecast_and_gate(monkeypatch, market, shape):
         ("okx", True),
         ("okx_with_a_hole", True),
         ("no_book_anywhere", True),
+        ("stopped_pair", True),
         ("listed", True),
         ("unknown", False),
         ("invalid", False),
@@ -170,9 +171,14 @@ def test_refusals_keep_status_code_message_and_batch_detail(
         )
         snapshots = (with_gap,)
         provider_failures = {"okx": "SCHEMA_VALIDATION_FAILED: Candles must be exactly adjacent."}
-    elif scenario == "no_book_anywhere":
-        snapshots, availability = (), "TO_VERIFY"
-        only_binance_answers(monkeypatch, LongCandles("binance", "4H", market.candles, {}))
+    elif scenario in {"no_book_anywhere", "stopped_pair"}:
+        stopped = scenario == "stopped_pair"
+        snapshots, availability = (), "OKX_ONLY" if stopped else "TO_VERIFY"
+        # The hole is an old one: the check stopped for the order book.
+        candles = market.candles[:10] + market.candles[11:]
+        only_binance_answers(monkeypatch, LongCandles("binance", "4H", candles, {}))
+        now = candles[-1].close_time_utc + timedelta(hours=5 if stopped else 4, minutes=2)
+        monkeypatch.setattr(service, "_stamp_clock", lambda: now)
     elif scenario in {"listed", "unknown", "invalid", "unsupported"}:
         snapshots = ()
         only_binance_answers(monkeypatch, None)
@@ -243,8 +249,11 @@ def test_refusals_keep_status_code_message_and_batch_detail(
     elif scenario == "okx_with_a_hole":
         assert block["raw"]["provider"] == "okx" and block["raw"]["K_used"] > 0
         assert "SHORT_REQUEST" not in block["raw"]["flags"]
+    elif scenario == "stopped_pair":
+        assert "GENERAL" in block["raw"]["flags"] and block["raw"]["provider"] == "okx"
     elif scenario == "no_book_anywhere":
         assert block["raw"]["K_used"] > 0 and block["age"] is not None
+        assert "GAPS" in block["raw"]["flags"] and block["join_line"] is None
         assert block["raw"]["band"] == 0.002 and "NO_SPREAD" in block["raw"]["flags"]
         assert "Đến lúc phân tích" not in block["span_line"]
     elif scenario == "listed":
