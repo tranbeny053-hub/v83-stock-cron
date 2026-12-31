@@ -8,7 +8,7 @@ Analysis is blocked because extreme-move risk exceeds the permitted level.
 Directional skill is not established for this model and timeframe. Its verdict and counts are not kept in saved history.
 The risk gate (Extreme-move risk is too high) is a finding about market conditions or execution. It is analysis only, not an instruction.
 Công thức cũ: chỉ dùng cho các cổng an toàn và phần chấm điểm
-Model readiness: Heuristic (uncalibrated) — not validated.
+UNCALIBRATED_HEURISTIC_6BAR_OUTCOME
 Up/Down/In band are uncalibrated heuristic estimates for the terminal close ~6 bars ahead on this timeframe: Up ends above the decision band, Down below it, In band inside it (a terminal outcome, not a clock timeout). Not a forecast, not expected return, and not a trade recommendation.
 In band (inside the decision band)
 22.12% (band ±0.41%)

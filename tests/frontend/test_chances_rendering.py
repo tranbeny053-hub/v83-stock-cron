@@ -16,7 +16,7 @@ import fullscreen_goldens as goldens
 import pytest
 from app_source import app_code
 from page_stand_in import INDEX, run_page
-from test_board import _AGES, _BOARD, NO_FIGURE, _changed, _dated, _moment
+from test_board import _AGES, _BOARD, NO_FIGURE, _changed, _dated, _hour
 
 from crypto_probability_engine.adapters.long_candles import LongCandles
 from crypto_probability_engine.api.schemas import Chances
@@ -338,7 +338,7 @@ def test_the_bar_leaves_with_the_loss_figure_and_by_itself_without_one(payloads:
                      rest]
     assert old[0] == fresh
     # Only old: the figure says from when it is, and the bar stays beside it, as grey as it is.
-    hour = _moment(payloads["dated"]["board_display"]["age"]["from_utc"]).split(" ")[0]
+    hour = _hour(payloads["dated"]["board_display"]["age"]["from_utc"])
     grey, coins = {**own_bar, "lent": True}, _old_bar(late["chances"], hour)
     stale = [f"Số cũ từ {hour}: có thể mất hơn {figure}", grey, NO_FIGURE, coins, *with_bar, rest]
     assert old[1] == over[0] == stale
@@ -578,6 +578,75 @@ def test_a_failure_with_shares_opens_and_is_asked_for_again_in_its_detail(payloa
     assert _said(drawn) == _part(block)
     assert result[6:9] == [["AA 1H METRICS_ONLY"], 0, "chưa tới mức đỏ"]
     assert result[9:] == [2, 0]
+
+
+def test_nothing_is_asked_for_again_while_an_analysis_runs(payloads: dict) -> None:
+    """The shares of a refused analysis can be read all the while. The button in its detail and the
+    cells that ask by themselves wait for the end of the run, and are free again after it."""
+
+    result = _run(
+        """
+  const no = { refused: ["DATA_STALE", block] };
+  const bare = { refused: ["DATA_STALE", null] };
+  const plan = { AA: { "1H": no, "4H": no, "1D": bare, "1W": bare } };
+  // Of the detail that is open: whether its button is locked. Of two cells: whether they are.
+  const locks = () => [details()[0].querySelector(".retry").disabled,
+    ...["1H", "1W"].map((frame) => cell("AA", frame).getAttribute("aria-disabled"))];
+  const tried = async () => {
+    const sent = asked().length;
+    void askCellAgain("AA", "1W");
+    void askCellAgain("AA", "1H");
+    await settle();
+    return asked().length - sent;
+  };
+  await press("AA");
+  // Four of six are answered: the run goes on.
+  for (const one of waiting.splice(0, 4)) one.done(from(plan)(one));
+  await settle();
+  await fire(cell("AA", "1H"), "click");
+  const out = [[locks(), await tried()]];
+  await reply(from(plan));
+  await advance(1000);
+  // The same detail, open all the while.
+  out.push(locks());
+  void fire(cell("AA", "1D"), "click");
+  await settle();
+  out.push([locks(), await tried()]);
+  await fire(cell("AA", "4H"), "click");
+  out.push(locks());
+  await reply(from({}));
+  await advance(1000);
+  return [...out, locks(), asked().length];
+""",
+        payloads,
+        block=_block("FET", no_judgement=True),
+    )
+    # The button, the cell with shares (it only opens) and the cell that would ask.
+    running, free = [True, None, "true"], [False, None, None]
+    first, between, again, other, after, asked = result
+    assert first == again == [running, 0] and other == running
+    assert between == after == free
+    assert asked == 7, "one press after the run asked for one analysis"
+
+
+def test_the_line_of_state_dates_the_bars_where_no_coin_has_a_loss_figure(payloads: dict) -> None:
+    """Dollar tokens and refused coins alone: their 24 hours have a start as well."""
+
+    block = _block("FET", no_judgement=True)
+    result = _run(
+        """
+  const said = () => (hidden("#fromSaid") ? null : shownText("#fromSaid"));
+  await run("CC DD", { CC: { "4H": "coin" }, DD: { "4H": { refused: ["DATA_STALE", block] } } });
+  const out = [said()];
+  await advance(Date.parse(block.age.over_from_utc) - Date.now() + 1);
+  out.push(said());
+  return out;
+""",
+        payloads,
+        block=block,
+    )
+    hour = _hour(block["age"]["from_utc"])
+    assert result == [f"24 giờ tính từ {hour}", None], "with the bars it goes"
 
 
 # ---- whose words and figures these are

@@ -40,7 +40,8 @@ _PLACES = threading.BoundedSemaphore(15)
 _OKX_PAGE_SIZE = 300
 # OKX counts about 40 candle requests in two seconds for one address, and the analyses of a press
 # need up to 30 of them. Three long requests of three pages, one coin's worth, are what is left:
-# a request sends its pages within two seconds, so any two seconds see those of the last four.
+# a request asks for no page after two seconds, so any two seconds see those of the last four. Only
+# a page whose connection takes longer than that to open leaves later.
 _OKX_STARTS: deque[float] = deque(maxlen=3)
 _OKX_STARTS_SECONDS = 4.0
 _OKX_LOCK = threading.Lock()

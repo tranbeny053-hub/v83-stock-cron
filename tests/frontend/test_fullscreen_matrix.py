@@ -1318,7 +1318,8 @@ def test_a_reopened_run_has_a_block_of_its_own_and_says_what_it_does_not_store(
     texts = screens[name]["history"]
     meaning, cost = saved["range"]["meaning"], saved["cost"]["label"]
     older = harness._between(texts, OLD_FORMULA, TECHNICAL_FOLD)
-    assert older[1:3] == [saved["evidence"]["level"], EXPLANATION], name
+    # The stored method by its own name; its readiness stands in the technical part.
+    assert older[1:3] == [saved["evidence"]["probability_type"], EXPLANATION], name
     assert older[-1] == meaning, name
     chances = older[3:9]
     score = reopened[name]["detail"]["score_detail"]

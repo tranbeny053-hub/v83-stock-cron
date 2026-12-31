@@ -761,7 +761,9 @@ def test_without_an_accepted_claim_every_surface_reads_as_before(
         # method's stored name stands once, under the heading of its figures, and only with them.
         for retired in (brief["state_summary"], DISCLAIMER, "State summary"):
             assert retired not in detail, (name, retired)
-        assert detail.count(PROBABILITY_TYPE) == detail.count(OLD_FORMULA), name
+        # Without the checks the figures stand in the decision view, under no heading of their own.
+        times = 0 if name == "today_no_synthesis" else 1
+        assert detail.count(PROBABILITY_TYPE) == detail.count(OLD_FORMULA) == times, name
         assert "Calibration diagnostics unavailable. Keep using heuristic status." in detail, name
         assert (
             "Early diagnostic only — not accuracy, not profitability evidence, not trade EV."

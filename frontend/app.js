@@ -1859,7 +1859,7 @@ function storedFormulaFold(run, stored, saved) {
   if (!hasChances(saved) || !backendText(explanation)) return null;
   const { score_detail: score, probability_detail: probability } = stored;
   return detailFold(BOARD_WORDS.oldFormula, () => [
-    textBlock("p", savedValue(saved.evidence?.level ?? saved.evidence?.probability_type)),
+    textBlock("p", savedValue(saved.evidence?.probability_type ?? saved.evidence?.level)),
     textBlock("p", explanation),
     keyValueTable([
       ...savedRunRows(run, saved, "chances"),
@@ -3955,7 +3955,7 @@ function showOnBoard(next, coin, timeframe, told) {
     drawRefusedBand(coin);
   } else {
     band.cells.set(timeframe, told);
-    if (board.ended && told.tile) board.retold = new Date();
+    if (board.ended && (told.tile || told.failed?.chances)) board.retold = new Date();
     drawBand(coin);
     if (timeframe === "4H") drawLossPart(coin);
   }
@@ -4414,7 +4414,10 @@ function checkLossAge() {
       gone = true;
     }
   }
-  if (gone) drawLegend();
+  if (gone) {
+    drawLegend();
+    drawState();
+  }
   if (openCell?.chances?.age) {
     times.push(Date.parse(openCell.chances.age.over_from_utc));
     drawChancesPart();
@@ -4433,11 +4436,12 @@ window.addEventListener("pageshow", checkLossAge);
 window.addEventListener("focus", checkLossAge);
 
 // The coins for which the test finds an age, whichever it is, grouped by the close it counts from.
+// The test gets the answer's times and the coin.
 function ageGroups(test) {
   const groups = new Map();
   for (const [coin, { cells }] of board.bands) {
     const tile = agedTile(cells.get("4H"));
-    if (!test(tile)) continue;
+    if (!test(tile, coin)) continue;
     const from = lossFrom(tile);
     groups.set(from, [...(groups.get(from) ?? []), coin]);
   }
@@ -4486,7 +4490,12 @@ function resultTimes() {
 // From when the 24 hours count, for the line of state: only where that is one time for all figures.
 // Its day is named where it is not the day of every result.
 function fromWords() {
-  const [from, ...others] = ageGroups(lossStage).keys();
+  const figures = ageGroups(lossStage);
+  // Without any loss figure the bars have their 24 hours all the same.
+  const groups = figures.size
+    ? figures
+    : ageGroups((tile, coin) => sharesOf(coin) && ageStage(tile));
+  const [from, ...others] = groups.keys();
   if (!from || others.length) return "";
   const close = vietnamTimeParts(from);
   if (!close) return "";

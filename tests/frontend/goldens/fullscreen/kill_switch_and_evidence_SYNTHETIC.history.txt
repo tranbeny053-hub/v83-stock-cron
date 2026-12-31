@@ -7,7 +7,7 @@ Analysis is blocked because the system-wide safety shutdown is active.
 Directional skill is not established for this model and timeframe. Its verdict and counts are not kept in saved history.
 The gates' disposition, not a market call: a gate outcome is not a forecast to act on.
 Công thức cũ: chỉ dùng cho các cổng an toàn và phần chấm điểm
-Model readiness: Heuristic (uncalibrated) — not validated.
+UNCALIBRATED_HEURISTIC_6BAR_OUTCOME
 Up/Down/In band are uncalibrated heuristic estimates for the terminal close ~6 bars ahead on this timeframe: Up ends above the decision band, Down below it, In band inside it (a terminal outcome, not a clock timeout). Not a forecast, not expected return, and not a trade recommendation.
 In band (inside the decision band)
 22.12% (band ±0.41%)
