@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,9 +15,27 @@ from crypto_probability_engine.adapters.provider_selection import (
 from crypto_probability_engine.api import analysis_service
 from crypto_probability_engine.api.app import create_app
 from crypto_probability_engine.api.auth import hash_code, session_limiter
-from crypto_probability_engine.api.schemas import ErrorCode, validate_analysis_response
+from crypto_probability_engine.api.schemas import (
+    AnalysisRequest,
+    ErrorCode,
+    validate_analysis_response,
+)
+from crypto_probability_engine.automation import config as automation_config
+from crypto_probability_engine.automation.credentials import CREDENTIAL_HEADER
+from crypto_probability_engine.automation.ledger import InMemoryAutomationLedger
+from crypto_probability_engine.automation.service import RadarEvidenceService
 from crypto_probability_engine.config.defaults import METHODOLOGY_VERSION, MODEL_VERSION
 from crypto_probability_engine.config.settings import Settings
+from crypto_probability_engine.persistence.run_store import InMemoryRunStore
+from tests.api.test_lean_reference_wiring import _setup
+from tests.automation.conftest import (
+    AUTOMATION_PATH,
+    credential_env,
+    fixture_selection,
+    registry,
+    request_body,
+    token,
+)
 from tests.fixtures.market_data import (
     make_downtrend_snapshot,
     make_high_volatility_snapshot,
@@ -499,3 +518,132 @@ def _iter_frac_fields(value, path: str = "payload"):
     elif isinstance(value, list):
         for index, item in enumerate(value):
             yield from _iter_frac_fields(item, f"{path}[{index}]")
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_chances_switch_adds_only_the_optional_display(
+    monkeypatch, refused
+) -> None:
+    assert analysis_service.CHANCES_ENABLED is True
+    snapshot = _setup(monkeypatch)
+    monkeypatch.setattr(analysis_service, "LEAN_REFERENCE_ENABLED", False)
+    pending = Mock()
+    pending.result.return_value = None
+    start = Mock(return_value=pending)
+    monkeypatch.setattr(analysis_service, "start_long_candles", start)
+    if refused:
+        def refuse(*args, **kwargs):
+            raise ProviderSelectionError(
+                ErrorCode.PROVIDER_DEGRADED,
+                "No live public provider produced valid data.",
+                {"status": "PROVIDER_DEGRADED"},
+                {"provider_failures": {"binance": "INSUFFICIENT_DATA"}},
+                (replace(snapshot, candles=snapshot.candles[-5:]),),
+            )
+
+        monkeypatch.setattr(analysis_service, "select_market_data", refuse)
+
+    client = make_live_client(monkeypatch)
+    login(client)
+    request = {"symbol": "BTC", "timeframe": "4H", "analysis_mode": "METRICS_ONLY"}
+    monkeypatch.setattr(analysis_service, "CHANCES_ENABLED", False)
+    off = client.post("/v1/analyze", json=request)
+    start.assert_not_called()
+    pending.result.assert_not_called()
+
+    monkeypatch.setattr(analysis_service, "CHANCES_ENABLED", True)
+    on = client.post("/v1/analyze", json=request)
+    start.assert_called_once()
+    pending.result.assert_called_once_with()
+    assert on.status_code == off.status_code == (503 if refused else 200)
+    payload = on.json()
+    envelope = payload["detail"] if refused else payload
+    assert envelope.pop("chances")["schema"] == "chances.v1"
+    assert payload == off.json()
+    assert on.content.rsplit(b',"chances":', 1)[0] + (b"}}" if refused else b"}") == off.content
+
+
+@pytest.mark.parametrize(
+    ("priority", "chosen", "expected"),
+    [
+        (("binance", "okx"), "binance", ["binance", "select"]),
+        (("binance", "okx"), "okx", ["binance", "select", "okx"]),
+        (("okx", "binance"), "okx", ["select", "okx"]),
+    ],
+)
+def test_long_history_starts_before_binance_selection_and_after_okx_selection(
+    monkeypatch, priority, chosen, expected
+) -> None:
+    _setup(monkeypatch, provider=chosen)
+    monkeypatch.setattr(analysis_service, "LEAN_REFERENCE_ENABLED", False)
+    select = analysis_service.select_market_data
+    steps = []
+
+    def record_select(*args, **kwargs):
+        steps.append("select")
+        return select(*args, **kwargs)
+
+    def record_start(symbol, timeframe, *, provider, settings):
+        assert symbol.display == "BTC/USDT"
+        assert timeframe == "4H"
+        steps.append(provider)
+        return object()
+
+    monkeypatch.setattr(analysis_service, "select_market_data", record_select)
+    monkeypatch.setattr(analysis_service, "start_long_candles", record_start)
+    analysis_service.analyze_request(
+        AnalysisRequest(symbol="BTC", timeframe="4H", analysis_mode="METRICS_ONLY"),
+        settings=Settings(data_mode="live", provider_priority=priority),
+        run_store=InMemoryRunStore(),
+    )
+    assert steps == expected
+
+
+@pytest.mark.parametrize(
+    ("data_mode", "timeframe", "origin", "deterministic"),
+    [
+        ("fixture", "4H", "USER_REQUESTED", False),
+        ("live", "1D", "USER_REQUESTED", False),
+        ("live", "1W", "USER_REQUESTED", False),
+        ("live", "1M", "USER_REQUESTED", False),
+        ("live", "4H", "CONTROLLED_SMOKE", False),
+        ("live", "4H", "SCHEDULED_SHADOW_EVIDENCE", False),
+        ("live", "4H", "USER_REQUESTED", True),
+    ],
+)
+def test_only_eligible_human_analyses_start_long_history(
+    monkeypatch, data_mode, timeframe, origin, deterministic
+) -> None:
+    _setup(monkeypatch, timeframe=timeframe)
+    monkeypatch.setattr(analysis_service, "LEAN_REFERENCE_ENABLED", False)
+    start = Mock()
+    monkeypatch.setattr(analysis_service, "start_long_candles", start)
+    analysis_service.analyze_request(
+        AnalysisRequest(symbol="BTC", timeframe=timeframe, analysis_mode="METRICS_ONLY"),
+        settings=Settings(data_mode=data_mode),
+        run_store=InMemoryRunStore(),
+        prediction_origin=origin,
+        deterministic_identity=deterministic,
+    )
+    start.assert_not_called()
+
+
+def test_live_automation_route_does_not_start_long_history(monkeypatch) -> None:
+    monkeypatch.setattr(analysis_service, "select_market_data", fixture_selection())
+    start = Mock()
+    monkeypatch.setattr(analysis_service, "start_long_candles", start)
+    settings = Settings(data_mode="live")
+    app = create_app(settings)
+    app.state.automation_service = RadarEvidenceService(
+        settings=settings,
+        ledger=InMemoryAutomationLedger(),
+        registry=registry(),
+        config_loader=lambda: automation_config.load_config(credential_env()),
+    )
+
+    response = TestClient(app).post(
+        AUTOMATION_PATH, json=request_body(), headers={CREDENTIAL_HEADER: token()}
+    )
+
+    assert response.status_code == 200, response.text
+    start.assert_not_called()

@@ -1,7 +1,9 @@
 """An unstamped (v0) row with a venue data_source, which is every legacy row, resolves exactly as
 resolver-v2a did: the same provider window, reason, error and outcome values, with only
-resolver_version changed. The reference is resolver-v2a's _evaluate_outcome_row and helpers as
-merged in #132 (scripts/resolve_outcomes.py at b11a8e53), copied verbatim. They run over the
+resolver_version changed. Since resolver-v2c a price within a float's rounding of the band's edge
+is labelled exactly (test_last_bar_and_band_edge.py); no fixture here stands there. The reference is
+resolver-v2a's _evaluate_outcome_row and helpers as merged in #132 (scripts/resolve_outcomes.py at
+b11a8e53), copied verbatim. They run over the
 existing fixtures of test_resolve_outcomes.py and test_resolver_selection_budget.py, in both row
 shapes: the pinned query's, and Route C's, which adds the four stamp columns as NULL."""
 

@@ -702,7 +702,7 @@ GOLDEN_OUTCOME = {  # computed by the resolver as it was before fair selection a
     "max_favorable_frac": 0.07,
     "max_adverse_frac": -0.06,
     "candles_observed": 6,
-    "resolver_version": "resolver-v2b-tc-v1-rq-v1",
+    "resolver_version": "resolver-v2c-tc-v1-rq-v1",
     "data_source": "BINANCE_PUBLIC",
     "is_live_data": True,
 }
@@ -733,7 +733,7 @@ def test_outcome_row_values_are_unchanged() -> None:
     )
 
     assert row == GOLDEN_OUTCOME
-    assert resolve_outcomes.RESOLVER_VERSION == "resolver-v2b-tc-v1-rq-v1"
+    assert resolve_outcomes.RESOLVER_VERSION == "resolver-v2c-tc-v1-rq-v1"
 
 
 def test_a_run_writes_exactly_that_outcome_row() -> None:

@@ -206,7 +206,7 @@ def test_the_alert_class_of_every_surface_is_the_backends_kind(
         assert roles[at + 1] == "decision-gate-framing", "directly under it"
     # The detail's stack: every check that blocks, and only those.
     rows = [e for e in surfaces["detail"] if e["role"].startswith("actionability-row ")]
-    assert len(rows) == 11, f"{name}: the stack's eleven checks"
+    assert len(rows) == 10, f"{name}: the stack's ten checks"
     for row in rows:
         blocks = row["role"] == "actionability-row actionability-block"
         assert row["alert"] == ([expected] if blocks else []), (name, row)

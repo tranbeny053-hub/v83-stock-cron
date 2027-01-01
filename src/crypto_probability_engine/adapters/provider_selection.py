@@ -58,6 +58,7 @@ class ProviderSelectionError(RuntimeError):
     message: str
     provider_state: dict
     data_quality: dict
+    refused: tuple[MarketSnapshot, ...] = ()
 
     def __str__(self) -> str:
         return self.message
@@ -157,6 +158,7 @@ def _live_selection(
         settings=settings,
     )
     states = {provider.name: ProviderState(name=provider.name) for provider in providers}
+    fetched: list[MarketSnapshot] = []
     successes: list[MarketSnapshot] = []
     failures: dict[str, str] = {}
     symbol_warnings = list(symbol_resolution.warnings)
@@ -172,6 +174,7 @@ def _live_selection(
                 timeframe,
                 ttl_seconds=settings.candle_cache_ttl_seconds,
             )
+            fetched.append(snapshot)
             validate_market_snapshot(snapshot, min_bars=min_history_for(timeframe))
         except (ProviderError, DataValidationError) as exc:
             code = getattr(exc, "code", "PROVIDER_DEGRADED")
@@ -227,6 +230,7 @@ def _live_selection(
                         symbol_availability=symbol_resolution.availability,
                     ),
                     data_quality=data_quality,
+                    refused=tuple(fetched),
                 ) from exc
             snapshot = successes[0]
             fallback_warning = (
@@ -301,6 +305,7 @@ def _live_selection(
                     cross_provider_reason=warning,
                 ),
                 data_quality=data_quality,
+                refused=tuple(fetched),
             )
         warning = "Single-provider live data; cross-provider confirmation unavailable."
         return ProviderSelectionResult(
@@ -342,6 +347,7 @@ def _live_selection(
             failures,
             symbol_availability=symbol_resolution.availability,
         ),
+        refused=tuple(fetched),
     )
 
 

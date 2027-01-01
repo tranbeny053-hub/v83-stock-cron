@@ -138,16 +138,13 @@ def test_labels_match_strict_exact_rule(tmp_path):
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
     rng = random.Random(986)
-    checked = 0
     for _ in range(300):
         band = Fraction(rng.randint(1, 100), 10000)
-        r = Fraction(rng.randint(-5000, 5000), 100000)
-        if abs(abs(r) - band) < Fraction(1, 10**9):
-            continue
-        exact = module._label(Fraction(1), Fraction(1) + r, band)
-        assert resolve_outcomes._realized_label(float(r), float(band)) == exact
-        checked += 1
-    assert checked >= 200
+        # The band's own edges too: both label them exactly since the scoring job does (F7).
+        for r in (Fraction(rng.randint(-5000, 5000), 100000), band, -band):
+            exact = module._label(Fraction(1), Fraction(1) + r, band)
+            assert abs(r) != band or exact == "TIMEOUT"
+            assert resolve_outcomes._realized_label(1.0, float(1 + r), float(band)) == exact
 
 
 @pytest.mark.parametrize(

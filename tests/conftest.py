@@ -4,6 +4,7 @@ import socket
 
 import pytest
 
+from crypto_probability_engine.adapters import long_candles
 from crypto_probability_engine.api import analysis_service
 
 
@@ -21,6 +22,11 @@ def lean_reference_off(monkeypatch: pytest.MonkeyPatch) -> None:
 def disable_real_lattice_runner(monkeypatch: pytest.MonkeyPatch) -> None:
     # Keep tests from starting the real lattice runner.
     monkeypatch.delenv("UCPE_LATTICE_DB_URL", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_long_history_kept_from_another_test() -> None:
+    long_candles._KEPT.clear()
 
 
 @pytest.fixture(autouse=True)

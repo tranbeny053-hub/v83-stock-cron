@@ -293,7 +293,7 @@ def _parse_levels(rows: Iterable[Any], *, provider: str) -> tuple[OrderBookLevel
 def _okx_data(payload: Any, *, provider: str) -> list[Any]:
     if not isinstance(payload, dict) or payload.get("code") not in {"0", 0}:
         code = payload.get("code") if isinstance(payload, dict) else None
-        if code in {"51001", "51000", "50011"}:
+        if code in {"51001", "51000"}:
             raise ProviderError("INVALID_SYMBOL", "OKX rejected symbol.", provider=provider)
         raise ProviderError("PROVIDER_DEGRADED", "OKX payload status is not OK.", provider=provider)
     data = payload.get("data")

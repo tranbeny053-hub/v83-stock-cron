@@ -16,11 +16,17 @@ from uuid import uuid4
 from fastapi import BackgroundTasks
 
 from crypto_probability_engine.adapters.http_client import PROVIDER_COALESCING
+from crypto_probability_engine.adapters.long_candles import (
+    LONG_TIMEFRAMES,
+    PendingLongCandles,
+    start_long_candles,
+)
 from crypto_probability_engine.adapters.provider_selection import (
     ProviderSelectionError,
     select_market_data,
 )
 from crypto_probability_engine.adapters.public_market import BinancePublicAdapter
+from crypto_probability_engine.adapters.types import MarketSnapshot
 from crypto_probability_engine.api import commit_reconciliation as _reconciliation
 from crypto_probability_engine.api import save_receipt as _save_receipt
 from crypto_probability_engine.api.errors import api_error
@@ -29,6 +35,7 @@ from crypto_probability_engine.api.schemas import (
     AnalysisResponse,
     AssetClass,
     BoardDisplay,
+    Chances,
     ErrorCode,
     FirstScreen,
     RiskLine,
@@ -54,8 +61,12 @@ from crypto_probability_engine.derivatives_intel.schemas import (
     METHODOLOGY_VERSION_V0,
     METHODOLOGY_VERSION_V1,
 )
-from crypto_probability_engine.detail.board_display import build_board_display
+from crypto_probability_engine.detail.board_display import (
+    OLD_AFTER_THE_NEXT_CLOSE,
+    build_board_display,
+)
 from crypto_probability_engine.detail.builder import build_detail_view
+from crypto_probability_engine.detail.chances import build_chances, build_snapshot_chances
 from crypto_probability_engine.detail.decision_brief import (
     HEURISTIC_METHOD,
     REFERENCE_METHOD,
@@ -70,8 +81,12 @@ from crypto_probability_engine.detail.frontend_display import build_frontend_dis
 from crypto_probability_engine.detail.risk_line import build_risk_line, unavailable_risk_line
 from crypto_probability_engine.gates.composite import apply_skill_gate
 from crypto_probability_engine.news.contract import build_news_blocks
-from crypto_probability_engine.normalizers.bar_time import horizon_end
-from crypto_probability_engine.normalizers.symbols import SymbolNormalizationError, normalize_symbol
+from crypto_probability_engine.normalizers.bar_time import bar_close, horizon_end
+from crypto_probability_engine.normalizers.symbols import (
+    NormalizedSymbol,
+    SymbolNormalizationError,
+    normalize_symbol,
+)
 from crypto_probability_engine.oos.pair_context import (
     OOS_PREDICTION_ORIGIN,
     OOSArm,
@@ -101,6 +116,8 @@ from crypto_probability_engine.persistence.repository import (
 from crypto_probability_engine.persistence.run_store import InMemoryRunStore
 from crypto_probability_engine.persistence.store_question import ask_after_a_failure
 from crypto_probability_engine.quant.pipeline import run_quant_pipeline, stable_hash
+from crypto_probability_engine.quant.shares_constants import load_shares_constants
+from crypto_probability_engine.quant.shares_estimator import SharesInput
 from crypto_probability_engine.quant_ng.pipeline_ng import run_pipeline_ng, run_pipeline_reference
 from crypto_probability_engine.quant_ng.reference_pooled import (
     NAMED_CELLS,
@@ -133,6 +150,8 @@ NG_PIPELINE_ENABLED = False
 LEAN_REFERENCE_ENABLED = True
 # Display only, after hashing and forecast construction.
 RISK_LINE_ENABLED = True
+# Display only, after hashing and forecast construction.
+CHANCES_ENABLED = True
 
 
 def _ensure_exclusive_pipeline_switches(ng_enabled: bool, lean_reference_enabled: bool) -> None:
@@ -284,6 +303,10 @@ def analyze_request_isolated(
         PROVIDER_COALESCING.reset(coalescing)
 
 
+def _is_owner_usdt_spot_analysis(symbol: NormalizedSymbol, *, user_spot_request: bool) -> bool:
+    return user_spot_request and symbol.quote == "USDT"
+
+
 def _analyze(
     request: AnalysisRequest,
     *,
@@ -367,6 +390,23 @@ def _analyze(
     except SymbolNormalizationError as exc:
         raise api_error(400, ErrorCode.INVALID_SYMBOL, "Invalid or unsupported symbol.") from exc
     clock = _StageClock()
+    user_spot_request = (
+        record_prediction
+        and prediction_origin == PredictionOrigin.USER_REQUESTED.value
+        and arm_context is None
+        and pair_context is None
+        and not deterministic_identity
+        and request.asset_class == AssetClass.CRYPTO_SPOT
+    )
+    chances_constants = (
+        load_shares_constants()
+        if CHANCES_ENABLED
+        and _is_owner_usdt_spot_analysis(symbol, user_spot_request=user_spot_request)
+        and settings.data_mode != "fixture"
+        else None
+    )
+    use_long_candles = chances_constants is not None and request.timeframe in LONG_TIMEFRAMES
+    pending_long_candles = None
 
     if arm_context is not None:
         if (
@@ -382,9 +422,27 @@ def _analyze(
         provider_state = arm_context.provider_state
         data_quality = arm_context.data_quality
     else:
+        if use_long_candles and settings.provider_priority[:1] == ("binance",):
+            pending_long_candles = start_long_candles(
+                symbol, request.timeframe, provider="binance", settings=settings
+            )
         try:
             selection = select_market_data(symbol, request.timeframe, settings=settings)
         except ProviderSelectionError as exc:
+            chances = None
+            if chances_constants is not None and exc.code != ErrorCode.INVALID_SYMBOL:
+                try:
+                    chances = _refused_chances(
+                        exc,
+                        symbol,
+                        request.timeframe,
+                        chances_constants,
+                        pending_long_candles,
+                        settings,
+                    )
+                except Exception:
+                    # The optional display must never change the refusal.
+                    pass
             raise api_error(
                 _status_for_selection_error(exc.code),
                 exc.code,
@@ -393,11 +451,16 @@ def _analyze(
                     "provider_state": exc.provider_state,
                     "data_quality": exc.data_quality,
                 },
+                chances=chances,
             ) from exc
 
         snapshot = selection.snapshot
         provider_state = selection.provider_state
         data_quality = selection.data_quality
+        if use_long_candles and (snapshot.provider != "binance" or pending_long_candles is None):
+            pending_long_candles = start_long_candles(
+                symbol, request.timeframe, provider=snapshot.provider, settings=settings
+            )
     clock.lap("provider_ms")
     deterministic_run_id = (
         _deterministic_cadence_run_id(
@@ -412,14 +475,6 @@ def _analyze(
     reference_state = None
     use_ng_pipeline = (
         NG_PIPELINE_ENABLED and record_prediction and arm_context is None and pair_context is None
-    )
-    user_spot_request = (
-        record_prediction
-        and prediction_origin == PredictionOrigin.USER_REQUESTED.value
-        and arm_context is None
-        and pair_context is None
-        and not deterministic_identity
-        and request.asset_class == AssetClass.CRYPTO_SPOT
     )
     attempt_reference = (
         LEAN_REFERENCE_ENABLED and user_spot_request and methodology_version == METHODOLOGY_VERSION
@@ -765,7 +820,9 @@ def _analyze(
         except Exception:
             # Nor must this one.
             response.pop("board_display", None)
-    validated = AnalysisResponse.model_validate(response).model_dump(mode="json")
+    validated = AnalysisResponse.model_validate(response).model_dump(
+        mode="json", exclude={"chances"}
+    )
     if "decision_view" not in response:
         # No view, no key: the automation analysis and OOS arms carry no decision_view at all.
         validated.pop("decision_view", None)
@@ -819,6 +876,20 @@ def _analyze(
             derivatives_snapshot_required=derivatives_snapshot_required,
         )
     validated["detail_view"]["debug_lite"]["persistence_status"] = persistence_status
+    if chances_constants is not None:
+        try:
+            block = build_snapshot_chances(
+                snapshot=snapshot,
+                long_candles=pending_long_candles.result() if pending_long_candles else None,
+                constants=chances_constants,
+                base_asset=symbol.base,
+                no_judgement=quant_result["epistemic_sufficiency_state"].get("action") != "ALLOW",
+                round_trip_cost_frac=quant_result["execution_realism"]["round_trip_cost_frac"],
+            )
+            if block is not None:
+                validated["chances"] = Chances.model_validate(block).model_dump(mode="json")
+        except Exception:
+            validated.pop("chances", None)
     if run_store is not None:
         run_store.put(run_id, validated, prediction_origin=prediction_origin)
     CURRENT_STAGE_MS.set(clock.finish())
@@ -900,6 +971,80 @@ def _status_for_selection_error(code: ErrorCode) -> int:
     if code == ErrorCode.INVALID_SYMBOL:
         return 400
     return 503
+
+
+def _refused_chances(
+    exc: ProviderSelectionError,
+    symbol: NormalizedSymbol,
+    timeframe: str,
+    constants: dict,
+    pending_long_candles: PendingLongCandles | None,
+    settings: Settings,
+) -> Chances | None:
+    availability = exc.data_quality.get("symbol_availability") or exc.provider_state.get(
+        "symbol_availability"
+    )
+    if availability == "UNSUPPORTED":
+        return None
+    listed = availability not in {None, "TO_VERIFY"}
+    # Binance's candles count when both exchanges refuse; an answer without a candle never wins.
+    snapshot = max(
+        exc.refused,
+        key=lambda refused: (bool(refused.candles), refused.provider == "binance"),
+        default=None,
+    )
+    if snapshot is not None and snapshot.provider == "okx" and snapshot.candles:
+        pending_long_candles = start_long_candles(
+            symbol, timeframe, provider="okx", settings=settings
+        )
+    long = pending_long_candles.result() if pending_long_candles else None
+    if long is not None and long.candles and (snapshot is None or not snapshot.candles):
+        # The candles came, another part of the exchange's answer (its order book) did not. Not
+        # those of a pair that stopped trading: the coin may go on at another price elsewhere.
+        now = _stamp_clock()
+        next_close = bar_close(long.candles[-1].close_time_utc, timeframe)
+        if now < next_close + OLD_AFTER_THE_NEXT_CLOSE:
+            snapshot = MarketSnapshot(
+                provider=long.provider,
+                normalized_symbol=symbol.display,
+                timeframe=timeframe,
+                # Only the end of the window: the check above met no hole in these candles.
+                candles=long.candles[-1:],
+                order_book=None,
+                as_of_utc=now,
+            )
+    if snapshot is not None and (snapshot.candles or listed):
+        failure = (exc.data_quality.get("provider_failures") or {}).get(snapshot.provider, "")
+        stale = exc.code == ErrorCode.STALE_CANDLES or failure.partition(":")[0] == "STALE_CANDLES"
+        block = build_snapshot_chances(
+            snapshot=snapshot,
+            long_candles=long,
+            constants=constants,
+            base_asset=symbol.base,
+            no_judgement=True,
+            stale=stale,
+        )
+    elif listed:
+        block = build_chances(
+            request=SharesInput(
+                timeframe=timeframe,
+                request_time_ms=int(_stamp_clock().timestamp() * 1000),
+                request_price=None,
+                band=0.002,
+                venue="OKX" if availability == "OKX_ONLY" else "BINANCE",
+                pegged=f"{symbol.base}USDT" in constants["pegged"],
+                short_request=False,
+                rows=(),
+                finer={},
+            ),
+            constants=constants,
+            base_asset=symbol.base,
+            no_spread=True,
+            no_judgement=True,
+        )
+    else:
+        return None
+    return Chances.model_validate(block) if block is not None else None
 
 
 def _deterministic_cadence_run_id(

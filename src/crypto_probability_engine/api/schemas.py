@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from math import isclose
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -67,12 +68,6 @@ class ErrorEnvelope(BaseModel):
     run_id: str | None = None
     provider_state_snapshot: JsonObject = Field(default_factory=dict)
     system_status_snapshot: JsonObject = Field(default_factory=dict)
-
-
-class ErrorResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    error: ErrorEnvelope
 
 
 class BuildInfoResponse(BaseModel):
@@ -939,6 +934,111 @@ class BoardDisplay(BaseModel):
         return self
 
 
+class ChancesSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    line: str
+    before_tiles: bool
+
+
+class ChancesTile(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    key: Literal["up", "still", "down"]
+    label: str
+    figure: Annotated[str, Field(pattern=r"^[0-9]+(,[0-9]+)?%$")]
+
+
+_BORROWED = ("mượn từ coin khác", "mượn từ đồng đô la khác")
+_OFF_THE_DOLLAR = (
+    "có thể sai nhiều: giá đang thấp hơn hẳn 1 đô",
+    "có thể sai nhiều: giá vừa rớt xa khỏi 1 đô rồi về lại",
+)
+
+
+class ChancesBoard(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    title: str
+    caution: Literal[(*_BORROWED, *_OFF_THE_DOLLAR)] | None
+    widths: list[Annotated[float, Field(ge=0, le=100)]] = Field(min_length=3, max_length=3)
+    labels: list[str] = Field(min_length=3, max_length=3)
+    over_from_utc: UtcSecond
+
+    @model_validator(mode="after")
+    def widths_fill_the_bar(self) -> ChancesBoard:
+        if not isclose(sum(self.widths), 100.0, rel_tol=0.0, abs_tol=1e-10):
+            raise ValueError("chances board widths must add to 100")
+        return self
+
+
+class ChancesShares(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    up: float = Field(ge=0, le=1)
+    still: float = Field(ge=0, le=1)
+    down: float = Field(ge=0, le=1)
+
+
+class ChancesRaw(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    shares: ChancesShares
+    flags: list[str]
+    K_used: int = Field(ge=0)
+    T: int = Field(ge=0)
+    D: int = Field(ge=0)
+    way: Literal["P", "N", "S", "CE", "CH"]
+    rung: Literal["H", "E", "FLAT"]
+    size_from: str
+    band: float = Field(ge=0, allow_inf_nan=False)
+    provider: Literal["binance", "okx"]
+    constants_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class Chances(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, serialize_by_alias=True)
+
+    schema_name: Literal["chances.v1"] = Field(alias="schema")
+    timeframe: Literal["15m", "1H", "4H", "1D", "1W", "1M"]
+    title: str
+    title_over: str | None
+    span_line: str
+    span_line_over: str | None
+    notices: list[str]
+    source: ChancesSource
+    join_line: str | None
+    tiles: list[ChancesTile] = Field(min_length=3, max_length=3)
+    half_line: str
+    still_line: str | None
+    closing_line: str
+    board: ChancesBoard | None
+    age: BoardAge | None
+    raw: ChancesRaw
+
+    @model_validator(mode="after")
+    def validate_display(self) -> Chances:
+        if [tile.key for tile in self.tiles] != ["up", "still", "down"]:
+            raise ValueError("chances tiles must be ordered up, still, down")
+        if self.timeframe == "4H":
+            if self.board is None:
+                raise ValueError("4H chances need their board")
+            if self.board.caution not in _OFF_THE_DOLLAR and self.source.before_tiles != (
+                self.board.caution is not None
+            ):
+                raise ValueError("4H chances board and source must agree on borrowing")
+        elif self.board is not None:
+            raise ValueError("chances board is only available for 4H")
+        return self
+
+
+class ErrorResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    error: ErrorEnvelope
+    chances: Chances | None = None
+
+
 class AnalysisResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -990,6 +1090,7 @@ class AnalysisResponse(BaseModel):
     risk_line: RiskLine | None = None
     first_screen: FirstScreen | None = None
     board_display: BoardDisplay | None = None
+    chances: Chances | None = None
     debug: JsonObject
     analysis_hash: str
 

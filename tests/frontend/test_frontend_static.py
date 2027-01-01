@@ -49,7 +49,7 @@ def test_frontend_app_is_valid_javascript() -> None:
 
 def test_no_heat_and_no_score_on_the_page() -> None:
     """The heat of a signal was read as a call. No card, no heat, no score beside a coin: the score
-    stands in the technical part's Overview alone, as the backend sent it."""
+    stands with the older formula's figures alone, as the backend sent it."""
 
     html = read_frontend("index.html")
     js = read_frontend("app.js")
@@ -57,7 +57,9 @@ def test_no_heat_and_no_score_on_the_page() -> None:
     for text in (html, js, css):
         for heat in ("heat", "Độ nóng"):
             assert heat not in text.lower() or heat not in text, heat
-    assert js.count("total_score") == 1 and '["Score", display.total_score],' in js
+    figures = ("renderProbabilityInterpretation", "storedFormulaFold")
+    assert js.count("total_score") == 2
+    assert all(_function_text(js, name).count("total_score") == 1 for name in figures)
     assert "Watchlist persistence:" in js
     assert "Nơi lưu trữ, lần kiểm tra gần nhất: chưa rõ" in html
 
@@ -66,10 +68,10 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
     html = read_frontend("index.html")
     js = read_frontend("app.js")
     # Keep both browser-facing asset tokens aligned for each frontend release.
-    assert 'href="/styles.css?v=ov-20261231-a"' in html
-    assert 'src="/app.js?v=ov-20261231-a"' in html
+    assert 'href="/styles.css?v=kn-20270102-a"' in html
+    assert 'src="/app.js?v=kn-20270102-a"' in html
     # And the font the stylesheet asks for: its token is the page's.
-    assert "/assets/ucpe-arcade.woff?v=ov-20261231-a" in read_frontend("styles.css")
+    assert "/assets/ucpe-arcade.woff?v=kn-20270102-a" in read_frontend("styles.css")
     assert 'const UCPE_FRONTEND_BUILD = "ops-ka1-build-fingerprint";' in js
     # The token moves with the view's version (review finding 3). A browser that kept the script
     # served under the token before would draw a decision_view.v1 screen over a v2 payload: the
@@ -93,7 +95,7 @@ def test_frontend_assets_are_versioned_for_deploy_cachebust() -> None:
         assert before not in html
     assert "gate-alert-neutral" in js and ".gate-alert-neutral" in read_frontend("styles.css")
     tokens = set(re.findall(r"\?v=([\w.-]+)", html))
-    assert tokens == {"ov-20261231-a"}, "one token, on the script and the stylesheet alike"
+    assert tokens == {"kn-20270102-a"}, "one token, on the script and the stylesheet alike"
 
 
 def test_recent_analysis_uses_operator_list_and_existing_detail_path() -> None:
@@ -964,7 +966,7 @@ def test_the_state_of_the_data_is_the_views_everywhere() -> None:
     assert "...(view ? [renderDecisionViewSection(payload, view, said)] : [])," in detail
     # The open part: the backend's word and sentence; nothing but its own tone makes it plain.
     data = _function_text(js, "dataPart")
-    assert 'data.tone === "ok" ? "" : "poor"' in data
+    assert 'data?.tone === "ok"' in data and '${data?.word}`, "poor")' in data
     assert "LIVE" not in data and "is_live_data" not in data
 
 
@@ -1069,7 +1071,8 @@ def test_the_older_decision_sections_are_retired_from_the_default_screen() -> No
     ):
         assert field not in js, field
     # The stack's copy of the decision card's label is not listed, and raises no banner.
-    assert 'const RETIRED_CHECKS = ["final_decision"];' in js
+    # Nor is the one that repeats a figure of the older formula outside its one heading.
+    assert 'const RETIRED_CHECKS = ["final_decision", "directional_edge"];' in js
     assert "const ordered = shownChecks(items);" in _function_text(js, "renderActionabilityStack")
     # An open detail: no permission row beside the view, and none without one.
     # (Read one by one: test_vietnam_time_display.py takes a list of names for a cut-list.)

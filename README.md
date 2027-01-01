@@ -46,8 +46,9 @@ If live providers fail or disagree, the app must show degraded/unavailable data 
   [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International licence](https://creativecommons.org/licenses/by-nc-sa/4.0/)
   (CC BY-NC-SA 4.0).
 - **What this repository holds from it:** numbers calculated from that data. Examples are the frozen distribution tables under
-  `src/crypto_probability_engine/quant/`, the research tables under `docs/`, and the saved live answer under
-  `docs/automation/examples_live/`.
+  `src/crypto_probability_engine/quant/`, the constants of the three percentages in
+  `src/crypto_probability_engine/quant/shares_constants.json` (spot prices, last day of data 2026-06-30), the research tables
+  under `docs/`, and the saved live answer under `docs/automation/examples_live/`.
 - **Changes made:** the numbers are calculated, aggregated and rounded by this project. They are not Binance's own figures.
 - **Licence of those numbers:** CC BY-NC-SA 4.0, the same licence as the source. Anyone who shares them further must credit
   Binance, keep that licence and not use them commercially.
