@@ -14,23 +14,16 @@ from jsonschema import Draft202012Validator
 from scripts import source_integrity_guard as guard
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN_SHA = "e9cbeb3e2b85db623a097842613c45b6a97e98e0"
+PIN_SHA = "ab910fc5e80887ad361f7d2ae43a89f8e903c7fb"
 SCHEDULER_SHA = "c" * 40
 DRIFT_SHA = "d" * 40
 # Guarded source files that currently differ between the deployed pin and this tree.
 # It goes non-empty whenever a guarded change is merged but not yet deployed, and empties
 # again once the deploy lands and ops/hf_runtime_baseline.json is re-pinned.
-# Now standing in it: app.js, index.html, styles.css, response.schema.json, analysis_service.py,
-# build_info.py, not yet deployed. UCPE-PROD-BAKHANANG-20270102-A names the next deploy; all of them
-# clear when it lands and the baseline is re-pinned.
-CURRENT_DELTA_PATHS: list[str] = [
-    "frontend/app.js",
-    "frontend/index.html",
-    "frontend/styles.css",
-    "schemas/response.schema.json",
-    "src/crypto_probability_engine/api/analysis_service.py",
-    "src/crypto_probability_engine/config/build_info.py",
-]
+# UCPE-PROD-BAKHANANG-20270102-A deployed main's own tree, so nothing stands in it:
+# app.js, index.html, styles.css, response.schema.json, analysis_service.py, build_info.py cleared
+# with that release.
+CURRENT_DELTA_PATHS: list[str] = []
 
 # The deployed frontend comes from the pinned HF commit, not this working tree, so the
 # fake Space must not read frontend/ from the checkout.
@@ -268,14 +261,14 @@ def test_manifest_identity_is_loaded_without_checkout_runtime_source() -> None:
 
     assert intended.schema_version == guard.PIN_SCHEMA_VERSION
     assert intended.hf_main_sha == PIN_SHA
-    assert intended.release_id == "UCPE-PROD-TONGQUAN-20261230-A"
-    assert intended.release_label == "PROD-TONGQUAN release of main"
+    assert intended.release_id == "UCPE-PROD-BAKHANANG-20270102-A"
+    assert intended.release_label == "PROD-BAKHANANG release of main"
     assert intended.environment == "HF_PRODUCTION"
-    assert intended.source_milestone == "prod-tongquan"
-    assert intended.fingerprint == "UCPE LIVE BUILD · PROD-TONGQUAN-20261230-A"
+    assert intended.source_milestone == "prod-bakhanang"
+    assert intended.fingerprint == "UCPE LIVE BUILD · PROD-BAKHANANG-20270102-A"
     assert intended.asset_tokens == {
-        "app_js": "ov-20261231-a",
-        "styles_css": "ov-20261231-a",
+        "app_js": "kn-20270102-a",
+        "styles_css": "kn-20270102-a",
     }
     assert set(intended.critical_source_digests) == set(guard.CRITICAL_SOURCE_PATHS)
 

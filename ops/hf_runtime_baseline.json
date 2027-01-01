@@ -1,26 +1,26 @@
 {
   "critical_source_digests": {
     "Dockerfile": "79343d238cf3a29c91bb1cef8cb70088a23c18e7cbc2f17f903c1133e85698cb",
-    "frontend/app.js": "2db0d49d96f5c7a0f821619072630cb38e3a28723f3cf01cca3342c0bdcc4400",
-    "frontend/index.html": "6e21b5ab84dd479521af5d848d0b8e2c2f67eee211e865a024bd9ac8ca9268f1",
-    "frontend/styles.css": "cd2f991beceeb8a5d5476043eaf5e68b5070665abf673ee83871ccee4e71c76f",
+    "frontend/app.js": "0eec0c8909041a96de34b61342d3e7ea4e28d11685e511eda999580dad4d7cc1",
+    "frontend/index.html": "8df5c2c5f1a7b309d33e255f083179ab3bce83b9d270fe1b8fb7561e7104e1d1",
+    "frontend/styles.css": "c34d5cb2d19794e63a0ebc10119ef293b6fb0bc0483b0e82b72577c5a851123d",
     "schemas/build_info.schema.json": "70224ea192ffcc4d646d0cc3ee78c28a2c35faa6596fae13302f7db353864f81",
-    "schemas/response.schema.json": "09d40c7f779cd7fab9172b76dc1c62fa51b3fa39f93ffe8e7f77c6ef6d065e39",
-    "src/crypto_probability_engine/api/analysis_service.py": "75255338b6cc963c609f9575a309703655acacb9dd281f2f1b0103e0cab53cf6",
+    "schemas/response.schema.json": "e0f5519d03d2dd3832015b5fff0dd1c1c389d4120a0a3bd46488b08233742b6f",
+    "src/crypto_probability_engine/api/analysis_service.py": "8c35d6efa061bfd1f6afccd2e49c76e411e1fe71724fd4cd966cd307a57f0d42",
     "src/crypto_probability_engine/api/app.py": "ef449522000c446c1992061c8667132fc964375d5e574a3758691d9d4cfb5919",
-    "src/crypto_probability_engine/config/build_info.py": "a2b8de2fb12c734a25987030c3c9660cccf7c32e777c1642cc27e25636ce2151",
+    "src/crypto_probability_engine/config/build_info.py": "8e775e5f0d880ba2eff0ed77646f7797c0cdb0506b2e0817e7383d658cbbe9c7",
     "src/crypto_probability_engine/derivatives_intel/runtime.py": "dc4652995b52b0ac008bede51a73ab0f77f516147069f82908dd1dd20a0315c0",
     "src/crypto_probability_engine/quant_v2/contract.py": "db77b2f1472d07c0830fc442d780cad4df861c4868041a6a150eb2dfaf1d4973"
   },
   "environment": "HF_PRODUCTION",
-  "fingerprint": "UCPE LIVE BUILD · PROD-TONGQUAN-20261230-A",
+  "fingerprint": "UCPE LIVE BUILD · PROD-BAKHANANG-20270102-A",
   "frontend_asset_tokens": {
-    "app_js": "ov-20261231-a",
-    "styles_css": "ov-20261231-a"
+    "app_js": "kn-20270102-a",
+    "styles_css": "kn-20270102-a"
   },
-  "hf_main_sha": "e9cbeb3e2b85db623a097842613c45b6a97e98e0",
-  "release_id": "UCPE-PROD-TONGQUAN-20261230-A",
-  "release_label": "PROD-TONGQUAN release of main",
+  "hf_main_sha": "ab910fc5e80887ad361f7d2ae43a89f8e903c7fb",
+  "release_id": "UCPE-PROD-BAKHANANG-20270102-A",
+  "release_label": "PROD-BAKHANANG release of main",
   "schema_version": "hf-runtime-baseline.v1",
-  "source_milestone": "prod-tongquan"
+  "source_milestone": "prod-bakhanang"
 }
