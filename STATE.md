@@ -1,47 +1,55 @@
 # STATE
 
-Updated: 2026-12-31 (the board release is in production; this record is its last publish)
+Updated: 2027-01-01 (the three chances are in production; this record is the release's last publish)
 **This file is short on purpose (since the January 2027 bundle). It holds what is true now, what
 may never be run again, the rulings in force and how to resume. Everything older is in git, word for
 word: `git show 634a3a48:STATE.md` (2026-09-17 to 2026-12-28, 13,032 lines) and
 `git show 2c6df51:STATE.md` (before that). Search there before calling anything "not ruled".**
 
 ## Now
-- **Production:** D e9cbeb3e / UCPE-PROD-TONGQUAN-20261230-A (re-pinned R 8f9088c9),
-  deployed 2026-12-31T02:06:31Z; SETTLE=PASS. Rollback target 2eea158a: the owner's decision only.
+- **Production:** D ab910fc5 / UCPE-PROD-BAKHANANG-20270102-A (re-pinned R a3de4bdf),
+  deployed 2027-01-01T02:39:14Z; SETTLE=PASS. Rollback target e9cbeb3e: the owner's decision only.
 - **What UCPE is (P1 as amended 2026-12-28):** a market monitor plus an honest risk gauge. It never
   gives a buy or sell call and never places an order. Maintenance: at most one release a quarter,
   except a defect, security, evidence preservation or a change at a data source; any other release
-  needs the owner's exception by name, as the board had. **Use test on 2027-06-30.**
-- **The board release:** RELEASED 2026-12-31 under the owner's T3 and T4 of that day, 07:31 Vietnam time
-  (eb1cbad8…; PACKAGE_BOARD_4.md, 1d35d03e…), after a first text at 06:51 (0ef6cc47…; PACKAGE_BOARD_3.md,
-  ee3d15eb…). The result: .work/overview_20261229/DEPLOY_RESULT_BOARD.md. The owner allowed by name a second
-  release in this quarter and one inside the council's quiet days (30 December to 2 January).
-  - Shipped: one table for up to five coins in all six timeframes; the whole app in Vietnamese; the age of
-    every loss figure (orange after the next 4H close, gone after 24 hours); the words beside it (no stop
-    level; for a coin Radar has just named such days may come more often); the Radar paste box; thirty
-    analyses from one press saved whole; after a failed save the store is asked once, no payload is sent
-    twice; a stop waits up to 20 seconds for the last saves; History lists the last 300 runs.
-  - **The first try stopped before the merge:** GitHub's tests went red at 402f63fd (6 of 10918). Two tests
-    pinned exact headers; the locked starlette 1.7.0 adds `Vary: Origin` to every answer, and the Mac's
-    shared .venv held 1.6.0, so the local gate could not see it. Repaired in the tests only (85761615), under
-    new words of the owner; the shipped files are byte-identical to 402f63fd's. Since then the gate runs with
-    the locked libraries (.work/env_locked311: Python 3.11.15 and requirements.txt); the shared .venv stays.
-    With them the app was also stopped once for real on this Mac: 30 of 30 waiting saves kept, 3.9 seconds.
-  - #391 (85761615, tree 3aafcfa9) → D e9cbeb3e; one fast-forward from 2eea158a, consumed; live at
-    02:07:09Z. #392 (e8234c12) → R 8f9088c9. The guard on D (52882500644) and on R (52892522289): PASS.
-  - Before the merge: Binance's terms were the same file, version 1.0; the one live check of this code on
-    this Mac (AVAX, PAXG, T; six timeframes; nothing saved): PASS. After the re-pin: one Daily App Check by
-    hand (52892525880): RESULT=OK on the new release.
-  - Review by the separate Claude session (local_6aa4983c, claude-opus-5-6, max): eight rounds, every finding
-    repaired or left with a named reason; then the test repair, ACCEPT at 85761615. VERIFY=PASS
-    10918 at that head, scanners 3/3, with the old and with the locked libraries.
-    A blind hunt by Codex (gpt-6.2-sol): 9 points, 7 repaired, 2 left with reasons.
-  - Process: written by Claude Opus 5.6 subagents, as the owner ruled on 2026-12-29, not by Codex; the
-    master wrote small repairs and the two tests. $0.
-  - Untouched: database, secrets, Space settings, gates, H2, NO_TRADE, the loss line's formula, scoring.
-  - NOT_OBSERVED yet: the board with a real analysis on the real app; a real phone; how many seconds the
+  needs the owner's exception by name, as the board had. The first quarter of 2027 is used by the
+  three chances. **Use test on 2027-06-30.**
+- **The three chances (up, about still, down):** RELEASED 2027-01-01 under the owner's T3 and T4 pasted
+  2026-12-31 at 20:22 Vietnam time (0776a6ad…; PACKAGE_PERCENT.md, f74101b0…) after nine points at 14:33
+  (e8f55ddc…). Files: .work/percent_20261230/; the result: DEPLOY_RESULT_PERCENT.md there. The owner knew
+  that the council advised against any change of the app from 30 December to 2 January and allowed it.
+  - Shipped: three figures for every USDT spot coin and all six timeframes, and a bar in three parts for 24
+    hours on the board. Up and down are always equal and the page says why; only the still share is
+    estimated, from old prices (response block `chances`). A coin without enough prices borrows from others
+    and is named as borrowed; a dollar token below 0.99 carries a warning; old bars turn grey and leave.
+  - The older formula still feeds gates, stored forecasts and scoring; its figures stand in the technical
+    part, the raw data and History. `chances` is not stored, not scored here and changes no gate or action.
+  - Up to 800 candles are read beside the analysis for these figures alone. OKX's 50011 now reads as a
+    trouble of the exchange, no longer as an unknown coin (also on the automation route).
+  - **F4 and F7 are live since the merge, 2027-01-01T02:29:22Z** (the hourly job reads main): a coin that stopped
+    trading is scored, its last candle counts as closed 72 hours after the forecast's end when nothing
+    follows; a price exactly on the band's edge is no clear move. New outcomes say resolver-v2c; stored
+    outcomes are never touched.
+  - #394 (61bcf0c0, tree 86992958) → D ab910fc5; one fast-forward from e9cbeb3e, consumed; live at
+    2027-01-01T02:39:51Z. #395 (e490469c) → R a3de4bdf. The guard on D (53076079181) and on R
+    (53079555393): PASS.
+  - Before the push: Binance's terms were the same file, version 1.0; the one live check of this code on
+    this Mac (AVAX, PAXG, T, USDC; six timeframes; 168 requests; nothing saved): PASS. After the re-pin: one
+    Daily App Check by hand (53079558462): RESULT=OK, token 23 days, size 25%.
+  - Review by the separate Claude session (local_6aa4983c, claude-opus-5-6, max): PCT-R1 to PCT-R2e, every
+    finding repaired or left with a named reason; it accepts exactly 61bcf0c0. VERIFY=PASS 11550 at that
+    head with the locked libraries, scanners 3/3. A blind hunt by a Claude subagent: 8 small points, 5
+    repaired, 3 left (below).
+  - Process: the numbers, the longer history and the block by Codex (gpt-6.2-sol, four delegations); the page
+    by a Claude Opus 5.6 subagent; corrections by the master, each read by the reviewer. $0.
+  - Untouched: database, secrets, Space settings, gates, H2, NO_TRADE, the loss line's formula.
+  - Not known: whether the still share fits coming prices (the page says so). NOT_OBSERVED: the board
+    and the three figures with a real analysis on the real app; a real phone; Safari; how many seconds the
     Space gives the app to stop.
+- **The board release:** RELEASED 2026-12-31 as e9cbeb3e (#391, re-pinned #392 → 8f9088c9; eb1cbad8…). One table
+  for up to five coins in six timeframes, all in Vietnamese. Its full record: `git show 86d2bea7:STATE.md`;
+  the result: .work/overview_20261229/DEPLOY_RESULT_BOARD.md. Since its first try, which went red on GitHub,
+  the gate runs with the locked libraries (.work/env_locked311: Python 3.11.15 and requirements.txt).
 - **The January bundle:** RELEASED 2026-12-28 as 2eea158a (#388, #389; its result file is in
   .work/january_bundle_20261228/). Its sitting began early: healthchecks.io set up by the owner, the three
   drills and one normal check run on 2026-12-28 (drills/DRILL_RESULT_20261228.md; four red and three green
@@ -61,9 +69,10 @@ word: `git show 634a3a48:STATE.md` (2026-09-17 to 2026-12-28, 13,032 lines) and
 
 ## Never run again
 Every deploy is one-shot; none is ever rerun (bdd5a962, e7fb9d8a, 46025e70, b22b6fdf, 49ab0855 and all
-before them, the January bundle's 2eea158a and the board's e9cbeb3e). A rollback or a new deploy needs a
-new T4.
-- The three alarm drills of 2026-12-28 and the board's live check (.work/overview_20261229/release/).
+before them, the January bundle's 2eea158a, the board's e9cbeb3e and the three chances' ab910fc5). A
+rollback or a new deploy needs a new T4.
+- The three alarm drills of 2026-12-28 and the live checks of the board (.work/overview_20261229/release/)
+  and of the three chances (.work/percent_20261230/release/).
 - Outside the app, each run once and consumed: PCT-1 (2026-12-29), RADAR-1 and LINE-OLD (2026-12-30).
 - The NG4 apply 44133908695 and preflights 43916685548, 44012717250, 44039032076, 44113873249.
 - EXP-01, EXP-02R, EXP-03, the EXP-04 validation (cc81488d), the EXP-05 stage-0 map (b59f0479), the
@@ -122,6 +131,10 @@ The owner's words are in .work/p7/redesign/handoff/ (local) and in the long STAT
   "H2-safe release" (a rollback never goes to 00705c55), "The collector has been stopped". Before any
   forecast claim or permission: the four ACCEPTANCE_BLOCKERS in detail/decision_view.py.
 - **Rulings of 2026-12-29 to 2026-12-31** (word for word in .work/):
+  - **The three chances** (e8f55ddc…, 2026-12-31 14:33 Vietnam time, nine points): the new way on the page
+    for all coins and six timeframes; up = down; borrowed figures named; one release in the first quarter
+    of 2027 with F4 and F7. Unchanged: NO_TRADE, H2, P3, F3, the gates, the loss line and its look of
+    April. **Every new fit of the formula asks the owner again.** The release: 0776a6ad….
   - build on now, locally, by Opus 5.6 (03952030…); the board in 11 points (59656b09…), among them: Fable and
     Astra only for the expert council; after a failed save the store is asked once; F4 and F7 in the release
     after the board; its words in 6 points (f6626afd…); the release (0ef6cc47…,
@@ -142,6 +155,9 @@ The owner's words are in .work/p7/redesign/handoff/ (local) and in the long STAT
     both apps. They open nothing in an app.
 
 ## How the data must be read
+- From 2027-01-01T02:29:22Z on outcomes are scored with F4 and F7 (resolver-v2c): any accuracy analysis splits
+  there. The three figures on the page since 2027-01-01T02:39:14Z are not the stored forecast: a stored row still
+  holds the older formula's.
 - From the board's deploy on, one press saves up to thirty analyses whole; before it a large press could
   lose some. Any count of use splits there.
 - **PCT-1** (old prices, freeze 6f1aca63…): where the page says equal halves, up and down happened 44/52 on
@@ -176,11 +192,6 @@ The owner's words are in .work/p7/redesign/handoff/ (local) and in the long STAT
   NG4 pilot (.work/ng4_window_20261123/OWNER_CARD_PILOT_CLOSE_20261225.md: the one EXP-09 read with main's
   head of that day, and the disable, which restarts the Space; each needs its own line from the owner);
   the two Supabase totals. Optional: revoke uor-radar-2026-10 (docs/automation/CREDENTIAL_ROTATION.md).
-- **The percentages in the app** (text 1, Orchestrator-Notes/DOAN_DUYET_UCPE_4_BA_PHAN_TRAM_20261230.md,
-  edition 8 or later): nothing is built before the owner has seen drawing v5 and pasted the text; then its
-  own release in the first quarter of 2027, before 3 February or after 15 February, with F4 and F7.
-- **F4 and F7** (scoring repairs, resolver-v2c, margin 72 hours): on the local branch feat/next, reviewed
-  (ca4fe569); live with their MERGE, not with a deploy. They need a T3.
 - **For 25 April, one line each:** the locked program's reading stands for a coin delisted in its last 24
   hours with a missing candle; if the two programs differ, no result is used before the reason is known.
 - A second copy of the registered files outside this Mac; the notebook "Lần trước tôi xem mã này" (advice:
@@ -188,38 +199,40 @@ The owner's words are in .work/p7/redesign/handoff/ (local) and in the long STAT
 - Left from the long STATE, none authorized: N-1 HOLD, N-2 DEFER, the GPT succession's gates (search
   "The GPT succession"), old worktrees and merged branches; optional: a "too large" class in two
   diagnostic scripts, calendar months in the MOCK fixtures, durable reference history.
-- For the next page change: say in the legend that the words "thường xuyên hơn" come from one count on old
-  prices; the keyboard focus is lost when a figure ages; the sheet "Vì sao?" in a very low window.
+- For the next page change: the keyboard focus is lost when a figure ages; the sheet "Vì sao?" in a very low
+  window; the hunt's points 4, 6 and 8 (.work/percent_20261230/HUNT_PCT.md: a coin without a trade for over
+  24 hours can have two times on the board; an old line gone after 24 hours; one sentence under "Công thức
+  cũ"); "ngày 31/12" without a year until the next redraw.
 - For the next change to scripts/quarterly_backup.py (JB-1b, 7 and 8): ignore SIGHUP and SIGTERM once one
   has arrived (a second one can stop the clean-up in some terminals), and set `passed` last in the
   rehearsal. The fix is in .work/january_bundle_20261228/REVIEW_JB1B_RECORD.md.
 
 ## Recovery block — read this first on resume
 ```
-LOOP_STATE=THE BOARD RELEASE IS IN PRODUCTION (D e9cbeb3e / UCPE-PROD-TONGQUAN-20261230-A;
-  R 8f9088c9). Nothing runs; every next step waits for the owner.
-CURRENT_MILESTONE=THE BOARD: RELEASED 2026-12-31T02:06:31Z. Next: the percentages with F4 and F7, on the
-  owner's words.
-CURRENT_BRANCH=chore/state-board-20261231 (this record, on main 8f9088c9). The batch's other branches:
-  feat/overview (#391) and chore/repin-tongquan-20261231 (#392).
-LAST_GREEN_SHA=8f9088c9 (main, #392): push CI 52892509208 and Reproducible build 52892509198, both success;
-  MERGE_VERIFY=PASS (parents e9cbeb3e and e8234c12, tree f132b633).
-LAST_VERIFY=PASS 2026-12-31 (this record), scanners 3/3: 10918 at its exact head; the release head 10918
-  (85761615); the re-pin head 10918 (e8234c12).
+LOOP_STATE=THE THREE CHANCES ARE IN PRODUCTION (D ab910fc5 / UCPE-PROD-BAKHANANG-20270102-A;
+  R a3de4bdf). Nothing runs; every next step waits for the owner.
+CURRENT_MILESTONE=THE THREE CHANCES: RELEASED 2027-01-01T02:39:14Z. Next: the token's renewal, 11 to 21 January.
+CURRENT_BRANCH=chore/state-bakhanang-20270101 (this record, on main a3de4bdf). The batch's other branches:
+  feat/percent (#394) and chore/repin-bakhanang-20270101 (#395).
+LAST_GREEN_SHA=a3de4bdf (main, #395): push CI 53079536337 and Reproducible build 53079536426, both success;
+  MERGE_VERIFY=PASS (parents ab910fc5 and e490469c, tree 28880203).
+LAST_VERIFY=PASS 2027-01-01 (this record), scanners 3/3: 11550 at its exact head; the release head 11550
+  (61bcf0c0); the re-pin head 11550 (e490469c).
 CODEX_PENDING=NONE
 GPT_REQUEST_ID=NONE
 GPT_THREAD_URL=NONE
 GPT_REQUEST_STATE=NONE
-OWNER_BOUNDARY=See Open. Nothing there is authorized: the percentages, any reading of a registered count,
-  F4 and F7's merge, the token, the pilot's closing and any revoke each need the owner's own words.
+OWNER_BOUNDARY=See Open. Nothing there is authorized: any reading of a registered count, a new fit of the
+  formula, the token, the pilot's closing and any revoke each need the owner's own words.
 NEXT_ACTION=Claude: after this record merges, verify it and fast-forward local main; then wait. Ask the owner
-  one thing at a time: text 1 (the percentages), then the token. When the owner reports an
-  ordinary analysis, record what showed: the board, the loss line (4H), the reference (BTC, ETH, SOL).
+  one thing at a time; next the token. When the owner reports an ordinary analysis, record what showed: the
+  board, the three figures, the loss line (4H), the reference (BTC, ETH, SOL).
 ```
 Replace this block; do not stack the old one under it. Git keeps the old one.
 
 ## History index
 One line per record since 2026-10-01. Read one with `git show <sha>:STATE.md`.
+- eef17b2 2026-12-31: the board release is in production (#391 → e9cbeb3e, re-pinned #392 → 8f9088c9)
 - 8a038c0 2026-12-28: the January bundle is in production (#388 → 2eea158a, re-pinned #389 → c906459
 - cbe197b 2026-12-28: the monthly (1M) fix is in production (#385 → bdd5a962, re-pinned #386 → ac2a
 - af67d9b 2026-12-28: the Binance-listing fix is in production (#382 → e7fb9d8a, re-pinned #383 → 4
