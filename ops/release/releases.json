@@ -235,6 +235,12 @@
       "deployed_over": "2eea158a526486ea003c3fff1b6a1067738fba05",
       "h2_hold": true,
       "release_id": "UCPE-PROD-TONGQUAN-20261230-A"
+    },
+    {
+      "commit": "ab910fc5e80887ad361f7d2ae43a89f8e903c7fb",
+      "deployed_over": "e9cbeb3e2b85db623a097842613c45b6a97e98e0",
+      "h2_hold": true,
+      "release_id": "UCPE-PROD-BAKHANANG-20270102-A"
     }
   ],
   "schema_version": "ucpe-release-registry.v1"
